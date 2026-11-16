@@ -7,9 +7,10 @@ use crate::parser::models::{
     EpisodeTab, SeasonTab, StreamData, StreamQuality, SubtitleTrack, Translator,
 };
 
-static PLAYERJS_FILE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)Playerjs\s*\(\s*\{.*?file\s*:\s*(['"])(.*?)\1"#).unwrap()
-});
+static PLAYERJS_FILE_SINGLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)Playerjs\s*\(\s*\{.*?file\s*:\s*'([^']+)'").unwrap());
+static PLAYERJS_FILE_DOUBLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)Playerjs\s*\(\s*\{.*?file\s*:\s*"([^"]+)""#).unwrap());
 static DIRECT_M3U8_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s'"\\]+\.m3u8[^\s'"\\]*"#).unwrap());
 static QUALITY_PREFIX_RE: LazyLock<Regex> =
@@ -116,9 +117,10 @@ fn is_season_title(t: &str) -> bool {
 
 /// Parses HTML from `hdvbua.pro`, `ashdi.vip`, or `tortuga.wtf` embed pages containing `Playerjs({...})`.
 pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator_name: &str) -> Option<ParsedPlayerJs> {
-    let raw_file = PLAYERJS_FILE_RE
+    let raw_file = PLAYERJS_FILE_SINGLE_RE
         .captures(html)
-        .and_then(|c| c.get(2))
+        .and_then(|c| c.get(1))
+        .or_else(|| PLAYERJS_FILE_DOUBLE_RE.captures(html).and_then(|c| c.get(1)))
         .map(|m| m.as_str().trim().to_string())
         .or_else(|| DIRECT_M3U8_RE.find(html).map(|m| m.as_str().to_string()))?;
 

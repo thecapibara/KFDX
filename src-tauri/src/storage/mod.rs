@@ -960,7 +960,7 @@ mod tests {
     fn test_storage_settings() {
         let storage = Storage::in_memory().expect("in memory db");
         let settings = storage.get_settings().expect("get settings");
-        assert_eq!(settings.active_mirror, "https://hdrezka.me");
+        assert_eq!(settings.active_mirror, "https://eneyida.tv");
 
         let mut updated = settings;
         updated.active_mirror = "https://custom-mirror.com".to_string();

@@ -457,6 +457,7 @@ pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppStat
 
 // ==================== Parser & Streaming Commands ====================
 
+#[allow(dead_code)]
 async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Option<String> {
     let mut settings = state.storage.get_settings().ok()?;
     let failed_norm = MirrorManager::normalize_url(failed_mirror);
