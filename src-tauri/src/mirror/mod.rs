@@ -8,27 +8,13 @@ use url::Url;
 use crate::client::HttpClient;
 
 pub const PRESET_MIRRORS: &[&str] = &[
-    "https://hdrezka.me",
-    "https://hdrezka.kim",
-    "https://rezka.pub",
-    "https://rezka.ag",
-    "https://hdrezka.sh",
-    "https://rezka-tv.org",
+    "https://eneyida.tv",
+    "https://uakino.best",
 ];
 
 pub const DISCOVERY_CANDIDATES: &[&str] = &[
-    "https://hdrezka.me",
-    "https://hdrezka.kim",
-    "https://rezka.pub",
-    "https://rezka.ag",
-    "https://hdrezka.sh",
-    "https://rezka-tv.org",
-    "https://rezkify.com",
-    "https://rezka.fi",
-    "https://hdrezka.cm",
-    "https://rezka-ua.org",
-    "https://rezka-ua.tv",
-    "https://hdrezka.club",
+    "https://eneyida.tv",
+    "https://uakino.best",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

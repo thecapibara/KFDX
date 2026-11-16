@@ -97,36 +97,107 @@ impl EneyidaParser {
         out
     }
 
+    pub fn build_catalog_url(
+        base_url: &str,
+        category: &str,
+        genre: Option<&str>,
+        filter: Option<&str>,
+        page: Option<u32>,
+    ) -> String {
+        let base = base_url.trim_end_matches('/');
+
+        // "new" (Новинки) maps optional sub-category filter (`films`, `series`, `cartoons`, `animation`)
+        if category == "new" {
+            let sub = match genre {
+                Some("films") => "films/",
+                Some("series") => "series/",
+                Some("cartoons") => "cartoon/",
+                Some("animation") | Some("anime") => "anime/",
+                _ => "",
+            };
+            let mut url = format!("{}/{}", base, sub);
+            if filter == Some("popular") && !sub.is_empty() {
+                let p_cat = match genre {
+                    Some("series") => "2",
+                    Some("cartoons") => "3",
+                    Some("animation") | Some("anime") => "5",
+                    _ => "1",
+                };
+                url = format!("{}/f/p.cat={}/sort=rating/order=desc/", base, p_cat);
+            }
+            if let Some(p) = page.filter(|&p| p > 1) {
+                url.push_str(&format!("page/{}/", p));
+            }
+            return url;
+        }
+
+        let (cat_path, p_cat) = match category {
+            "films" => ("films", "1"),
+            "series" => ("series", "2"),
+            "cartoons" => ("cartoon", "3"),
+            "animation" | "anime" => ("anime", "5"),
+            _ => ("films", "1"),
+        };
+
+        let o_cat = genre.and_then(|g| match g {
+            "action" => Some("6"),
+            "western" => Some("7"),
+            "military" => Some("8"),
+            "detective" => Some("9"),
+            "documentary" => Some("10"),
+            "drama" => Some("11"),
+            "horror" => Some("12"),
+            "historical" => Some("13"),
+            "comedy" => Some("14"),
+            "crime" => Some("15"),
+            "musical" => Some("16"),
+            "adventures" => Some("17"),
+            "melodrama" | "romance" => Some("18"),
+            "family" => Some("19"),
+            "thriller" => Some("20"),
+            "fiction" => Some("21"),
+            "fantasy" => Some("22"),
+            "biographical" => Some("29"),
+            _ => None,
+        });
+
+        let is_popular = filter == Some("popular");
+        let mut url = if o_cat.is_some() || is_popular {
+            let mut parts = vec![format!("{}/f", base)];
+            if let Some(oc) = o_cat {
+                parts.push(format!("o.cat={}", oc));
+            }
+            parts.push(format!("p.cat={}", p_cat));
+            if is_popular {
+                parts.push("sort=rating/order=desc".to_string());
+            }
+            format!("{}/", parts.join("/"))
+        } else {
+            format!("{}/{}/", base, cat_path)
+        };
+
+        if let Some(p) = page.filter(|&p| p > 1) {
+            url.push_str(&format!("page/{}/", p));
+        }
+        url
+    }
+
     pub async fn get_catalog(
         client: &HttpClient,
         base_url: &str,
         category: &str,
         genre: Option<&str>,
+        filter: Option<&str>,
         page: Option<u32>,
     ) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
-        let cat_path = match category {
-            "films" => "films",
-            "series" => "series",
-            "cartoons" => "cartoon",
-            "anime" => "anime",
-            _ => "films",
-        };
         let default_type = match category {
             "series" => "Серіал",
             "cartoons" => "Мультфільм",
-            "anime" => "Аніме",
+            "animation" | "anime" => "Аніме",
             _ => "Фільм",
         };
-        let mut url = if let Some(g) = genre.filter(|g| !g.is_empty() && *g != "all") {
-            format!("{}/{}/", base, g.trim_matches('/'))
-        } else {
-            format!("{}/{}/", base, cat_path)
-        };
-        if let Some(p) = page.filter(|&p| p > 1) {
-            url.push_str(&format!("page/{}/", p));
-        }
-
+        let url = Self::build_catalog_url(base, category, genre, filter, page);
         let html = client.get_html(&url, None).await.map_err(|e| e.to_string())?;
         Ok(Self::parse_cards(&html, base, default_type))
     }

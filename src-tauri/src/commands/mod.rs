@@ -505,8 +505,8 @@ async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Optio
 #[tauri::command]
 pub async fn get_home_catalog(
     state: State<'_, AppState>,
-    _filter: Option<String>,
-    _genre: Option<String>,
+    filter: Option<String>,
+    genre: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::dedup::deduplicate_cards;
@@ -514,7 +514,14 @@ pub async fn get_home_catalog(
     use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
 
     let (en_res, ua_res) = tokio::join!(
-        EneyidaParser::get_catalog(&state.client, ENEYIDA_BASE, "films", None, page),
+        EneyidaParser::get_catalog(
+            &state.client,
+            ENEYIDA_BASE,
+            "new",
+            genre.as_deref(),
+            filter.as_deref(),
+            page,
+        ),
         UakinoParser::get_catalog(&state.client, UAKINO_BASE, "films", page)
     );
 
@@ -535,7 +542,7 @@ pub async fn get_category_catalog(
     state: State<'_, AppState>,
     category: String,
     genre: Option<String>,
-    _filter: Option<String>,
+    filter: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::dedup::deduplicate_cards;
@@ -543,7 +550,14 @@ pub async fn get_category_catalog(
     use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
 
     let (en_res, ua_res) = tokio::join!(
-        EneyidaParser::get_catalog(&state.client, ENEYIDA_BASE, &category, genre.as_deref(), page),
+        EneyidaParser::get_catalog(
+            &state.client,
+            ENEYIDA_BASE,
+            &category,
+            genre.as_deref(),
+            filter.as_deref(),
+            page,
+        ),
         UakinoParser::get_catalog(&state.client, UAKINO_BASE, &category, page)
     );
 

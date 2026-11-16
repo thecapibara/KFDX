@@ -109,13 +109,13 @@ impl UakinoParser {
             "films" => "ua/filmy",
             "series" => "ua/seriesss",
             "cartoons" => "ua/cartoon",
-            "anime" => "ua/animeukr",
+            "animation" | "anime" => "ua/animeukr",
             _ => "ua/filmy",
         };
         let default_type = match category {
             "series" => "Серіал",
             "cartoons" => "Мультфільм",
-            "anime" => "Аніме",
+            "animation" | "anime" => "Аніме",
             _ => "Фільм",
         };
         let mut url = format!("{}/{}/", base, cat_path);
