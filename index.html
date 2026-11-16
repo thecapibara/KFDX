@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="uk" class="dark" style="background-color: var(--bg-base, #000000); color: #f4f4f5; scrollbar-gutter: stable;">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title></title>
+    <script>
+      (function() {
+        try {
+          var a = localStorage.getItem("rdx_accent_color") || "crimson";
+          var b = localStorage.getItem("rdx_bg_theme") || "oled";
+          document.documentElement.setAttribute("data-accent", a);
+          document.documentElement.setAttribute("data-bg", b);
+        } catch(e) {}
+      })();
+    </script>
+    <style>
+      :root,
+      [data-accent="crimson"] {
+        --accent-400: #fb7185;
+        --accent-500: #f43f5e;
+        --accent-600: #e11d48;
+        --accent-950: #4c0519;
+      }
+      [data-accent="amethyst"] {
+        --accent-400: #c084fc;
+        --accent-500: #a855f7;
+        --accent-600: #9333ea;
+        --accent-950: #3b0764;
+      }
+      [data-accent="sapphire"] {
+        --accent-400: #60a5fa;
+        --accent-500: #3b82f6;
+        --accent-600: #2563eb;
+        --accent-950: #172554;
+      }
+      [data-accent="emerald"] {
+        --accent-400: #34d399;
+        --accent-500: #10b981;
+        --accent-600: #059669;
+        --accent-950: #022c22;
+      }
+      [data-accent="amber"] {
+        --accent-400: #fbbf24;
+        --accent-500: #f59e0b;
+        --accent-600: #d97706;
+        --accent-950: #451a03;
+      }
+
+      :root,
+      [data-bg="oled"] {
+        --bg-base: #000000;
+        --bg-surface: #050507;
+        --bg-elevated: #0f0f13;
+      }
+      [data-bg="obsidian"] {
+        --bg-base: #09090b;
+        --bg-surface: #111217;
+        --bg-elevated: #181920;
+      }
+
+      html {
+        background-color: var(--bg-base, #000000);
+        color: #f4f4f5;
+        overflow-y: auto;
+        overflow-x: clip;
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg-base, #000000);
+        color: #f4f4f5;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        overflow-x: clip;
+      }
+      #rdx-splash {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--bg-base, #000000);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+        overflow: hidden;
+        user-select: none;
+        transition:
+          opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+          transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+          filter 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #rdx-splash.rdx-splash-hide {
+        opacity: 0;
+        transform: scale(1.05);
+        filter: blur(10px);
+        pointer-events: none;
+      }
+      .rdx-logo-stage {
+        position: relative;
+        width: 176px;
+        height: 176px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .rdx-pulse-ring {
+        position: absolute;
+        inset: 14px;
+        border-radius: 40px;
+        border: 1.5px solid var(--accent-500, #f43f5e);
+        box-shadow: 0 0 50px var(--accent-600, rgba(225, 29, 72, 0.45));
+        opacity: 0;
+        animation: rdxRingWave 2.2s cubic-bezier(0.16, 1, 0.3, 1) 0.25s infinite;
+      }
+      .rdx-pulse-ring-2 {
+        position: absolute;
+        inset: 14px;
+        border-radius: 40px;
+        border: 1px solid var(--accent-400, #fb7185);
+        opacity: 0;
+        animation: rdxRingWave 2.2s cubic-bezier(0.16, 1, 0.3, 1) 0.75s infinite;
+      }
+      .rdx-boot-logo-wrap {
+        position: relative;
+        width: 164px;
+        height: 164px;
+        border-radius: 38px;
+        overflow: hidden;
+        box-shadow:
+          0 28px 70px rgba(0, 0, 0, 0.95),
+          0 0 60px var(--accent-600, rgba(225, 29, 72, 0.18));
+        animation: rdxHeroLogoIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .rdx-boot-logo {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .rdx-logo-sheen {
+        position: absolute;
+        inset: -40%;
+        background: linear-gradient(
+          115deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.22) 48%,
+          var(--accent-500, rgba(225, 29, 72, 0.25)) 52%,
+          transparent 65%
+        );
+        transform: translateX(-120%) rotate(12deg);
+        animation: rdxSheenSweep 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.35s infinite;
+        pointer-events: none;
+      }
+      .rdx-title-row {
+        position: relative;
+        margin-top: 32px;
+        display: inline-flex;
+        align-items: baseline;
+        justify-content: center;
+        font-size: 64px;
+        font-weight: 900;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        color: #ffffff;
+      }
+      .rdx-char {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(22px) scale(0.85);
+        filter: blur(8px);
+        animation: rdxCharReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .rdx-char-1 { animation-delay: 0.22s; }
+      .rdx-char-2 { animation-delay: 0.36s; }
+      .rdx-char-3 { animation-delay: 0.50s; }
+      .rdx-char-dot {
+        color: var(--accent-600, #e11d48);
+        text-shadow: 0 0 28px var(--accent-500, rgba(225, 29, 72, 0.9));
+        animation-delay: 0.66s;
+      }
+      .rdx-TypeCursor {
+        position: absolute;
+        right: -12px;
+        bottom: 6px;
+        width: 4px;
+        height: 46px;
+        background-color: var(--accent-600, #e11d48);
+        box-shadow: 0 0 16px var(--accent-500, #e11d48);
+        animation: rdxCursorBlink 0.75s step-end infinite;
+      }
+      .rdx-progress-bar {
+        margin-top: 28px;
+        width: 200px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+        position: relative;
+      }
+      .rdx-progress-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: linear-gradient(90deg, var(--accent-950, #9f1239), var(--accent-600, #e11d48), var(--accent-400, #fb7185));
+        box-shadow: 0 0 16px var(--accent-500, #e11d48);
+        transform-origin: left;
+        animation: rdxProgressLoad 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes rdxHeroLogoIn {
+        0% {
+          opacity: 0;
+          transform: scale(0.68) translateY(18px);
+          filter: blur(12px);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(1.04) translateY(-2px);
+          filter: blur(0px);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+          filter: blur(0px);
+        }
+      }
+      @keyframes rdxRingWave {
+        0% {
+          opacity: 0.75;
+          transform: scale(0.95);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.42);
+        }
+      }
+      @keyframes rdxSheenSweep {
+        0% { transform: translateX(-130%) rotate(12deg); }
+        100% { transform: translateX(130%) rotate(12deg); }
+      }
+      @keyframes rdxCharReveal {
+        0% {
+          opacity: 0;
+          transform: translateY(22px) scale(0.84);
+          filter: blur(8px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+          filter: blur(0px);
+        }
+      }
+      @keyframes rdxCursorBlink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+      }
+      @keyframes rdxProgressLoad {
+        0% { transform: scaleX(0.05); }
+        100% { transform: scaleX(1); }
+      }
+    </style>
+  </head>
+  <body class="bg-[#09090b] text-zinc-100 antialiased selection:bg-rose-600 selection:text-white overflow-x-hidden">
+    <!-- Persistent DOM Splash OUTSIDE #root so React mount never restarts the animation -->
+    <div id="rdx-splash">
+      <div class="rdx-logo-stage">
+        <div class="rdx-pulse-ring"></div>
+        <div class="rdx-pulse-ring-2"></div>
+        <div class="rdx-boot-logo-wrap">
+          <img src="/logo.png" alt="UDX" class="rdx-boot-logo" />
+          <div class="rdx-logo-sheen"></div>
+        </div>
+      </div>
+      <div class="rdx-title-row">
+        <span class="rdx-char rdx-char-1">R</span>
+        <span class="rdx-char rdx-char-2">D</span>
+        <span class="rdx-char rdx-char-3">X</span>
+        <span class="rdx-char rdx-char-dot">.</span>
+        <span class="rdx-TypeCursor"></span>
+      </div>
+      <div class="rdx-progress-bar">
+        <div class="rdx-progress-fill"></div>
+      </div>
+    </div>
+
+    <div id="root"></div>
+    <script>
+      // Failsafe: guarantee #rdx-splash is dismissed after at most 3s regardless of network or React state
+      setTimeout(function() {
+        var s = document.getElementById("rdx-splash");
+        if (s && !s.classList.contains("rdx-splash-hide")) {
+          s.classList.add("rdx-splash-hide");
+          setTimeout(function() { s.remove(); }, 550);
+        }
+      }, 2500);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,313 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use regex::Regex;
+use scraper::{Html, Selector};
+
+use crate::client::HttpClient;
+use crate::parser::models::{
+    EpisodeTab, FranchisePart, MediaCard, MediaDetails, SearchItem, SeasonTab, StreamData,
+    Translator,
+};
+use crate::parser::playerjs::parse_playerjs_html;
+
+pub const ENEYIDA_BASE: &str = "https://eneyida.tv";
+
+static SHORT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article.short, div.short").unwrap());
+static SHORT_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.short_title, .short_title a, .short_title").unwrap());
+static SHORT_SUBTITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_subtitle").unwrap());
+static SHORT_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_img img, img").unwrap());
+static H1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1").unwrap());
+static META_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
+static FULL_INFO_LI_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#full_info li").unwrap());
+static FULL_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".full_img img, .fposter img, .poster img").unwrap());
+static IFRAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("iframe[src]").unwrap());
+static SPAN_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("span").unwrap());
+static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-[^/]+\.html").unwrap());
+static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
+
+pub struct EneyidaParser;
+
+impl EneyidaParser {
+    fn normalize_url(raw: &str, base_url: &str) -> String {
+        let trimmed = raw.trim();
+        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            trimmed.to_string()
+        } else if trimmed.starts_with("//") {
+            format!("https:{}", trimmed)
+        } else {
+            format!("{}/{}", base_url.trim_end_matches('/'), trimmed.trim_start_matches('/'))
+        }
+    }
+
+    pub fn parse_cards(html: &str, base_url: &str, default_type: &str) -> Vec<MediaCard> {
+        let doc = Html::parse_document(html);
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        for el in doc.select(&SHORT_SEL) {
+            let Some(title_el) = el.select(&SHORT_TITLE_SEL).next() else {
+                continue;
+            };
+            let title = title_el.text().collect::<String>().trim().to_string();
+            if title.is_empty() {
+                continue;
+            }
+            let Some(href) = title_el.value().attr("href") else {
+                continue;
+            };
+            let url = Self::normalize_url(href, base_url);
+            let id = ID_RE
+                .captures(&url)
+                .and_then(|c| c.get(1))
+                .map(|m| format!("en-{}", m.as_str()))
+                .unwrap_or_else(|| url.clone());
+
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+
+            let poster = el
+                .select(&SHORT_IMG_SEL)
+                .next()
+                .and_then(|img| img.value().attr("data-src").or_else(|| img.value().attr("src")))
+                .map(|s| Self::normalize_url(s, base_url))
+                .unwrap_or_default();
+
+            let subtitle = el
+                .select(&SHORT_SUBTITLE_SEL)
+                .next()
+                .map(|s| s.text().collect::<String>().replace('\u{2022}', "•").trim().to_string())
+                .unwrap_or_default();
+
+            let year = YEAR_RE.find(&subtitle).map(|m| m.as_str().to_string());
+            let misc_info = year.unwrap_or(subtitle);
+
+            out.push(MediaCard {
+                id,
+                url,
+                title,
+                poster,
+                entity_type: default_type.to_string(),
+                series_info: None,
+                misc_info,
+                rating: None,
+                alt_urls: vec![],
+            });
+        }
+        out
+    }
+
+    pub async fn get_catalog(
+        client: &HttpClient,
+        base_url: &str,
+        category: &str,
+        genre: Option<&str>,
+        page: Option<u32>,
+    ) -> Result<Vec<MediaCard>, String> {
+        let base = base_url.trim_end_matches('/');
+        let cat_path = match category {
+            "films" => "films",
+            "series" => "series",
+            "cartoons" => "cartoon",
+            "anime" => "anime",
+            _ => "films",
+        };
+        let default_type = match category {
+            "series" => "Серіал",
+            "cartoons" => "Мультфільм",
+            "anime" => "Аніме",
+            _ => "Фільм",
+        };
+        let mut url = if let Some(g) = genre.filter(|g| !g.is_empty() && *g != "all") {
+            format!("{}/{}/", base, g.trim_matches('/'))
+        } else {
+            format!("{}/{}/", base, cat_path)
+        };
+        if let Some(p) = page.filter(|&p| p > 1) {
+            url.push_str(&format!("page/{}/", p));
+        }
+
+        let html = client.get_html(&url, None).await.map_err(|e| e.to_string())?;
+        Ok(Self::parse_cards(&html, base, default_type))
+    }
+
+    pub async fn search_media(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<MediaCard>, String> {
+        let base = base_url.trim_end_matches('/');
+        let url = format!("{}/index.php?do=search", base);
+        let mut form = HashMap::new();
+        form.insert("do".to_string(), "search".to_string());
+        form.insert("subaction".to_string(), "search".to_string());
+        form.insert("story".to_string(), query.trim().to_string());
+
+        let html = client
+            .post_form(&url, &form, Some(base))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(Self::parse_cards(&html, base, "Фільм"))
+    }
+
+    pub async fn search_autocomplete(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<SearchItem>, String> {
+        let cards = Self::search_media(client, base_url, query).await?;
+        Ok(cards
+            .into_iter()
+            .take(8)
+            .map(|c| SearchItem {
+                title: c.title,
+                orig_title: None,
+                year: YEAR_RE.find(&c.misc_info).map(|m| m.as_str().to_string()),
+                entity_type: Some(c.entity_type),
+                rating: c.rating,
+                url: c.url,
+            })
+            .collect())
+    }
+
+    pub async fn get_details_with_streams(
+        client: &HttpClient,
+        item_url: &str,
+    ) -> Result<(MediaDetails, HashMap<String, StreamData>), String> {
+        let base = ENEYIDA_BASE;
+        let html = client.get_html(item_url, Some(base)).await.map_err(|e| e.to_string())?;
+
+        let (title, description, poster, info_table, orig_title, related, player_url) = {
+            let doc = Html::parse_document(&html);
+
+            let title = doc
+                .select(&H1_SEL)
+                .next()
+                .map(|el| el.text().collect::<String>().trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Без назви".to_string());
+
+            let description = doc
+                .select(&META_DESC_SEL)
+                .next()
+                .and_then(|m| m.value().attr("content"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+
+            let poster = doc
+                .select(&FULL_IMG_SEL)
+                .next()
+                .and_then(|img| img.value().attr("data-src").or_else(|| img.value().attr("src")))
+                .map(|s| Self::normalize_url(s, base))
+                .unwrap_or_default();
+
+            let mut info_table: Vec<(String, String)> = Vec::new();
+            let mut orig_title = None;
+            for li in doc.select(&FULL_INFO_LI_SEL) {
+                let label = li
+                    .select(&SPAN_SEL)
+                    .next()
+                    .map(|s| s.text().collect::<String>().trim().trim_end_matches(':').to_string())
+                    .unwrap_or_default();
+                let full_li = li.text().collect::<String>();
+                let val = full_li
+                    .trim()
+                    .strip_prefix(&format!("{}:", label))
+                    .unwrap_or(&full_li)
+                    .trim()
+                    .to_string();
+                if !label.is_empty() && !val.is_empty() {
+                    if label.to_lowercase().contains("оригінал") {
+                        orig_title = Some(val.clone());
+                    }
+                    info_table.push((label, val));
+                }
+            }
+
+            let related = Self::parse_cards(&html, base, "Фільм")
+                .into_iter()
+                .filter(|c| c.url != item_url)
+                .take(12)
+                .collect();
+
+            let mut player_url: Option<String> = None;
+            for ifr in doc.select(&IFRAME_SEL) {
+                if let Some(src) = ifr.value().attr("src") {
+                    let low = src.to_lowercase();
+                    if low.contains("youtube") || low.contains("youtu.be") {
+                        continue;
+                    }
+                    if low.contains("hdvbua") || low.contains("ashdi") || low.contains("tortuga") || low.contains("/embed/") {
+                        player_url = Some(Self::normalize_url(src, base));
+                        break;
+                    }
+                }
+            }
+
+            (title, description, poster, info_table, orig_title, related, player_url)
+        };
+
+        let mut translators: Vec<Translator> = Vec::new();
+        let mut seasons: Vec<SeasonTab> = Vec::new();
+        let mut episodes: Vec<EpisodeTab> = Vec::new();
+        let mut initial_streams: Option<StreamData> = None;
+        let mut streams_map: HashMap<String, StreamData> = HashMap::new();
+
+        if let Some(p_url) = player_url {
+            if let Ok(p_html) = client.get_html(&p_url, Some(item_url)).await {
+                if let Some(parsed) = parse_playerjs_html(&p_html, "eneyida", "Eneyida (Українська)") {
+                    translators = parsed.translators;
+                    seasons = parsed.seasons;
+                    episodes = parsed.episodes;
+                    initial_streams = parsed.default_stream;
+                    streams_map = parsed.streams_map;
+                }
+            }
+        }
+
+        let media_id = ID_RE
+            .captures(item_url)
+            .and_then(|c| c.get(1))
+            .map(|m| format!("en-{}", m.as_str()))
+            .unwrap_or_else(|| item_url.to_string());
+
+        let details = MediaDetails {
+            id: media_id,
+            url: item_url.to_string(),
+            title,
+            orig_title,
+            poster,
+            high_res_poster: None,
+            imdb_rating: None,
+            kp_rating: None,
+            description,
+            info_table,
+            translators,
+            seasons,
+            episodes,
+            initial_streams,
+            related,
+            franchise: Vec::<FranchisePart>::new(),
+        };
+
+        Ok((details, streams_map))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_eneyida_short_card() {
+        let html = r##"
+        <article class="short related_item ignore-select clearfix">
+            <div class="short_in">
+                <a class="short_img img_box with_mask" href="https://eneyida.tv/10188-vyprobuvannia-vognem.html">
+                    <img data-src="/uploads/posts/2026-08/images.webp" alt="Poster">
+                </a>
+                <a class="short_title" href="https://eneyida.tv/10188-vyprobuvannia-vognem.html">Випробування вогнем / Серця у вогні</a>
+                <div class="short_subtitle"><a href="#">2026</a> &bull; Hearts on Fire</div>
+            </div>
+        </article>
+        "##;
+        let cards = EneyidaParser::parse_cards(html, ENEYIDA_BASE, "Фільм");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].id, "en-10188");
+        assert_eq!(cards[0].title, "Випробування вогнем / Серця у вогні");
+        assert_eq!(cards[0].poster, "https://eneyida.tv/uploads/posts/2026-08/images.webp");
+        assert_eq!(cards[0].misc_info, "2026");
+    }
+}
