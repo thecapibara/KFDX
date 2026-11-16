@@ -684,7 +684,7 @@ export default function App() {
           onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
           onOpenSettings={() => setIsMirrorModalOpen(true)}
           mirrorStatus={mirrorStatus}
-          activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+          activeMirrorUrl={settings?.active_mirror || "https://eneyida.tv"}
           activeDownloadsCount={activeDownloadsCount}
         />
       )}

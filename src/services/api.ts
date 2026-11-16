@@ -222,8 +222,8 @@ export const api = {
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
-      active_mirror: "https://rezka-tv.org",
-      custom_mirrors: ["https://hdrezka.me", "https://rezka.ag"],
+      active_mirror: "https://eneyida.tv",
+      custom_mirrors: ["https://eneyida.tv", "https://uakino.best"],
       proxy_url: "",
       preferred_quality: "720p",
       preferred_translator: "Українська",
@@ -407,7 +407,7 @@ export const api = {
 
   openCaptchaWindow: async (mirrorUrl?: string): Promise<void> => {
     if (isTauri) return invoke<void>("open_captcha_window", { mirrorUrl });
-    window.open(mirrorUrl || "https://rezka-tv.org", "_blank");
+    window.open(mirrorUrl || "https://eneyida.tv", "_blank");
   },
 
   // Catalog & Search
