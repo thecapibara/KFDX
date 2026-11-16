@@ -18,6 +18,8 @@ static TITLE_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("a.movie-title, .movie-title a, .short-title a, a.short_title").unwrap());
 static IMG_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse(".movie-img img, .short-img img, img").unwrap());
+static SEASON_INFO_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".full-season").unwrap());
 static H1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1, .solototle").unwrap());
 static DESC_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse(".full-text, .fdesc, meta[name=\"description\"]").unwrap());
@@ -77,6 +79,12 @@ impl UakinoParser {
                 .map(|s| Self::normalize_url(s, base_url))
                 .unwrap_or_default();
 
+            let series_info = el
+                .select(&SEASON_INFO_SEL)
+                .next()
+                .map(|s| s.text().collect::<String>().trim().to_string())
+                .filter(|s| !s.is_empty());
+
             let text_blob = el.text().collect::<String>();
             let misc_info = YEAR_RE
                 .find(&text_blob)
@@ -89,7 +97,7 @@ impl UakinoParser {
                 title,
                 poster,
                 entity_type: default_type.to_string(),
-                series_info: None,
+                series_info,
                 misc_info,
                 rating: None,
                 alt_urls: vec![],

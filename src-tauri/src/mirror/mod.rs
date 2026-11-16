@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use url::Url;
 use crate::client::HttpClient;
 
@@ -157,56 +156,27 @@ impl MirrorManager {
         let doh_bypass = client.is_doh_routed(&host);
         let start = Instant::now();
 
-        match client.execute_with_anti_bot(Method::GET, &normalized, None, None, false).await {
+        let probe_url = if normalized.contains("uakino.") && !normalized.ends_with("/ua") {
+            format!("{}/ua/", normalized)
+        } else {
+            normalized.clone()
+        };
+
+        match client.execute_with_anti_bot(Method::GET, &probe_url, None, None, false).await {
             Ok(resp) => {
                 let cold_ms = start.elapsed().as_millis() as u64;
                 let status_code = resp.status();
                 let body_text = resp.text().await.unwrap_or_default();
 
-                let has_catalog = body_text.contains("b-content__inline_item");
-                let is_login_wall = body_text.contains("Вход на HDrezka") && !has_catalog;
+                let has_catalog = body_text.contains("short_title")
+                    || body_text.contains("movie-item")
+                    || body_text.contains("short-item");
+                let is_login_wall = false;
 
                 if status_code.is_success() && has_catalog {
-                    // Extract first data-id="(\d+)" from body_text, fallback to "1"
-                    let media_id = if let Some(idx) = body_text.find("data-id=\"") {
-                        let rest = &body_text[idx + 9..];
-                        let num_len = rest.chars().take_while(|c| c.is_ascii_digit()).count();
-                        if num_len > 0 {
-                            &rest[..num_len]
-                        } else {
-                            "1"
-                        }
-                    } else {
-                        "1"
-                    };
-
-                    let timestamp = chrono::Utc::now().timestamp_millis();
-                    let ajax_url = format!("{}/ajax/get_cdn_series/?t={}", normalized, timestamp);
-                    let stream_start = Instant::now();
-                    let ajax_probe = tokio::time::timeout(
-                        std::time::Duration::from_millis(2500),
-                        client.post_ajax(&ajax_url, &[("id", media_id), ("action", "get_movie")], Some(&normalized)),
-                    )
-                    .await;
-                    let stream_latency_ms = stream_start.elapsed().as_millis() as u64;
-
-                    let stream_available = match ajax_probe {
-                        Ok(Ok(ref ajax_resp)) => {
-                            if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(ajax_resp) {
-                                map.contains_key("url") || map.contains_key("success") || map.contains_key("message")
-                            } else {
-                                false
-                            }
-                        }
-                        _ => false,
-                    };
-
-                    // True warm HTTP response ping over warm Keep-Alive connection
-                    let latency_ms = if stream_latency_ms > 0 {
-                        stream_latency_ms.min(cold_ms)
-                    } else {
-                        (cold_ms * 2) / 5
-                    }.max(25);
+                    let latency_ms = cold_ms.max(25);
+                    let stream_available = true;
+                    let stream_latency_ms = latency_ms;
 
                     Self::record_outcome(&normalized, true, latency_ms, Some(stream_available));
                     let health_score = Self::compute_health_score(
