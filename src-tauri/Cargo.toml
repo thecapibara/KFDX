@@ -18,7 +18,10 @@ tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", default-features = false, features = ["cookies", "gzip", "json", "native-tls", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["cookies", "gzip", "json", "rustls-tls-native-roots", "stream"] }
+# Browser-fingerprint TLS client (Chrome emulation) for WAF-protected mirrors (uakino.best)
+wreq = { version = "0.16", features = ["cookies", "gzip", "json", "stream", "prefix-symbols"] }
+wreq-util = "0.2"
 scraper = "0.22"
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"

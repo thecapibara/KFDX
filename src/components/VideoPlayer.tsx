@@ -1467,10 +1467,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       const artist = isSeries
         ? `Сезон ${activeSeason || 1}, Серія ${activeEpisode || 1}`
-        : (details.orig_title || "RDX");
+        : (details.orig_title || "UDX");
       const album = currentTranslator?.name
         ? `Озвучка: ${currentTranslator.name}`
-        : (details.orig_title || "RDX");
+        : (details.orig_title || "UDX");
 
       const effDur = getEffectiveDuration();
       const liveTime = videoRef.current?.currentTime ?? 0;

@@ -826,8 +826,8 @@ impl DownloadManager {
                     let body = format!("🎬 {}{} успішно завантажено в офлайн-бібліотеку!", title, ep_str);
                     let _ = std::process::Command::new("notify-send")
                         .arg("-a")
-                        .arg("RDX Cinema")
-                        .arg("RDX — Завантаження завершено")
+                        .arg("UDX Cinema")
+                        .arg("UDX — Завантаження завершено")
                         .arg(&body)
                         .spawn();
                 }

@@ -1,16 +1,17 @@
 use std::sync::Arc;
-use rdx_lib::client::{HttpClient, PersistentCookieStore};
-use rdx_lib::mirror::MirrorManager;
-use rdx_lib::parser::RezkaParser;
-use rdx_lib::storage::Storage;
+use udx_lib::client::{HttpClient, PersistentCookieStore};
+use udx_lib::mirror::MirrorManager;
+use udx_lib::parser::RezkaParser;
+use udx_lib::storage::Storage;
 
 #[tokio::test]
+#[ignore = "live network: rezka-tv.org no longer resolves; legacy RezkaParser probe"]
 async fn test_live_mirror_and_catalog() {
     let cookie_store = Arc::new(PersistentCookieStore::in_memory());
     let client = HttpClient::new(cookie_store.clone(), None).expect("client creation");
 
     let mirror_url = "https://rezka-tv.org";
-    let status = MirrorManager::check_mirror_status(&client, mirror_url).await;
+    let status = MirrorManager::check_mirror_status(&client, None, mirror_url).await;
     println!("Mirror check status: {:?}", status);
     assert!(status.online, "Expected mirror to be online");
 
@@ -36,8 +37,8 @@ async fn test_live_mirror_and_catalog() {
 async fn test_storage_lifecycle_in_test() {
     let storage = Storage::in_memory().expect("in memory");
     let settings = storage.get_settings().expect("settings");
-    assert_eq!(settings.active_mirror, "https://hdrezka.me");
-    assert_eq!(settings.custom_mirrors.len(), 3);
+    assert_eq!(settings.active_mirror, "https://eneyida.tv");
+    assert_eq!(settings.custom_mirrors.len(), 2);
 }
 
 #[tokio::test]

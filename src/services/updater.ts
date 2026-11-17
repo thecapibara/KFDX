@@ -124,7 +124,7 @@ export async function checkForUpdates(
     return {
       version: latestTag,
       currentVersion,
-      releaseName: data.name || `RDX v${latestTag}`,
+      releaseName: data.name || `UDX v${latestTag}`,
       changelog: data.body || "Оновлення містить покращення стабільності та виправлення помилок.",
       publishedAt: data.published_at ? new Date(data.published_at).toLocaleDateString("uk-UA") : "",
       releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`,

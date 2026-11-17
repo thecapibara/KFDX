@@ -55,7 +55,7 @@ impl TmdbService {
         let client = Client::builder()
             .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
             .timeout(Duration::from_secs(5))
-            .user_agent("RDX-Cinema/1.0")
+            .user_agent("UDX-Cinema/1.0")
             .build()
             .unwrap_or_default();
 

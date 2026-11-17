@@ -1,4 +1,5 @@
 pub mod anubis;
+pub mod waf;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -98,6 +99,22 @@ impl PersistentCookieStore {
     }
 
     pub fn parse_and_store_response_cookies(&self, url: &Url, response: &Response) {
+        let headers: Vec<String> = response
+            .headers()
+            .get_all(reqwest::header::SET_COOKIE)
+            .iter()
+            .filter_map(|h| h.to_str().ok().map(|s| s.to_string()))
+            .collect();
+        self.store_set_cookie_headers(url, headers.iter().map(|s| s.as_str()));
+    }
+
+    /// Stores raw `Set-Cookie` field values for a response fetched from `url`.
+    ///
+    /// This is transport-agnostic (works for both `reqwest` and `wreq` responses).
+    pub fn store_set_cookie_headers<'a, I>(&self, url: &Url, headers: I)
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
         let host = match url.host_str() {
             Some(h) => h.to_string(),
             None => return,
@@ -109,33 +126,34 @@ impl PersistentCookieStore {
             Err(_) => return,
         };
 
-        for header in response.headers().get_all(reqwest::header::SET_COOKIE) {
-            if let Ok(header_str) = header.to_str() {
-                if let Some(cookie_part) = header_str.split(';').next() {
-                    let mut parts = cookie_part.splitn(2, '=');
-                    if let (Some(name), Some(value)) = (parts.next(), parts.next()) {
-                        let name = name.trim().to_string();
-                        let value = value.trim().to_string();
+        for header_str in headers {
+            if let Some(cookie_part) = header_str.split(';').next() {
+                let mut parts = cookie_part.splitn(2, '=');
+                if let (Some(name), Some(value)) = (parts.next(), parts.next()) {
+                    let name = name.trim().to_string();
+                    let value = value.trim().to_string();
+                    if name.is_empty() {
+                        continue;
+                    }
 
-                        // Check domain attribute in Set-Cookie if present
-                        let mut target_domain = host.clone();
-                        for attr in header_str.split(';').skip(1) {
-                            let mut attr_parts = attr.trim().splitn(2, '=');
-                            if let (Some(attr_name), Some(attr_val)) = (attr_parts.next(), attr_parts.next()) {
-                                if attr_name.eq_ignore_ascii_case("domain") {
-                                    target_domain = attr_val.trim().trim_start_matches('.').to_string();
-                                }
+                    // Check domain attribute in Set-Cookie if present
+                    let mut target_domain = host.clone();
+                    for attr in header_str.split(';').skip(1) {
+                        let mut attr_parts = attr.trim().splitn(2, '=');
+                        if let (Some(attr_name), Some(attr_val)) = (attr_parts.next(), attr_parts.next()) {
+                            if attr_name.eq_ignore_ascii_case("domain") {
+                                target_domain = attr_val.trim().trim_start_matches('.').to_string();
                             }
                         }
-
-                        let domain_map = guard.cookies.entry(target_domain).or_default();
-                        if value.is_empty() || header_str.contains("Max-Age=0") {
-                            domain_map.remove(&name);
-                        } else {
-                            domain_map.insert(name, value);
-                        }
-                        changed = true;
                     }
+
+                    let domain_map = guard.cookies.entry(target_domain).or_default();
+                    if value.is_empty() || header_str.contains("Max-Age=0") {
+                        domain_map.remove(&name);
+                    } else {
+                        domain_map.insert(name, value);
+                    }
+                    changed = true;
                 }
             }
         }
@@ -147,9 +165,26 @@ impl PersistentCookieStore {
     }
 
     pub fn set_cookie(&self, domain: &str, name: &str, value: &str) {
+        self.set_cookies(&[(domain.to_string(), name.to_string(), value.to_string())]);
+    }
+
+    /// Inserts many cookies at once (single lock + single persist).
+    pub fn set_cookies(&self, cookies: &[(String, String, String)]) {
+        if cookies.is_empty() {
+            return;
+        }
         if let Ok(mut guard) = self.data.lock() {
-            let domain_map = guard.cookies.entry(domain.to_string()).or_default();
-            domain_map.insert(name.to_string(), value.to_string());
+            for (domain, name, value) in cookies {
+                if name.is_empty() {
+                    continue;
+                }
+                let domain_map = guard.cookies.entry(domain.clone()).or_default();
+                if value.is_empty() {
+                    domain_map.remove(name);
+                } else {
+                    domain_map.insert(name.clone(), value.clone());
+                }
+            }
             drop(guard);
             self.persist();
         }
@@ -268,6 +303,17 @@ impl HttpClient {
             .ok()
             .and_then(|g| g.get(host).copied().flatten())
             .is_some()
+    }
+
+    /// Returns the DoH-pinned real IP for `host`, if ISP DNS was deemed
+    /// blocked/spoofed. Used by the `wreq` WAF client so it can pin the same
+    /// address via `ClientBuilder::resolve`.
+    pub fn doh_ip_for(&self, host: &str) -> Option<IpAddr> {
+        let host = host.trim().to_lowercase();
+        self.doh_cache
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&host).copied().flatten())
     }
 
     fn is_valid_public_ip(ip: &IpAddr) -> bool {

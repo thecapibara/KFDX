@@ -25,6 +25,7 @@ import {
   Globe,
 } from "lucide-react";
 import type { AppSettings, MirrorStatus } from "../types";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "../services/api";
 import { cn } from "../lib/utils";
 import type { WindowControlsMode } from "./WindowControls";
@@ -176,7 +177,19 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       document.body.style.overflow = "hidden";
       document.documentElement.style.overflow = "hidden";
 
+      // The captcha bridge window harvests solved WAF cookies and emits this
+      // event so we re-probe with the fresh session.
+      let unlistenCaptcha: (() => void) | undefined;
+      listen<string>("captcha-cookies-updated", () => {
+        loadAndProbeAll();
+      })
+        .then((un) => {
+          unlistenCaptcha = un;
+        })
+        .catch(() => {});
+
       return () => {
+        unlistenCaptcha?.();
         document.body.style.overflow = prevBodyOverflow;
         document.documentElement.style.overflow = prevHtmlOverflow;
       };
@@ -523,12 +536,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[var(--border-subtle,rgba(255,255,255,0.08))] bg-[var(--bg-elevated,#1e1f2b)]/80 transition-colors duration-250">
           <div className="flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-600 to-rose-950 border border-rose-500/30 flex items-center justify-center text-white shadow-lg shadow-rose-950/50 flex-shrink-0">
-              <span className="font-black text-sm tracking-tighter">RDX</span>
+              <span className="font-black text-sm tracking-tighter">UDX</span>
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-baseline">
-                  Налаштування RDX<span className="text-rose-500 text-lg leading-none">.</span>
+                  Налаштування UDX<span className="text-rose-500 text-lg leading-none">.</span>
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/5 border border-white/10 text-zinc-400">
                   v1.1.4
@@ -865,7 +878,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                           <span className="text-zinc-200 font-mono">rezka.ag</span> та{" "}
                           <span className="text-zinc-200 font-mono">hdrezka.me</span> на{" "}
                           <span className="text-rose-400 font-mono">127.0.0.1</span>. Вбудований
-                          DoH-резолвер RDX автоматично отримує реальні IP кластера та відкриває
+                          DoH-резолвер UDX автоматично отримує реальні IP кластера та відкриває
                           заблоковані дзеркала напряму.
                         </p>
                       </div>
@@ -1125,7 +1138,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     <div>
                       <h4 className="text-sm font-bold text-white">Бажана якість відео за замовчуванням</h4>
                       <p className="text-xs text-zinc-400">
-                        RDX автоматично обиратиме цю роздільну здатність при старті фільму чи серії
+                        UDX автоматично обиратиме цю роздільну здатність при старті фільму чи серії
                       </p>
                     </div>
                   </div>
@@ -1240,7 +1253,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     <span>Апаратне декодування та буферизація</span>
                   </div>
                   <div className="text-[11px] text-zinc-400 leading-relaxed">
-                    Відеоплеєр RDX використовує ядро{" "}
+                    Відеоплеєр UDX використовує ядро{" "}
                     <span className="text-zinc-200 font-mono">WebKitGTK 2.4x</span> на базі
                     системного <span className="text-zinc-200 font-mono">GStreamer</span>{" "}
                     (VAAPI/NVDEC) та розширення{" "}
@@ -1387,7 +1400,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                         <Volume2 className="w-4 h-4" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-bold text-white">Звуковий сигнал заставки (RDX Chime)</h4>
+                        <h4 className="text-sm font-bold text-white">Звуковий сигнал заставки (UDX Chime)</h4>
                         <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
                           Відтворювати фірмовий кінематографічний звук при запуску додатку
                         </p>
@@ -1540,7 +1553,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   <div className="relative aspect-[21/9] sm:aspect-[24/8] w-full overflow-hidden bg-black">
                     <img
                       src="/banner.jpg"
-                      alt="RDX Banner"
+                      alt="UDX Banner"
                       className="w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-500 ease-out"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
@@ -1549,7 +1562,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   <div className="p-5 relative -mt-12 sm:-mt-16 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
                     <div>
                       <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-baseline">
-                        RDX<span className="text-rose-500">.</span>
+                        UDX<span className="text-rose-500">.</span>
                         <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full ml-2.5">
                           v1.1.4
                         </span>
@@ -1565,7 +1578,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                           </span>
                         </div>
                         <a
-                          href="https://github.com/thecapibara/RDX"
+                          href="https://github.com/thecapibara/UDX"
                           target="_blank"
                           rel="noreferrer"
                           className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-semibold text-xs border border-rose-500/30 transition-colors"

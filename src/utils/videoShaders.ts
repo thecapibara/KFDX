@@ -1,5 +1,5 @@
 /**
- * VideoShaderRenderer — High-Performance Zero-Leak WebGL Post-Processing for RDX Cinema Player
+ * VideoShaderRenderer — High-Performance Zero-Leak WebGL Post-Processing for UDX Cinema Player
  * Implements:
  * 1. Deband: pseudo-random spatial dithering to eliminate 8-bit color banding
  * 2. AMD CAS (Contrast Adaptive Sharpening): adaptive unsharp convolution without halos
@@ -190,7 +190,7 @@ export class VideoShaderRenderer {
       ) as WebGLRenderingContext | null);
 
     if (!gl) {
-      console.warn("RDX VideoShaders: WebGL not supported");
+      console.warn("UDX VideoShaders: WebGL not supported");
       return;
     }
     this.gl = gl;
@@ -217,7 +217,7 @@ export class VideoShaderRenderer {
 
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.error(
-        "RDX VideoShaders: Program link error:",
+        "UDX VideoShaders: Program link error:",
         gl.getProgramInfoLog(program)
       );
       return;
@@ -279,7 +279,7 @@ export class VideoShaderRenderer {
 
     if (!this.gl.getShaderParameter(shader, this.gl.COMPILE_STATUS)) {
       console.error(
-        "RDX VideoShaders: Shader compile error:",
+        "UDX VideoShaders: Shader compile error:",
         this.gl.getShaderInfoLog(shader)
       );
       this.gl.deleteShader(shader);

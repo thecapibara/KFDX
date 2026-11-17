@@ -53,12 +53,12 @@ impl TurboServer {
                         let server = server_ref.clone();
                         tokio::spawn(async move {
                             if let Err(e) = server.handle_connection(socket, peer_addr).await {
-                                eprintln!("[RDX Turbo] Connection error: {}", e);
+                                eprintln!("[UDX Turbo] Connection error: {}", e);
                             }
                         });
                     }
                     Err(e) => {
-                        eprintln!("[RDX Turbo] Accept error: {}", e);
+                        eprintln!("[UDX Turbo] Accept error: {}", e);
                         break;
                     }
                 }

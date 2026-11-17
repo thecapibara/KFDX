@@ -173,7 +173,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         <div className="relative h-36 sm:h-40 w-full overflow-hidden shrink-0 select-none">
           <img
             src="/banner.jpg"
-            alt="RDX"
+            alt="UDX"
             className="w-full h-full object-cover object-center filter brightness-95"
             onError={(e) => {
               (e.currentTarget as HTMLElement).style.display = "none";

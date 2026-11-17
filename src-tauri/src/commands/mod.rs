@@ -3,6 +3,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Sta
 use serde::{Deserialize, Serialize};
 
 use crate::client::HttpClient;
+use crate::client::waf::WafClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
 use crate::mirror::{MirrorManager, MirrorStatus, SmartRotationResult, PRESET_MIRRORS};
 use crate::parser::{
@@ -13,6 +14,8 @@ use crate::storage::{AppSettings, Bookmark, DownloadItem, EpisodeProgress, Stora
 pub struct AppState {
     pub storage: Arc<Storage>,
     pub client: Arc<HttpClient>,
+    /// Chrome-emulating client for WAF-protected mirrors (uakino.best).
+    pub waf_client: Arc<WafClient>,
     pub mpris: Arc<crate::mpris::MprisState>,
     pub downloader: Arc<DownloadManager>,
     pub turbo: Arc<crate::turbo::TurboServer>,
@@ -37,6 +40,7 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, Str
 #[tauri::command]
 pub async fn update_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<(), String> {
     state.client.set_proxy(Some(&settings.proxy_url));
+    state.waf_client.set_proxy(Some(&settings.proxy_url));
     state.storage.update_settings(&settings).map_err(|e| e.to_string())
 }
 
@@ -343,7 +347,7 @@ pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn check_mirror_status(state: State<'_, AppState>, mirror_url: String) -> Result<MirrorStatus, String> {
-    let status = MirrorManager::check_mirror_status(&state.client, &mirror_url).await;
+    let status = MirrorManager::check_mirror_status(&state.client, Some(&state.waf_client), &mirror_url).await;
     Ok(status)
 }
 
@@ -352,7 +356,7 @@ pub async fn check_all_mirrors(
     state: State<'_, AppState>,
     mirror_urls: Vec<String>,
 ) -> Result<Vec<MirrorStatus>, String> {
-    let statuses = MirrorManager::check_all_mirrors(state.client.clone(), mirror_urls).await;
+    let statuses = MirrorManager::check_all_mirrors(state.client.clone(), Some(state.waf_client.clone()), mirror_urls).await;
     Ok(statuses)
 }
 
@@ -369,7 +373,7 @@ pub async fn smart_select_mirror(
         extra.push(m.clone());
     }
 
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
+    let statuses = MirrorManager::discover_mirrors(state.client.clone(), Some(state.waf_client.clone()), &extra).await;
 
     // Persist any newly discovered working public mirrors into custom_mirrors
     let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
@@ -434,6 +438,67 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
     state.storage.update_settings(&settings).map_err(|e| e.to_string())
 }
 
+/// Pulls cookies out of the captcha bridge webview for `url` and mirrors them
+/// into the persistent cookie store so the Rust clients (reqwest + wreq) reuse
+/// the solved Cloudflare / DLE session.
+fn harvest_captcha_cookies(app_handle: &AppHandle, url: &url::Url) {
+    use tauri::Emitter;
+
+    let app = app_handle.clone();
+    let url = url.clone();
+
+    // `cookies_for_url` blocks on the platform cookie store and can deadlock if
+    // called from a webview event handler (notably on Windows WebView2), so run
+    // it on a dedicated thread.
+    std::thread::spawn(move || {
+        let Some(window) = app.get_webview_window("captcha_bridge") else {
+            return;
+        };
+
+        let cookies = window
+            .cookies_for_url(url.clone())
+            .or_else(|_| window.cookies())
+            .unwrap_or_default();
+
+        if cookies.is_empty() {
+            return;
+        }
+
+        let guard = app.state::<AppState>();
+        let store = guard.client.cookie_store();
+
+        let mut harvested: Vec<(String, String, String)> = Vec::with_capacity(cookies.len());
+        for cookie in &cookies {
+            let domain = cookie
+                .domain()
+                .unwrap_or_else(|| url.host_str().unwrap_or_default())
+                .trim_start_matches('.')
+                .to_string();
+            if domain.is_empty() || cookie.name().is_empty() {
+                continue;
+            }
+            harvested.push((
+                domain,
+                cookie.name().to_string(),
+                cookie.value().to_string(),
+            ));
+        }
+
+        if harvested.is_empty() {
+            return;
+        }
+
+        store.set_cookies(&harvested);
+        // Persist by domain so the frontend can invalidate/refresh its state.
+        let mut domains: Vec<String> = harvested.iter().map(|(d, _, _)| d.clone()).collect();
+        domains.sort();
+        domains.dedup();
+        for domain in domains {
+            let _ = app.emit("captcha-cookies-updated", domain);
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppState>, mirror_url: Option<String>) -> Result<(), String> {
     let target_url = if let Some(url) = mirror_url {
@@ -445,10 +510,19 @@ pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppStat
     let parsed_url: url::Url = target_url.parse().map_err(|e: url::ParseError| e.to_string())?;
     let window_url = WebviewUrl::External(parsed_url);
 
+    let handle_for_load = app_handle.clone();
     WebviewWindowBuilder::new(&app_handle, "captcha_bridge", window_url)
-        .title("RDX — Перевірка захисту")
+        .title("UDX — Перевірка захисту")
         .inner_size(860.0, 680.0)
         .resizable(true)
+        // Allow every navigation (the challenge flow may bounce through
+        // Cloudflare endpoints) and harvest cookies once a page settles.
+        .on_navigation(|_url| true)
+        .on_page_load(move |_window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                harvest_captcha_cookies(&handle_for_load, payload.url());
+            }
+        })
         .build()
         .map_err(|e| format!("Failed to open captcha window: {}", e))?;
 
@@ -467,7 +541,7 @@ async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Optio
         extra.push(m.clone());
     }
 
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
+    let statuses = MirrorManager::discover_mirrors(state.client.clone(), Some(state.waf_client.clone()), &extra).await;
 
     // Persist any newly discovered working public mirrors into custom_mirrors
     let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
@@ -522,7 +596,7 @@ pub async fn get_home_catalog(
             filter.as_deref(),
             page,
         ),
-        UakinoParser::get_catalog(&state.client, UAKINO_BASE, "films", page)
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "films", page)
     );
 
     let mut combined = en_res.unwrap_or_default();
@@ -558,7 +632,7 @@ pub async fn get_category_catalog(
             filter.as_deref(),
             page,
         ),
-        UakinoParser::get_catalog(&state.client, UAKINO_BASE, &category, page)
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, &category, page)
     );
 
     let mut combined = en_res.unwrap_or_default();
@@ -577,7 +651,7 @@ pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<V
 
     let (en_res, ua_res) = tokio::join!(
         EneyidaParser::search_media(&state.client, ENEYIDA_BASE, &query),
-        UakinoParser::search_media(&state.client, UAKINO_BASE, &query)
+        UakinoParser::search_media(&state.waf_client, UAKINO_BASE, &query)
     );
 
     let mut combined = en_res.unwrap_or_default();
@@ -595,7 +669,7 @@ pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> R
 
     let (en_res, ua_res) = tokio::join!(
         EneyidaParser::search_autocomplete(&state.client, ENEYIDA_BASE, &query),
-        UakinoParser::search_autocomplete(&state.client, UAKINO_BASE, &query)
+        UakinoParser::search_autocomplete(&state.waf_client, UAKINO_BASE, &query)
     );
 
     let mut combined = en_res.unwrap_or_default();
@@ -617,13 +691,14 @@ pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> R
 
 async fn fetch_provider_details(
     client: &HttpClient,
+    waf_client: &WafClient,
     url: &str,
 ) -> Result<(MediaDetails, std::collections::HashMap<String, StreamData>), String> {
     use crate::parser::eneyida::EneyidaParser;
     use crate::parser::uakino::UakinoParser;
 
     if url.contains("uakino.") {
-        UakinoParser::get_details_with_streams(client, url).await
+        UakinoParser::get_details_with_streams(waf_client, url).await
     } else {
         EneyidaParser::get_details_with_streams(client, url).await
     }
@@ -635,7 +710,7 @@ pub async fn get_media_details(
     item_url: String,
     alt_urls: Option<Vec<String>>,
 ) -> Result<MediaDetails, String> {
-    let (mut details, mut all_streams) = fetch_provider_details(&state.client, &item_url).await?;
+    let (mut details, mut all_streams) = fetch_provider_details(&state.client, &state.waf_client, &item_url).await?;
 
     // If this card was merged from both Eneyida & UAKino, fetch translators from alt_urls too
     if let Some(alts) = alt_urls {
@@ -643,7 +718,7 @@ pub async fn get_media_details(
             if alt_url == item_url {
                 continue;
             }
-            if let Ok((alt_det, alt_streams)) = fetch_provider_details(&state.client, &alt_url).await {
+            if let Ok((alt_det, alt_streams)) = fetch_provider_details(&state.client, &state.waf_client, &alt_url).await {
                 for mut tr in alt_det.translators {
                     tr.is_active = false;
                     if !details.translators.iter().any(|t| t.id == tr.id) {
@@ -703,7 +778,7 @@ pub async fn get_stream(
     }
 
     // Cache miss (e.g. direct resume from history): fetch details and populate cache
-    if let Ok((det, streams_map)) = fetch_provider_details(&state.client, &referer_url).await {
+    if let Ok((det, streams_map)) = fetch_provider_details(&state.client, &state.waf_client, &referer_url).await {
         let mut cache = state.stream_cache.write().await;
         for (k, v) in &streams_map {
             cache.insert(format!("{}|{}", det.id, k), v.clone());
@@ -724,7 +799,7 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
-    let (det, streams_map) = fetch_provider_details(&state.client, &referer_url).await?;
+    let (det, streams_map) = fetch_provider_details(&state.client, &state.waf_client, &referer_url).await?;
     {
         let mut cache = state.stream_cache.write().await;
         for (k, v) in &streams_map {
@@ -1187,7 +1262,7 @@ mod tests {
     fn test_resolve_appimage_path() {
         assert_eq!(resolve_appimage_path(None), None);
         assert_eq!(resolve_appimage_path(Some("   ")), None);
-        assert_eq!(resolve_appimage_path(Some("/non/existent/RDX.AppImage")), None);
+        assert_eq!(resolve_appimage_path(Some("/non/existent/UDX.AppImage")), None);
 
         let exe = std::env::current_exe().unwrap();
         let resolved = resolve_appimage_path(exe.to_str());

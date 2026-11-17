@@ -1,7 +1,7 @@
-# RDX — Technical Specification & Architecture
+# UDX — Technical Specification & Architecture
 
 ## 1. Vision & UX Concept
-**RDX** combines the responsiveness and desktop ergonomics of **Spotify Desktop** with the cinematic, immersive visual language of **Android TV / Google TV / Apple TV+**:
+**UDX** combines the responsiveness and desktop ergonomics of **Spotify Desktop** with the cinematic, immersive visual language of **Android TV / Google TV / Apple TV+**:
 - **Dynamic Ambient Hero Banner**: Full-bleed high-resolution backdrop of the currently focused movie/series with radial vignette gradients, smooth cross-fade transitions, IMDb/Kinopoisk ratings, release year, genre pills, and quick actions (`Дивитися`, `Трейлер`, `У закладки`).
 - **Navigation**:
   - Top glassmorphic navigation pill bar (`Пошук`, `Головна`, `Фільми`, `Серіали`, `Мультфільми`, `Аніме`, `Моя бібліотека`) + collapsible left quick-rail (Settings, Mirror Status indicator, Mini-Player toggle).
@@ -19,15 +19,17 @@ Because HDRezka domains (`https://rezka-tv.org/`, `https://rezka.ag/`, `https://
 - **Dynamic Mirror Switcher UI**: Quick modal accessible directly from the top bar (shows connection status badge: Green = Online + ping in ms, Yellow = Captcha Required, Red = Blocked/Offline).
 - **Custom Mirrors**: Users can add any new mirror URL (auto-normalized, trailing slash stripped, tested via HEAD/GET request).
 - **Auto-Failover & Ping Check**: Parallel health probe in Rust (`mirror::check_mirrors`) that measures response latency and detects ISP block pages vs Cloudflare challenges.
+- **Browser-Fingerprint Transport (WAF bypass)**: Mirrors behind a TLS/HTTP2-fingerprint WAF (e.g. `uakino.best`) are fetched through `client::waf::WafClient` — a `wreq` client with BoringSSL that emulates a real Chrome 149 / Linux handshake (JA3/JA4 + HTTP/2 SETTINGS + pseudo-header order). Plain `reqwest` (rustls) handshakes are trivially fingerprinted and get blocked regardless of headers or cookies.
 - **Optional Proxy / DoH Support**: Ability to specify a custom HTTP/SOCKS5 proxy in settings if all direct mirrors are blocked.
 
 ### 2.2. Anti-Bot & Captcha Handling ("Чи ви не робот")
-HDRezka uses Cloudflare protection, session rate-limiting, and occasional reCAPTCHA/Turnstile challenges:
-1. **Shared Persistent Cookie Jar**: Rust `reqwest::Client` stores cookies (`cf_clearance`, `PHPSESSID`, `dle_user_id`, `dle_password`) on disk in the app data directory so sessions survive app restarts.
-2. **Browser-grade Headers**: Realistic User-Agent matching the system WebView, `Referer` dynamically set to the active mirror URL, `X-Requested-With: XMLHttpRequest` for AJAX calls.
+Sites use Cloudflare / WAF protection, TLS-fingerprint filtering, session rate-limiting, and occasional reCAPTCHA/Turnstile challenges:
+1. **Shared Persistent Cookie Jar**: Rust clients store cookies (`cf_clearance`, `PHPSESSID`, `dle_user_id`, `dle_password`, `__cf_bm`) on disk in the app data directory so sessions survive app restarts. The `wreq` WAF client bridges its own cookie jar to the same JSON store, so cookies solved once are reused by every transport.
+2. **Browser-grade Transport & Headers**: Realistic User-Agent matching the emulated browser, `Referer` dynamically set to the active mirror URL, `X-Requested-With: XMLHttpRequest` for AJAX calls. On WAF-protected mirrors the TLS/HTTP2 fingerprint itself is emulated (Chrome profile) — headers alone are not enough.
 3. **Interactive Captcha Bridge (WebView Verification Modal)**:
-   - When the Rust client detects HTTP `403`, `503`, or a captcha form in the HTML response, RDX pops up a built-in verification WebView window pointing to the active mirror.
-   - As soon as the user clicks "Я не робот" and the page loads, RDX automatically extracts the cookies + `User-Agent` from the WebView into the Rust client, closes the verification window, and retries the request seamlessly.
+   - When the Rust client detects HTTP `403`, `503`, or a captcha form in the HTML response, UDX pops up a built-in verification WebView window pointing to the active mirror.
+   - On every finished page load the bridge harvests all cookies from the WebView (`cookies_for_url` → `PersistentCookieStore`), emits `captcha-cookies-updated`, and the mirror UI re-probes with the fresh session automatically.
+   - Note: WebKitGTK (Linux) often cannot pass Cloudflare challenges itself; the bridge remains useful as a cookie donor when the challenge is solvable, while normal fetching goes through the emulated `wreq` transport.
 
 ### 2.3. Video Player & Stream Decryption
 - **Stream Extraction**:
@@ -42,10 +44,10 @@ HDRezka uses Cloudflare protection, session rate-limiting, and occasional reCAPT
 
 ### 2.4. Always-on-Top Mini-Player (Міні-плеєр поверх усіх вікон)
 Two seamless modes for multitasking while watching:
-1. **In-App Docked Mini-Player (Spotify style)**: When browsing other movies inside RDX while a video is playing, the video shrinks into a sleek floating bar/corner player inside the app.
+1. **In-App Docked Mini-Player (Spotify style)**: When browsing other movies inside UDX while a video is playing, the video shrinks into a sleek floating bar/corner player inside the app.
 2. **System-Wide Always-on-Top Window (Browser PiP style)**:
    - Clicking "Згорнути поверх вікон" transforms or detaches the player into a compact, frameless (`decorations: false`), `always_on_top: true` window that floats above all OS windows (browsers, IDE, messengers).
-   - Supports dragging anywhere on screen, resizing, hover controls (Play/Pause, ±10s, Next Episode, Expand back to full RDX window), and native Picture-in-Picture fallback.
+   - Supports dragging anywhere on screen, resizing, hover controls (Play/Pause, ±10s, Next Episode, Expand back to full UDX window), and native Picture-in-Picture fallback.
 
 ### 2.5. Watch Progress & Local Database ("Продовжити перегляд")
 Stored locally in SQLite (`rdx_data.db`):

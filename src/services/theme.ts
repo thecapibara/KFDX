@@ -1,5 +1,5 @@
 /**
- * RDX Cinema Streaming - Dynamic Accent & Background Theme Engine
+ * UDX Cinema Streaming - Dynamic Accent & Background Theme Engine
  * Controls dynamic Tailwind v4 CSS variables, OLED pure black mode,
  * and persistent user customization.
  */
@@ -18,7 +18,7 @@ export const ACCENT_OPTIONS: AccentOption[] = [
   {
     id: "crimson",
     name: "Obsidian Crimson",
-    tagline: "Фірмовий кінематографічний рубін RDX",
+    tagline: "Фірмовий кінематографічний рубін UDX",
     hex: "#e11d48",
   },
   {

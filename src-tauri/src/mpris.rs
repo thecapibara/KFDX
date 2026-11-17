@@ -50,7 +50,7 @@ impl MprisState {
 
         let config = PlatformConfig {
             dbus_name: "rdx",
-            display_name: "RDX",
+            display_name: "UDX",
             hwnd,
         };
 

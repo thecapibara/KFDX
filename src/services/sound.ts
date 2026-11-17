@@ -1,5 +1,5 @@
 /**
- * RDX Obsidian Crimson - UI Audio Engine
+ * UDX Obsidian Crimson - UI Audio Engine
  * Hardware-level native sound dispatch via Rust (rodio/PipeWire) with 0ms latency,
  * zero WebKitGTK bugs, and rate-limiting against rapid mouse sweep.
  */

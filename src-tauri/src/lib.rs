@@ -11,7 +11,7 @@ pub mod tmdb;
 pub mod turbo;
 
 use std::sync::Arc;
-use client::{default_cookie_path, HttpClient, PersistentCookieStore};
+use client::{default_cookie_path, waf::WafClient, HttpClient, PersistentCookieStore};
 use commands::AppState;
 use mpris::MprisState;
 use storage::{default_db_path, Storage};
@@ -33,8 +33,13 @@ pub fn run() {
         .filter(|p| !p.trim().is_empty());
 
     let client = Arc::new(
-        HttpClient::new(cookie_store, proxy_url.as_deref())
+        HttpClient::new(cookie_store.clone(), proxy_url.as_deref())
             .expect("failed to initialize HTTP client"),
+    );
+
+    let waf_client = Arc::new(
+        WafClient::new(cookie_store, proxy_url.as_deref(), client.clone())
+            .expect("failed to initialize WAF HTTP client"),
     );
 
     let mpris = Arc::new(MprisState::new());
@@ -49,7 +54,7 @@ pub fn run() {
         }
     });
 
-    let state = AppState { storage, client, mpris, downloader, turbo, tmdb, stream_cache };
+    let state = AppState { storage, client, waf_client, mpris, downloader, turbo, tmdb, stream_cache };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())

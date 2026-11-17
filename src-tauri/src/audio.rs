@@ -23,7 +23,7 @@ fn get_or_init_ui_audio_tx() -> &'static Sender<UiSoundType> {
         let (tx, rx) = channel::<UiSoundType>();
         std::thread::spawn(move || {
             let Ok((_stream, stream_handle)) = OutputStream::try_default() else {
-                eprintln!("RDX Audio: failed to acquire default audio stream for UI feedback sounds");
+                eprintln!("UDX Audio: failed to acquire default audio stream for UI feedback sounds");
                 return;
             };
 
@@ -93,11 +93,11 @@ pub fn play_startup_sound(volume: Option<f32>) {
     let vol = volume.unwrap_or(0.55).clamp(0.0, 1.0);
     std::thread::spawn(move || {
         let Ok((_stream, stream_handle)) = OutputStream::try_default() else {
-            eprintln!("RDX Audio: failed to acquire default audio output stream (ALSA/Pulse/PipeWire)");
+            eprintln!("UDX Audio: failed to acquire default audio output stream (ALSA/Pulse/PipeWire)");
             return;
         };
         let Ok(sink) = Sink::try_new(&stream_handle) else {
-            eprintln!("RDX Audio: failed to create audio sink");
+            eprintln!("UDX Audio: failed to create audio sink");
             return;
         };
         sink.set_volume(vol);
@@ -109,7 +109,7 @@ pub fn play_startup_sound(volume: Option<f32>) {
                 sink.sleep_until_end();
             }
             Err(e) => {
-                eprintln!("RDX Audio: failed to decode embedded startup mp3: {e}");
+                eprintln!("UDX Audio: failed to decode embedded startup mp3: {e}");
             }
         }
     });

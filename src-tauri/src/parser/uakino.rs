@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use scraper::{Html, Selector};
 
-use crate::client::HttpClient;
+use crate::client::waf::WafClient;
 use crate::parser::models::{
     EpisodeTab, FranchisePart, MediaCard, MediaDetails, SearchItem, SeasonTab, StreamData,
     Translator,
@@ -107,7 +107,7 @@ impl UakinoParser {
     }
 
     pub async fn get_catalog(
-        client: &HttpClient,
+        client: &WafClient,
         base_url: &str,
         category: &str,
         page: Option<u32>,
@@ -134,7 +134,7 @@ impl UakinoParser {
         Ok(Self::parse_cards(&html, base, default_type))
     }
 
-    pub async fn search_media(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<MediaCard>, String> {
+    pub async fn search_media(client: &WafClient, base_url: &str, query: &str) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
         let url = format!("{}/index.php?do=search", base);
         let mut form = HashMap::new();
@@ -149,7 +149,7 @@ impl UakinoParser {
         Ok(Self::parse_cards(&html, base, "Фільм"))
     }
 
-    pub async fn search_autocomplete(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<SearchItem>, String> {
+    pub async fn search_autocomplete(client: &WafClient, base_url: &str, query: &str) -> Result<Vec<SearchItem>, String> {
         let cards = Self::search_media(client, base_url, query).await?;
         Ok(cards
             .into_iter()
@@ -166,7 +166,7 @@ impl UakinoParser {
     }
 
     pub async fn get_details_with_streams(
-        client: &HttpClient,
+        client: &WafClient,
         item_url: &str,
     ) -> Result<(MediaDetails, HashMap<String, StreamData>), String> {
         let base = UAKINO_BASE;

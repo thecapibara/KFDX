@@ -2,7 +2,7 @@
 
 > Date of probe: November 2026  
 > Target Mirror: `https://rezka-tv.org/`  
-> Purpose: Technical reference for Rust backend (`src-tauri/src/`) and React frontend (`src/`) in **RDX**.
+> Purpose: Technical reference for Rust backend (`src-tauri/src/`) and React frontend (`src/`) in **UDX**.
 
 ---
 
@@ -51,7 +51,7 @@ The mirror is protected by **Anubis v1.27.0** ([github.com/TecharoHQ/anubis](htt
    - The server validates the proof, responds with a 30-day JWT cookie `techaro.lol-anubis-auth-<salt>`, and redirects (`302` or `200`) to the target page.
 
 > [!TIP]
-> **Implication for RDX**: The Rust HTTP client (`src-tauri/src/client/`) can solve this Anubis PoW challenge autonomously in 1 ms without opening any WebView. The interactive Captcha Bridge window remains as a fallback for Cloudflare Turnstile or reCAPTCHA on other mirrors.
+> **Implication for UDX**: The Rust HTTP client (`src-tauri/src/client/`) can solve this Anubis PoW challenge autonomously in 1 ms without opening any WebView. The interactive Captcha Bridge window remains as a fallback for Cloudflare Turnstile or reCAPTCHA on other mirrors.
 
 ---
 
@@ -286,5 +286,5 @@ The `url` field uses Playerjs multi-quality stream list syntax:
   - Direct MP4 fallback: `https://stream.voidboost.one/<token>:<timestamp>:<sig>/.../zrkms.mp4`
 - **Playback Compatibility**:
   - The master HLS manifest (`:hls:manifest.m3u8`) and `.ts` video segments return `HTTP 200` with `Content-Type: application/vnd.apple.mpegurl` / `video/mp2t`.
-  - Can be fed directly into `hls.js` inside the RDX player.
+  - Can be fed directly into `hls.js` inside the UDX player.
   - No `#h` trash string decoding is needed for `rezka-tv.org` (plain URLs are provided directly in the JSON response).
