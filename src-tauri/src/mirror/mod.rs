@@ -7,13 +7,13 @@ use url::Url;
 use crate::client::HttpClient;
 
 pub const PRESET_MIRRORS: &[&str] = &[
-    "https://eneyida.tv",
     "https://uakino.best",
+    "https://eneyida.tv",
 ];
 
 pub const DISCOVERY_CANDIDATES: &[&str] = &[
-    "https://eneyida.tv",
     "https://uakino.best",
+    "https://eneyida.tv",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

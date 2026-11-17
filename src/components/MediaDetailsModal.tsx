@@ -1128,10 +1128,10 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                       <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
                       <div className="space-y-0.5">
                         <p className="font-semibold text-amber-300">
-                          Фільм ще не вийшов у прокат або очікує надходження
+                          Тайтл ще не вийшов у прокат або очікує надходження
                         </p>
                         <p className="text-zinc-400 text-xs leading-relaxed">
-                          Відеопотік або озвучення поки відсутні на HDRezka. Ви можете додати тайтл у закладки, щоб не пропустити появу плеєра на сайті!
+                          Відеопотік або озвучення поки відсутні на сайті. Ви можете додати тайтл у закладки, щоб не пропустити появу плеєра!
                         </p>
                       </div>
                     </div>

@@ -324,7 +324,17 @@ impl WafClient {
         url: &str,
         referer: Option<&str>,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.get_response(url, referer).await?;
+        let resp = self.get_response(url, referer, false).await?;
+        Ok(resp.text().await?)
+    }
+
+    /// GET an AJAX endpoint (with `X-Requested-With: XMLHttpRequest`) and return the body text.
+    pub async fn get_ajax(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let resp = self.get_response(url, referer, true).await?;
         Ok(resp.text().await?)
     }
 
@@ -334,7 +344,7 @@ impl WafClient {
         url: &str,
         referer: Option<&str>,
     ) -> Result<(u16, String), Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.get_response(url, referer).await?;
+        let resp = self.get_response(url, referer, false).await?;
         let status = resp.status().as_u16();
         let text = resp.text().await?;
         Ok((status, text))
@@ -344,11 +354,12 @@ impl WafClient {
         &self,
         url: &str,
         referer: Option<&str>,
+        is_ajax: bool,
     ) -> Result<wreq::Response, Box<dyn std::error::Error + Send + Sync>> {
         self.ensure_doh(url).await;
         let client = self.get_client();
         let mut req = client.get(url);
-        for (name, value) in self.prepare_headers(referer, false) {
+        for (name, value) in self.prepare_headers(referer, is_ajax) {
             req = req.header(name, value);
         }
         Ok(req.send().await?)

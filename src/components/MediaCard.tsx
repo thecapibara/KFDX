@@ -52,15 +52,15 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
   let typeLabel = "Фільм";
   let typeBadgeClass = "bg-indigo-600 text-white";
 
-  if (entityType.includes("series") || entityType.includes("серіал") || card.series_info) {
-    typeLabel = "Серіал";
-    typeBadgeClass = "bg-rose-600 text-white";
-  } else if (entityType.includes("anime") || entityType.includes("аніме")) {
+  if (entityType.includes("anime") || entityType.includes("аніме")) {
     typeLabel = "Аніме";
     typeBadgeClass = "bg-purple-600 text-white";
   } else if (entityType.includes("cartoon") || entityType.includes("мульт")) {
     typeLabel = "Мультфільм";
     typeBadgeClass = "bg-emerald-600 text-white";
+  } else if (entityType.includes("series") || entityType.includes("серіал") || card.series_info) {
+    typeLabel = "Серіал";
+    typeBadgeClass = "bg-rose-600 text-white";
   }
 
   return (

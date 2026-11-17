@@ -576,6 +576,30 @@ async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Optio
     Some(best_url)
 }
 
+fn is_uakino_active(state: &AppState) -> bool {
+    state
+        .storage
+        .get_settings()
+        .map(|s| s.active_mirror.contains("uakino."))
+        .unwrap_or(false)
+}
+
+fn interleave_and_dedup(
+    en_cards: Vec<MediaCard>,
+    ua_cards: Vec<MediaCard>,
+    uakino_first: bool,
+) -> Vec<MediaCard> {
+    use crate::parser::dedup::deduplicate_cards;
+
+    let (mut first, second) = if uakino_first {
+        (ua_cards, en_cards)
+    } else {
+        (en_cards, ua_cards)
+    };
+    first.extend(second);
+    deduplicate_cards(first)
+}
+
 #[tauri::command]
 pub async fn get_home_catalog(
     state: State<'_, AppState>,
@@ -583,11 +607,11 @@ pub async fn get_home_catalog(
     genre: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
-    use crate::parser::dedup::deduplicate_cards;
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
 
-    let (en_res, ua_res) = tokio::join!(
+    let uakino_first = is_uakino_active(&state);
+    let (en_res, ua_films, ua_series, ua_cartoons, ua_anime) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
             ENEYIDA_BASE,
@@ -596,19 +620,48 @@ pub async fn get_home_catalog(
             filter.as_deref(),
             page,
         ),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "films", page)
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "films", page),
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "series", page),
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "cartoons", page),
+        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "anime", page)
     );
 
-    let mut combined = en_res.unwrap_or_default();
-    if let Ok(ua_cards) = ua_res {
-        combined.extend(ua_cards);
+    if let Err(ref e) = en_res {
+        eprintln!("[UDX] Eneyida home error: {}", e);
     }
+
+    // Round-robin mix across UAKino categories so Home has films, series, cartoons, and anime
+    let mut ua_iters = [
+        ua_films.unwrap_or_default().into_iter(),
+        ua_series.unwrap_or_default().into_iter(),
+        ua_cartoons.unwrap_or_default().into_iter(),
+        ua_anime.unwrap_or_default().into_iter(),
+    ];
+    let mut ua_cards = Vec::new();
+    loop {
+        let mut added = false;
+        for it in &mut ua_iters {
+            if let Some(c) = it.next() {
+                ua_cards.push(c);
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+
+    let combined = interleave_and_dedup(
+        en_res.unwrap_or_default(),
+        ua_cards,
+        uakino_first,
+    );
 
     if combined.is_empty() {
         return Err("Не вдалося завантажити каталог з Eneyida та UAKino".to_string());
     }
 
-    Ok(deduplicate_cards(combined))
+    Ok(combined)
 }
 
 #[tauri::command]
@@ -619,10 +672,10 @@ pub async fn get_category_catalog(
     filter: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
-    use crate::parser::dedup::deduplicate_cards;
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
 
+    let uakino_first = is_uakino_active(&state);
     let (en_res, ua_res) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
@@ -635,31 +688,36 @@ pub async fn get_category_catalog(
         UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, &category, page)
     );
 
-    let mut combined = en_res.unwrap_or_default();
-    if let Ok(ua_cards) = ua_res {
-        combined.extend(ua_cards);
+    if let Err(ref e) = en_res {
+        eprintln!("[UDX] Eneyida category '{}' error: {}", category, e);
+    }
+    if let Err(ref e) = ua_res {
+        eprintln!("[UDX] UAKino category '{}' error: {}", category, e);
     }
 
-    Ok(deduplicate_cards(combined))
+    Ok(interleave_and_dedup(
+        en_res.unwrap_or_default(),
+        ua_res.unwrap_or_default(),
+        uakino_first,
+    ))
 }
 
 #[tauri::command]
 pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<Vec<MediaCard>, String> {
-    use crate::parser::dedup::deduplicate_cards;
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
 
+    let uakino_first = is_uakino_active(&state);
     let (en_res, ua_res) = tokio::join!(
         EneyidaParser::search_media(&state.client, ENEYIDA_BASE, &query),
         UakinoParser::search_media(&state.waf_client, UAKINO_BASE, &query)
     );
 
-    let mut combined = en_res.unwrap_or_default();
-    if let Ok(ua_cards) = ua_res {
-        combined.extend(ua_cards);
-    }
-
-    Ok(deduplicate_cards(combined))
+    Ok(interleave_and_dedup(
+        en_res.unwrap_or_default(),
+        ua_res.unwrap_or_default(),
+        uakino_first,
+    ))
 }
 
 #[tauri::command]
@@ -774,6 +832,23 @@ pub async fn get_stream(
         let cache = state.stream_cache.read().await;
         if let Some(stream) = cache.get(&full_key).or_else(|| cache.get(&short_key)) {
             return Ok(stream.clone());
+        }
+    }
+
+    // Cache miss: for UAKino series episodes (>1), fetch just the requested episode from playlists.php
+    if referer_url.contains("uakino.") {
+        if let Some(stream) = crate::parser::uakino::UakinoParser::get_episode_stream(
+            &state.waf_client,
+            &referer_url,
+            &tid,
+            e,
+        )
+        .await
+        {
+            let mut cache = state.stream_cache.write().await;
+            cache.insert(full_key, stream.clone());
+            cache.insert(short_key, stream.clone());
+            return Ok(stream);
         }
     }
 

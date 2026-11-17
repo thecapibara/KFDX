@@ -623,42 +623,42 @@ export default function App() {
     return selected.length > 0 ? selected : valid.slice(0, 10);
   }, [watchingHeroItems, homeItems]);
 
+  const isCartoonOrAnime = (i: MediaCardType) => {
+    const et = i.entity_type?.toLowerCase() || "";
+    return et.includes("cartoon") || et.includes("anime") || et.includes("мульт") || et.includes("аніме");
+  };
+
   const trendingHomeItems = useMemo(() => homeItems.slice(0, 18), [homeItems]);
   const filmsHomeItems = useMemo(
     () =>
       homeItems
-        .filter(
-          (i) =>
+        .filter((i) => {
+          const et = i.entity_type?.toLowerCase() || "";
+          return (
             !i.series_info &&
-            !i.entity_type?.toLowerCase().includes("series") &&
-            !i.entity_type?.toLowerCase().includes("аніме")
-        )
+            !et.includes("series") &&
+            !et.includes("серіал") &&
+            !isCartoonOrAnime(i)
+          );
+        })
         .slice(0, 18),
     [homeItems]
   );
   const seriesHomeItems = useMemo(
     () =>
       homeItems
-        .filter(
-          (i) =>
-            i.series_info ||
-            i.entity_type?.toLowerCase().includes("series") ||
-            i.entity_type?.toLowerCase().includes("серіал")
-        )
+        .filter((i) => {
+          const et = i.entity_type?.toLowerCase() || "";
+          return (
+            (Boolean(i.series_info) || et.includes("series") || et.includes("серіал")) &&
+            !isCartoonOrAnime(i)
+          );
+        })
         .slice(0, 18),
     [homeItems]
   );
   const cartoonsHomeItems = useMemo(
-    () =>
-      homeItems
-        .filter(
-          (i) =>
-            i.entity_type?.toLowerCase().includes("cartoon") ||
-            i.entity_type?.toLowerCase().includes("anime") ||
-            i.entity_type?.toLowerCase().includes("мульт") ||
-            i.entity_type?.toLowerCase().includes("аніме")
-        )
-        .slice(0, 18),
+    () => homeItems.filter(isCartoonOrAnime).slice(0, 18),
     [homeItems]
   );
   const handleMoreFilms = useCallback(() => handleTabChange("films"), [handleTabChange]);

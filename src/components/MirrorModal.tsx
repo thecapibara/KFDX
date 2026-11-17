@@ -53,8 +53,8 @@ interface MirrorModalProps {
 }
 
 const PRESET_MIRRORS = [
-  "https://eneyida.tv",
   "https://uakino.best",
+  "https://eneyida.tv",
 ];
 
 export const MirrorModal: React.FC<MirrorModalProps> = ({
