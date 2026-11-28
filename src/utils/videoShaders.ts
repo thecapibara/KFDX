@@ -253,10 +253,14 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
         return prevRaw;
     }
 
+    // mpv-style uniform oversample phase: holds crisp original frames for ~68% of each 24fps
+    // interval and cross-fades uniformly across the cadence boundary. Never uses per-pixel
+    // motionMag thresholding, which caused sharp pencil-like contour seams across moving faces.
+    float oversamplePhase = smoothstep(0.34, 0.66, u_phase);
+    vec3 cleanBlend = mix(prevRaw, currRaw, oversamplePhase);
+
     if (u_boostMode == 1) {
-        float blendSafety = 1.0 - smoothstep(0.14, 0.30, motionMag);
-        float effPhase = mix(step(0.5, u_phase), u_phase, blendSafety);
-        return mix(prevRaw, currRaw, effPhase);
+        return cleanBlend;
     }
 
     vec4 fCenter = texture2D(u_flowTex, uv);
@@ -276,13 +280,11 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
 
     vec3 warpDiff3 = abs(wCurr - wPrev);
     float warpErr = max(max(warpDiff3.r, warpDiff3.g), warpDiff3.b);
-    float warpConf = fCenter.b * (1.0 - smoothstep(0.08, 0.22, warpErr));
+    float rawConf = fCenter.b * (1.0 - smoothstep(0.06, 0.18, warpErr));
+    float warpConf = smoothstep(0.25, 0.85, rawConf);
 
     vec3 warped = mix(wPrev, wCurr, u_phase);
-    float fallbackSafety = 1.0 - smoothstep(0.16, 0.32, motionMag);
-    vec3 safeFallback = mix(mix(prevRaw, currRaw, step(0.5, u_phase)), mix(prevRaw, currRaw, u_phase), fallbackSafety);
-
-    return mix(safeFallback, warped, warpConf);
+    return mix(cleanBlend, warped, warpConf);
 }
 
 // Single-tap spatial Edge-HD / Anime4K / CAS detail delta (0 extra sampleBoosted calls!)
