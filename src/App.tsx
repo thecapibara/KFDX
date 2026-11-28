@@ -333,7 +333,7 @@ export default function App() {
   // OTA GitHub Release Updater
   const handleCheckUpdates = useCallback(async (manual = false): Promise<boolean> => {
     try {
-      const update = await checkForUpdates("1.4.0", manual);
+      const update = await checkForUpdates("1.4.1", manual);
       if (update) {
         setAvailableUpdate(update);
         setIsUpdateModalOpen(true);
