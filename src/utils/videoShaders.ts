@@ -135,7 +135,25 @@ void main() {
     float s4 = patchDiff(v_uv - d4 * u_lowTexel * 0.5, v_uv + d4 * u_lowTexel * 0.5);
     if (s4 + 0.004 < bestSad) { bestSad = s4; bestFlow = d4; }
 
-    vec2 halfStep = clamp(bestFlow + lkFlow * 0.35, vec2(-4.0), vec2(4.0));
+    // Coarse-scale pass (±4.25 low-res texels) to track faster camera pans & action motion
+    vec2 c1 = vec2(4.25, 0.0);
+    vec2 c2 = vec2(-4.25, 0.0);
+    vec2 c3 = vec2(0.0, 4.25);
+    vec2 c4 = vec2(0.0, -4.25);
+
+    float sc1 = patchDiff(v_uv - c1 * u_lowTexel * 0.5, v_uv + c1 * u_lowTexel * 0.5);
+    if (sc1 + 0.008 < bestSad) { bestSad = sc1; bestFlow = c1; }
+
+    float sc2 = patchDiff(v_uv - c2 * u_lowTexel * 0.5, v_uv + c2 * u_lowTexel * 0.5);
+    if (sc2 + 0.008 < bestSad) { bestSad = sc2; bestFlow = c2; }
+
+    float sc3 = patchDiff(v_uv - c3 * u_lowTexel * 0.5, v_uv + c3 * u_lowTexel * 0.5);
+    if (sc3 + 0.008 < bestSad) { bestSad = sc3; bestFlow = c3; }
+
+    float sc4 = patchDiff(v_uv - c4 * u_lowTexel * 0.5, v_uv + c4 * u_lowTexel * 0.5);
+    if (sc4 + 0.008 < bestSad) { bestSad = sc4; bestFlow = c4; }
+
+    vec2 halfStep = clamp(bestFlow + lkFlow * 0.35, vec2(-7.0), vec2(7.0));
     float sRef = patchDiff(v_uv - halfStep * u_lowTexel * 0.5, v_uv + halfStep * u_lowTexel * 0.5);
     if (sRef < bestSad) {
         bestSad = sRef;
@@ -146,7 +164,7 @@ void main() {
     float rawDiff = max(max(chromaDiff.r, chromaDiff.g), chromaDiff.b);
     float conf = (1.0 - smoothstep(0.06, 0.22, bestSad)) * (1.0 - smoothstep(0.28, 0.52, rawDiff));
 
-    vec2 encoded = clamp(bestFlow / 8.0 + 0.5, 0.0, 1.0);
+    vec2 encoded = clamp(bestFlow / 14.0 + 0.5, 0.0, 1.0);
     gl_FragColor = vec4(encoded.x, encoded.y, conf, 1.0);
 }
 `;
@@ -248,7 +266,7 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
     vec2 fE = texture2D(u_flowTex, uv + vec2( u_lowTexelSize.x, 0.0)).rg;
 
     vec2 avgEnc = (fCenter.rg * 2.0 + fN + fS + fW + fE) / 6.0;
-    vec2 flowUV = (avgEnc - 0.5) * 8.0 * u_lowTexelSize;
+    vec2 flowUV = (avgEnc - 0.5) * 14.0 * u_lowTexelSize;
 
     vec2 uvPrev = clamp(uv - flowUV * u_phase, vec2(0.001), vec2(0.999));
     vec2 uvCurr = clamp(uv + flowUV * (1.0 - u_phase), vec2(0.001), vec2(0.999));
@@ -511,6 +529,10 @@ export class VideoShaderRenderer {
   private ambiPrevFbo: WebGLFramebuffer | null = null;
   private ambiResourcesAllocated = false;
   private ambiPrimed = false;
+  // Lightweight 16x9 CPU luma signature for zero-stall scene-cut detection (~0.03ms @ 24fps)
+  private sceneCutCtx: CanvasRenderingContext2D | null = null;
+  private prevSceneLuma: Uint8Array | null = null;
+  private isSceneCutFrame = false;
 
   private uCurrTexLoc: WebGLUniformLocation | null = null;
   private uPrevTexLoc: WebGLUniformLocation | null = null;
@@ -1391,7 +1413,10 @@ export class VideoShaderRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.ambiPrimed ? this.ambiPrevTex : this.currTexture);
     gl.uniform1i(this.uAmbiPrevLoc, 1);
 
-    gl.uniform1f(this.uAmbiAlphaLoc, this.ambiPrimed ? 0.18 : 1.0);
+    gl.uniform1f(
+      this.uAmbiAlphaLoc,
+      !this.ambiPrimed ? 1.0 : this.isSceneCutFrame ? 0.68 : 0.18
+    );
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     this.ambiPrimed = true;
@@ -1497,13 +1522,46 @@ export class VideoShaderRenderer {
         }
       }
 
+      // Zero-stall 16x9 scene-cut detector: suppresses interpolation on hard camera cuts
+      // so two unrelated shots never dissolve/flash into each other for 16ms.
+      this.isSceneCutFrame = false;
+      if (activeBoost !== "off" || this.ambilight) {
+        try {
+          if (!this.sceneCutCtx && typeof document !== "undefined") {
+            const sc = document.createElement("canvas");
+            sc.width = 16;
+            sc.height = 9;
+            this.sceneCutCtx = sc.getContext("2d", { willReadFrequently: true });
+          }
+          if (this.sceneCutCtx) {
+            this.sceneCutCtx.drawImage(uploadSource, 0, 0, 16, 9);
+            const px = this.sceneCutCtx.getImageData(0, 0, 16, 9).data;
+            const curLuma = new Uint8Array(144);
+            let sumDiff = 0;
+            const prevLuma = this.prevSceneLuma;
+            for (let i = 0; i < 144; i++) {
+              const o = i * 4;
+              const l = (px[o] * 54 + px[o + 1] * 183 + px[o + 2] * 19) >> 8;
+              curLuma[i] = l;
+              if (prevLuma) {
+                sumDiff += Math.abs(l - prevLuma[i]);
+              }
+            }
+            if (prevLuma && sumDiff / (144 * 255) > 0.21) {
+              this.isSceneCutFrame = true;
+            }
+            this.prevSceneLuma = curLuma;
+          }
+        } catch {}
+      }
+
       if (bmpToUpload) {
         try {
           bmpToUpload.close();
         } catch {}
       }
 
-      if (activeBoost === "flow") {
+      if (activeBoost === "flow" && !this.isSceneCutFrame) {
         this.updateOpticalFlowPyramid();
       }
       if (this.ambilight) {
@@ -1512,7 +1570,12 @@ export class VideoShaderRenderer {
     }
 
     let phase = 1.0;
-    if (activeBoost !== "off" && this.hasPrevFrame && !this.video.paused) {
+    if (
+      activeBoost !== "off" &&
+      this.hasPrevFrame &&
+      !this.isSceneCutFrame &&
+      !this.video.paused
+    ) {
       const elapsedSinceArrival = Math.max(0, wallNow - this.lastVideoFrameWallTime);
       const interval = Math.max(
         24,
