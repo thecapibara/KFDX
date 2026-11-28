@@ -3798,7 +3798,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </div>
 
               {/* Bottom OSD Controls */}
-              <div className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/60 to-transparent -mx-6 -mb-6 p-6 sm:-mx-10 sm:-mb-10 sm:p-10 space-y-4">
+              <div
+                className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/60 to-transparent -mx-6 -mb-6 p-6 sm:-mx-10 sm:-mb-10 sm:p-10 space-y-4"
+                onClickCapture={(e) => {
+                  const btn = (e.target as HTMLElement | null)?.closest("button");
+                  if (btn) {
+                    requestAnimationFrame(() => btn.blur());
+                  }
+                }}
+              >
                 {/* Custom Smooth SeekBar with Buffered bar, Played bar, A-B Loop Markers, and Hover Time Tooltip */}
                 <div
                   className="space-y-1.5"

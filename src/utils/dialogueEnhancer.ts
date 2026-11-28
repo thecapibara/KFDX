@@ -328,25 +328,78 @@ function getOrCreateGraph(
     const outputGate = ctx.createGain();
     outputGate.gain.value = video.paused ? 0 : 1;
 
+    // Lock explicit stereo speaker layout across all DSP nodes to prevent WebKitGTK channel remix drift
+    for (const node of [band1, band2, band3, band4, compressor, makeupGain, outputGate]) {
+      try {
+        node.channelCount = 2;
+        node.channelCountMode = "explicit";
+        node.channelInterpretation = "speakers";
+      } catch {}
+    }
+
+    let suspendTimer: number | null = null;
+    let pausedAtMs = 0;
+
     const muteGateNow = () => {
       try {
         const t = ctx.currentTime;
         outputGate.gain.cancelScheduledValues(t);
         outputGate.gain.setValueAtTime(0, t);
       } catch {}
+      if (video.paused) {
+        pausedAtMs = Date.now();
+        if (suspendTimer !== null) window.clearTimeout(suspendTimer);
+        suspendTimer = window.setTimeout(() => {
+          suspendTimer = null;
+          if (video.paused && ctx.state === "running") {
+            ctx.suspend().catch(() => {});
+          }
+        }, 45);
+      }
     };
 
     const unmuteGateSmooth = () => {
       if (video.paused) return;
-      try {
-        if (ctx.state === "suspended") {
-          ctx.resume().catch(() => {});
-        }
-        const t = ctx.currentTime;
-        outputGate.gain.cancelScheduledValues(t);
-        outputGate.gain.setValueAtTime(Math.max(0.0001, outputGate.gain.value), t);
-        outputGate.gain.linearRampToValueAtTime(1, t + 0.014);
-      } catch {}
+      if (suspendTimer !== null) {
+        window.clearTimeout(suspendTimer);
+        suspendTimer = null;
+      }
+
+      // On WebKitGTK GStreamer, resuming after a pause with MediaElementAudioSourceNode can leave
+      // stale samples in AudioSourceProviderGStreamer's FIFO, causing L/R phase skew ("360° wide
+      // panorama") or 150-400ms A/V lag until a seek flushes the audio sink. A 1ms in-buffer nudge
+      // triggers GST_EVENT_FLUSH cleanly and locks L/R phase + A/V sync back to 0ms.
+      if (
+        pausedAtMs > 0 &&
+        Date.now() - pausedAtMs >= 400 &&
+        !video.seeking &&
+        video.readyState >= 3 &&
+        Number.isFinite(video.currentTime) &&
+        video.currentTime > 0.2
+      ) {
+        pausedAtMs = 0;
+        try {
+          video.currentTime = Math.max(0, video.currentTime - 0.001);
+        } catch {}
+      } else {
+        pausedAtMs = 0;
+      }
+
+      const rampUp = () => {
+        if (video.paused) return;
+        try {
+          const t = ctx.currentTime;
+          outputGate.gain.cancelScheduledValues(t);
+          outputGate.gain.setValueAtTime(Math.max(0.0001, outputGate.gain.value), t);
+          outputGate.gain.linearRampToValueAtTime(1, t + 0.018);
+        } catch {}
+      };
+
+      if (ctx.state === "suspended") {
+        ctx.resume().then(rampUp).catch(rampUp);
+      } else {
+        rampUp();
+      }
     };
 
     video.addEventListener("pause", muteGateNow);

@@ -434,9 +434,27 @@ void main() {
         if (runHdr) {
             float pxLum = luma(color);
             if (pxLum > 0.001) {
-                float localLum = luma(wideAvg);
-                float clarityMask = smoothstep(0.055, 0.16, pxLum) * (1.0 - smoothstep(0.82, 0.98, pxLum));
-                float localDetail = (pxLum - localLum) * 0.36 * clarityMask * spatialCoherence;
+                // Bilateral (edge-stopping) local luminance: reject neighbors across sharp silhouette
+                // boundaries so dark objects against bright walls never get a glowing halo/ghosting.
+                float l1 = luma(s1);
+                float l2 = luma(s2);
+                float l3 = luma(s3);
+                float l4 = luma(s4);
+                float w1 = 1.0 - smoothstep(0.035, 0.12, abs(l1 - pxLum));
+                float w2 = 1.0 - smoothstep(0.035, 0.12, abs(l2 - pxLum));
+                float w3 = 1.0 - smoothstep(0.035, 0.12, abs(l3 - pxLum));
+                float w4 = 1.0 - smoothstep(0.035, 0.12, abs(l4 - pxLum));
+                float wSum = w1 + w2 + w3 + w4;
+                float localLum = (wSum > 0.01)
+                    ? (l1 * w1 + l2 * w2 + l3 * w3 + l4 * w4) / wSum
+                    : pxLum;
+
+                float edgeGuard = wSum * 0.25;
+                float motionGuard = (u_boostMode == 0 || u_phase >= 0.96)
+                    ? 1.0
+                    : (1.0 - smoothstep(0.02, 0.09, motionMag));
+                float clarityMask = smoothstep(0.06, 0.18, pxLum) * (1.0 - smoothstep(0.82, 0.98, pxLum));
+                float localDetail = clamp((pxLum - localLum) * 0.28 * clarityMask * edgeGuard * motionGuard, -0.035, 0.035);
                 float sCurve = smoothstep(0.0, 1.0, pxLum);
                 float curvedLum = mix(pxLum, sCurve, 0.13) + localDetail;
                 curvedLum = curvedLum - max(0.0, curvedLum - 0.82) * 0.18;
