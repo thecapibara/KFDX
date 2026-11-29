@@ -377,7 +377,37 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
     return mix(cleanBlend, warped, warpConf);
 }
 
-// Single-tap spatial Edge-HD / Anime4K / CAS detail delta (0 extra sampleBoosted calls!)
+// 5-tap GPU Catmull-Rom Bicubic upsampling (Jimenez/Filmic): evaluates a 16-tap cubic kernel
+// using 5 hardware bilinear taps to strip bilinear haze when upscaling 720p/1281x534 -> 1080p.
+vec3 sampleCatmullRom5(vec2 uv, vec2 tx) {
+    vec2 texSize = 1.0 / max(tx, vec2(0.00001));
+    vec2 samplePos = uv * texSize;
+    vec2 tc1 = floor(samplePos - 0.5) + 0.5;
+    vec2 f = samplePos - tc1;
+    vec2 f2 = f * f;
+    vec2 f3 = f2 * f;
+
+    vec2 w0 = f2 - 0.5 * (f3 + f);
+    vec2 w1 = 1.5 * f3 - 2.5 * f2 + 1.0;
+    vec2 w3 = 0.5 * (f3 - f2);
+    vec2 w2 = 1.0 - w0 - w1 - w3;
+
+    vec2 w12 = w1 + w2;
+    vec2 tc0 = (tc1 - 1.0) * tx;
+    vec2 tc3 = (tc1 + 2.0) * tx;
+    vec2 tc12 = (tc1 + w2 / max(w12, vec2(0.0001))) * tx;
+
+    vec3 res = vec3(0.0);
+    float wSum = 0.0;
+    float wa = w12.x * w0.y;  res += texture2D(u_currTex, clamp(vec2(tc12.x, tc0.y),  vec2(0.001), vec2(0.999))).rgb * wa; wSum += wa;
+    float wb = w0.x  * w12.y; res += texture2D(u_currTex, clamp(vec2(tc0.x,  tc12.y), vec2(0.001), vec2(0.999))).rgb * wb; wSum += wb;
+    float wc = w12.x * w12.y; res += texture2D(u_currTex, clamp(vec2(tc12.x, tc12.y), vec2(0.001), vec2(0.999))).rgb * wc; wSum += wc;
+    float wd = w3.x  * w12.y; res += texture2D(u_currTex, clamp(vec2(tc3.x,  tc12.y), vec2(0.001), vec2(0.999))).rgb * wd; wSum += wd;
+    float we = w12.x * w3.y;  res += texture2D(u_currTex, clamp(vec2(tc12.x, tc3.y),  vec2(0.001), vec2(0.999))).rgb * we; wSum += we;
+    return clamp(res / max(wSum, 0.0001), 0.0, 1.0);
+}
+
+// Single-tap spatial FSR (Catmull-Rom + RCAS) / Anime4K / CAS detail delta (0 extra sampleBoosted calls!)
 vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
     if (u_upscaleMode == 0 && !runCas) {
         return vec3(0.0);
@@ -391,7 +421,7 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
 
     vec3 minRGB = min(min(min(n, s), min(w, e)), c0);
     vec3 maxRGB = max(max(max(n, s), max(w, e)), c0);
-    float darkGuard = smoothstep(0.025, 0.085, luma(c0));
+    float darkGuard = smoothstep(0.025, 0.095, luma(c0));
 
     if (u_upscaleMode == 0) {
         float minLuma = luma(minRGB);
@@ -400,6 +430,30 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
         float weight = -sqrt(amp) * (u_sharpness * 0.20) * darkGuard;
         vec3 casOut = clamp((c0 + weight * (n + s + w + e)) / (1.0 + 4.0 * weight), minRGB, maxRGB);
         return casOut - c0;
+    }
+
+    // Cinema Upscaler (u_upscaleMode == 1): 5-tap Catmull-Rom Bicubic + AMD FSR RCAS anti-ringing
+    if (u_upscaleMode == 1) {
+        vec3 bicubic = sampleCatmullRom5(uv, tx);
+        float lN = luma(n), lS = luma(s), lW = luma(w), lE = luma(e);
+        float lC = luma(bicubic);
+
+        // AMD FSR RCAS noise-limited lobe calculation
+        float min4 = min(min(lN, lS), min(lW, lE));
+        float max4 = max(max(lN, lS), max(lW, lE));
+        float hitMin = min(min4, lC) / max(4.0 * max4, 0.0001);
+        float hitMax = (1.0 - max(max4, lC)) / max(4.0 * min4 - 4.0, -0.0001);
+        float lobe = max(-hitMin, hitMax);
+        float rcasStrength = (runCas ? 0.21 : 0.165) * darkGuard;
+        float rcasW = clamp(lobe, -rcasStrength, 0.0);
+
+        vec3 rcasOut = (bicubic + rcasW * (n + s + w + e)) / (1.0 + 4.0 * rcasW);
+        // Anti-ringing clamp with tiny 1.5% midtone allowance so 720p->1080p edges pop cleanly without halos
+        float ringMargin = 0.015 * darkGuard * (1.0 - smoothstep(0.82, 0.98, lC));
+        vec3 lo = max(minRGB - vec3(ringMargin), vec3(0.0));
+        vec3 hi = min(maxRGB + vec3(ringMargin), vec3(1.0));
+        vec3 reconstructed = clamp(rcasOut, lo, hi);
+        return reconstructed - c0;
     }
 
     vec3 nw = texture2D(u_currTex, uv + vec2(-tx.x, -tx.y)).rgb;
@@ -413,31 +467,17 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
     float gx = (lNE + 2.0 * lE + lSE) - (lNW + 2.0 * lW + lSW);
     float gy = (lSW + 2.0 * lS + lSE) - (lNW + 2.0 * lN + lNE);
 
-    if (u_upscaleMode == 2) {
-        float gradLen = sqrt(gx * gx + gy * gy);
-        if (gradLen > 0.025) {
-            vec2 normDir = vec2(gx, gy) / gradLen;
-            float laplacian = (lN + lS + lW + lE) * 0.25 - luma(c0);
-            vec2 pushOffset = normDir * tx * clamp(-laplacian * 3.2, -0.48, 0.48);
-            vec3 pushed = texture2D(u_currTex, uv + pushOffset).rgb;
-            float sharpBoost = (runCas ? 0.50 : 0.38) * darkGuard;
-            vec3 crisp = clamp(pushed + (pushed - (n + s + w + e) * 0.25) * sharpBoost, minRGB, maxRGB);
-            return crisp - c0;
-        }
-        return vec3(0.0);
+    float gradLen = sqrt(gx * gx + gy * gy);
+    if (gradLen > 0.025) {
+        vec2 normDir = vec2(gx, gy) / gradLen;
+        float laplacian = (lN + lS + lW + lE) * 0.25 - luma(c0);
+        vec2 pushOffset = normDir * tx * clamp(-laplacian * 3.2, -0.48, 0.48);
+        vec3 pushed = texture2D(u_currTex, uv + pushOffset).rgb;
+        float sharpBoost = (runCas ? 0.50 : 0.38) * darkGuard;
+        vec3 crisp = clamp(pushed + (pushed - (n + s + w + e) * 0.25) * sharpBoost, minRGB, maxRGB);
+        return crisp - c0;
     }
-
-    float gMag = sqrt(gx * gx + gy * gy) + 0.0001;
-    vec2 tangent = vec2(-gy, gx) / gMag;
-    vec3 t1 = texture2D(u_currTex, uv + tangent * tx * 0.65).rgb;
-    vec3 t2 = texture2D(u_currTex, uv - tangent * tx * 0.65).rgb;
-    vec3 dirSmooth = (c0 * 2.0 + t1 + t2) * 0.25;
-
-    vec3 boxAvg = (n + s + w + e) * 0.25;
-    float edgeStrength = smoothstep(0.02, 0.18, gMag);
-    float detailGain = (0.36 + (runCas ? u_sharpness * 0.28 : 0.12)) * darkGuard;
-    vec3 reconstructed = clamp(mix(c0, dirSmooth, edgeStrength * 0.55) + (dirSmooth - boxAvg) * detailGain, minRGB, maxRGB);
-    return reconstructed - c0;
+    return vec3(0.0);
 }
 
 vec3 applySmartVibrance(vec3 color) {
