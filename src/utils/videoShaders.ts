@@ -438,18 +438,19 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
         float lN = luma(n), lS = luma(s), lW = luma(w), lE = luma(e);
         float lC = luma(bicubic);
 
-        // AMD FSR RCAS noise-limited lobe calculation
+        // AMD FSR RCAS noise-limited lobe calculation with flat-surface grain deadzone
         float min4 = min(min(lN, lS), min(lW, lE));
         float max4 = max(max(lN, lS), max(lW, lE));
+        float detailFloor = smoothstep(0.025, 0.075, max4 - min4);
         float hitMin = min(min4, lC) / max(4.0 * max4, 0.0001);
         float hitMax = (1.0 - max(max4, lC)) / max(4.0 * min4 - 4.0, -0.0001);
         float lobe = max(-hitMin, hitMax);
-        float rcasStrength = (runCas ? 0.21 : 0.165) * darkGuard;
+        float rcasStrength = (runCas ? 0.175 : 0.145) * darkGuard * detailFloor;
         float rcasW = clamp(lobe, -rcasStrength, 0.0);
 
         vec3 rcasOut = (bicubic + rcasW * (n + s + w + e)) / (1.0 + 4.0 * rcasW);
-        // Anti-ringing clamp with tiny 1.5% midtone allowance so 720p->1080p edges pop cleanly without halos
-        float ringMargin = 0.015 * darkGuard * (1.0 - smoothstep(0.82, 0.98, lC));
+        // Anti-ringing clamp with subtle midtone allowance gated by detailFloor (no skin grain "worms")
+        float ringMargin = 0.008 * darkGuard * detailFloor * (1.0 - smoothstep(0.82, 0.98, lC));
         vec3 lo = max(minRGB - vec3(ringMargin), vec3(0.0));
         vec3 hi = min(maxRGB + vec3(ringMargin), vec3(1.0));
         vec3 reconstructed = clamp(rcasOut, lo, hi);
