@@ -71,7 +71,7 @@ function detectPlatformAsset(assets: any[]): ReleaseAsset | undefined {
 }
 
 export async function checkForUpdates(
-  currentVersion: string = "1.4.1",
+  currentVersion: string = "1.4.2",
   force: boolean = false
 ): Promise<UpdateInfo | null> {
   try {
