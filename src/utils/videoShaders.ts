@@ -30,6 +30,8 @@ export interface ShaderPipelineConfig {
 
 const FLOW_WIDTH = 240;
 const FLOW_HEIGHT = 135;
+const COARSE_WIDTH = 60;
+const COARSE_HEIGHT = 34;
 const AMBI_WIDTH = 32;
 const AMBI_HEIGHT = 18;
 const MAX_UPSCALE_WIDTH = 1920;
@@ -66,7 +68,10 @@ const FRAGMENT_OPTICAL_FLOW = `
 precision mediump float;
 uniform sampler2D u_prevLow;
 uniform sampler2D u_currLow;
+uniform sampler2D u_coarseFlow;
 uniform vec2 u_lowTexel;
+uniform float u_usePrior;   // 0.0 on coarse 60x34 pass, 1.0 on fine 240x135 pass
+uniform float u_priorSign;  // +1.0 for forward (prev->curr), -1.0 for backward (curr->prev)
 varying vec2 v_uv;
 
 float luma(vec3 c) {
@@ -87,41 +92,61 @@ float patchDiff(vec2 uvPrev, vec2 uvCurr) {
 }
 
 void main() {
-    vec3 currRGB = texture2D(u_currLow, v_uv).rgb;
-    vec3 prevRGB = texture2D(u_prevLow, v_uv).rgb;
+    vec2 priorFlow = vec2(0.0);
+    if (u_usePrior > 0.5) {
+        vec3 cf = texture2D(u_coarseFlow, v_uv).rgb;
+        // Coarse pass encodes ±5.0 coarse texels (= ±20.0 fine texels); clamp prior to ±8.0 fine texels
+        priorFlow = clamp((cf.rg - 0.5) * 10.0 * 4.0 * u_priorSign, vec2(-8.0), vec2(8.0)) * cf.b;
+    }
+
+    vec2 basePrevUV = clamp(v_uv - priorFlow * u_lowTexel * 0.5, vec2(0.002), vec2(0.998));
+    vec2 baseCurrUV = clamp(v_uv + priorFlow * u_lowTexel * 0.5, vec2(0.002), vec2(0.998));
+
+    vec3 currRGB = texture2D(u_currLow, baseCurrUV).rgb;
+    vec3 prevRGB = texture2D(u_prevLow, basePrevUV).rgb;
 
     float lCurr = luma(currRGB);
     float lPrev = luma(prevRGB);
     float it = lCurr - lPrev;
 
-    float gxCurr = luma(texture2D(u_currLow, v_uv + vec2(u_lowTexel.x, 0.0)).rgb) -
-                   luma(texture2D(u_currLow, v_uv - vec2(u_lowTexel.x, 0.0)).rgb);
-    float gyCurr = luma(texture2D(u_currLow, v_uv + vec2(0.0, u_lowTexel.y)).rgb) -
-                   luma(texture2D(u_currLow, v_uv - vec2(0.0, u_lowTexel.y)).rgb);
-    float gxPrev = luma(texture2D(u_prevLow, v_uv + vec2(u_lowTexel.x, 0.0)).rgb) -
-                   luma(texture2D(u_prevLow, v_uv - vec2(u_lowTexel.x, 0.0)).rgb);
-    float gyPrev = luma(texture2D(u_prevLow, v_uv + vec2(0.0, u_lowTexel.y)).rgb) -
-                   luma(texture2D(u_prevLow, v_uv - vec2(0.0, u_lowTexel.y)).rgb);
+    float gxCurr = luma(texture2D(u_currLow, baseCurrUV + vec2(u_lowTexel.x, 0.0)).rgb) -
+                   luma(texture2D(u_currLow, baseCurrUV - vec2(u_lowTexel.x, 0.0)).rgb);
+    float gyCurr = luma(texture2D(u_currLow, baseCurrUV + vec2(0.0, u_lowTexel.y)).rgb) -
+                   luma(texture2D(u_currLow, baseCurrUV - vec2(0.0, u_lowTexel.y)).rgb);
+    float gxPrev = luma(texture2D(u_prevLow, basePrevUV + vec2(u_lowTexel.x, 0.0)).rgb) -
+                   luma(texture2D(u_prevLow, basePrevUV - vec2(u_lowTexel.x, 0.0)).rgb);
+    float gyPrev = luma(texture2D(u_prevLow, basePrevUV + vec2(0.0, u_lowTexel.y)).rgb) -
+                   luma(texture2D(u_prevLow, basePrevUV - vec2(0.0, u_lowTexel.y)).rgb);
 
     float ix = (gxCurr + gxPrev) * 0.25;
     float iy = (gyCurr + gyPrev) * 0.25;
 
     float denom = ix * ix + iy * iy + 0.0035;
-    vec2 lkFlow = clamp(vec2(-it * ix / denom, -it * iy / denom), vec2(-3.5), vec2(3.5));
+    vec2 lkDelta = clamp(vec2(-it * ix / denom, -it * iy / denom), vec2(-2.5), vec2(2.5));
 
-    vec2 bestFlow = vec2(0.0);
-    float bestSad = patchDiff(v_uv, v_uv);
+    vec2 bestFlow = priorFlow;
+    float bestSad = patchDiff(basePrevUV, baseCurrUV);
 
-    float sadLk = patchDiff(v_uv - lkFlow * u_lowTexel * 0.5, v_uv + lkFlow * u_lowTexel * 0.5);
-    if (sadLk < bestSad) {
-        bestSad = sadLk;
-        bestFlow = lkFlow;
+    // Also test zero-flow candidate on fine pass so static foreground objects stay locked during camera pans
+    if (u_usePrior > 0.5) {
+        float zeroSad = patchDiff(v_uv, v_uv);
+        if (zeroSad + 0.003 < bestSad) {
+            bestSad = zeroSad;
+            bestFlow = vec2(0.0);
+        }
     }
 
-    vec2 d1 = vec2(1.75, 0.0);
-    vec2 d2 = vec2(-1.75, 0.0);
-    vec2 d3 = vec2(0.0, 1.75);
-    vec2 d4 = vec2(0.0, -1.75);
+    vec2 candLk = clamp(bestFlow + lkDelta, vec2(-10.0), vec2(10.0));
+    float sadLk = patchDiff(v_uv - candLk * u_lowTexel * 0.5, v_uv + candLk * u_lowTexel * 0.5);
+    if (sadLk < bestSad) {
+        bestSad = sadLk;
+        bestFlow = candLk;
+    }
+
+    vec2 d1 = bestFlow + vec2(1.5, 0.0);
+    vec2 d2 = bestFlow + vec2(-1.5, 0.0);
+    vec2 d3 = bestFlow + vec2(0.0, 1.5);
+    vec2 d4 = bestFlow + vec2(0.0, -1.5);
 
     float s1 = patchDiff(v_uv - d1 * u_lowTexel * 0.5, v_uv + d1 * u_lowTexel * 0.5);
     if (s1 + 0.004 < bestSad) { bestSad = s1; bestFlow = d1; }
@@ -135,47 +160,42 @@ void main() {
     float s4 = patchDiff(v_uv - d4 * u_lowTexel * 0.5, v_uv + d4 * u_lowTexel * 0.5);
     if (s4 + 0.004 < bestSad) { bestSad = s4; bestFlow = d4; }
 
-    // Coarse-scale pass (±4.25 low-res texels) to track faster camera pans & action motion
-    vec2 c1 = vec2(4.25, 0.0);
-    vec2 c2 = vec2(-4.25, 0.0);
-    vec2 c3 = vec2(0.0, 4.25);
-    vec2 c4 = vec2(0.0, -4.25);
-
-    float sc1 = patchDiff(v_uv - c1 * u_lowTexel * 0.5, v_uv + c1 * u_lowTexel * 0.5);
-    if (sc1 + 0.008 < bestSad) { bestSad = sc1; bestFlow = c1; }
-
-    float sc2 = patchDiff(v_uv - c2 * u_lowTexel * 0.5, v_uv + c2 * u_lowTexel * 0.5);
-    if (sc2 + 0.008 < bestSad) { bestSad = sc2; bestFlow = c2; }
-
-    float sc3 = patchDiff(v_uv - c3 * u_lowTexel * 0.5, v_uv + c3 * u_lowTexel * 0.5);
-    if (sc3 + 0.008 < bestSad) { bestSad = sc3; bestFlow = c3; }
-
-    float sc4 = patchDiff(v_uv - c4 * u_lowTexel * 0.5, v_uv + c4 * u_lowTexel * 0.5);
-    if (sc4 + 0.008 < bestSad) { bestSad = sc4; bestFlow = c4; }
-
-    vec2 halfStep = clamp(bestFlow + lkFlow * 0.35, vec2(-7.0), vec2(7.0));
-    float sRef = patchDiff(v_uv - halfStep * u_lowTexel * 0.5, v_uv + halfStep * u_lowTexel * 0.5);
-    if (sRef < bestSad) {
-        bestSad = sRef;
-        bestFlow = halfStep;
+    // Wider step on coarse 60x34 pass (±3.5 coarse texels = ±14 fine texels)
+    if (u_usePrior < 0.5) {
+        vec2 c1 = vec2(3.5, 0.0);
+        vec2 c2 = vec2(-3.5, 0.0);
+        vec2 c3 = vec2(0.0, 3.5);
+        vec2 c4 = vec2(0.0, -3.5);
+        float sc1 = patchDiff(v_uv - c1 * u_lowTexel * 0.5, v_uv + c1 * u_lowTexel * 0.5);
+        if (sc1 + 0.006 < bestSad) { bestSad = sc1; bestFlow = c1; }
+        float sc2 = patchDiff(v_uv - c2 * u_lowTexel * 0.5, v_uv + c2 * u_lowTexel * 0.5);
+        if (sc2 + 0.006 < bestSad) { bestSad = sc2; bestFlow = c2; }
+        float sc3 = patchDiff(v_uv - c3 * u_lowTexel * 0.5, v_uv + c3 * u_lowTexel * 0.5);
+        if (sc3 + 0.006 < bestSad) { bestSad = sc3; bestFlow = c3; }
+        float sc4 = patchDiff(v_uv - c4 * u_lowTexel * 0.5, v_uv + c4 * u_lowTexel * 0.5);
+        if (sc4 + 0.006 < bestSad) { bestSad = sc4; bestFlow = c4; }
     }
+
+    float maxRange = (u_usePrior > 0.5) ? 10.0 : 5.0;
+    bestFlow = clamp(bestFlow, vec2(-maxRange), vec2(maxRange));
 
     vec3 chromaDiff = abs(currRGB - prevRGB);
     float rawDiff = max(max(chromaDiff.r, chromaDiff.g), chromaDiff.b);
-    float conf = (1.0 - smoothstep(0.06, 0.22, bestSad)) * (1.0 - smoothstep(0.28, 0.52, rawDiff));
+    float conf = (1.0 - smoothstep(0.055, 0.20, bestSad)) * (1.0 - smoothstep(0.30, 0.55, rawDiff));
 
-    vec2 encoded = clamp(bestFlow / 14.0 + 0.5, 0.0, 1.0);
+    vec2 encoded = clamp(bestFlow / (maxRange * 2.0) + 0.5, 0.0, 1.0);
     gl_FragColor = vec4(encoded.x, encoded.y, conf, 1.0);
 }
 `;
 
-// SVP/MEMC-inspired 3x3 Vector Field Regularization & Shear Guard pass (runs at 240x135, <0.25ms):
+// SVP/MEMC-inspired 3x3 Vector Field Regularization + Forward-Backward Occlusion Check + Shear Guard:
 // 1. Suppresses isolated outlier vectors on repeating grids (tile grout, blinds, fences) via consensus weighting.
-// 2. Measures local vector shear/spread across the 3x3 neighborhood and attenuates confidence at occlusion edges
-//    so straight lines stay rigid instead of bending into wavy "jelly" artifacts.
+// 2. Checks Forward+Backward consistency (fwd + bwd(x + fwd) ≈ 0) to detect occlusion zones behind moving heads/arms.
+// 3. Measures local vector shear across the 3x3 neighborhood so straight lines stay rigid instead of bending.
 const FRAGMENT_FLOW_SMOOTH = `
 precision mediump float;
 uniform sampler2D u_rawFlow;
+uniform sampler2D u_bwdFlow;
 uniform vec2 u_lowTexel;
 varying vec2 v_uv;
 
@@ -216,6 +236,15 @@ void main() {
         s6.rg * k6 + s7.rg * k7 + s8.rg * k8
     ) / kSum;
 
+    // Forward-Backward consistency check (occlusion detection):
+    // fwdFlow (in fine texels) + bwdFlow(v_uv + fwdFlowUV) should sum to ~0 on non-occluded surfaces.
+    vec2 fwdTexels = (cleanV - 0.5) * 20.0;
+    vec2 bwdSampleUV = clamp(v_uv + fwdTexels * u_lowTexel, vec2(0.002), vec2(0.998));
+    vec2 bwdEnc = texture2D(u_bwdFlow, bwdSampleUV).rg;
+    vec2 bwdTexels = (bwdEnc - 0.5) * 20.0;
+    float fbErr = length(fwdTexels + bwdTexels);
+    float fbGuard = 1.0 - smoothstep(0.9, 2.8, fbErr);
+
     // Measure local vector shear/disagreement across cardinal & center neighbors
     float shear =
         length(s1.rg - s7.rg) +
@@ -224,7 +253,7 @@ void main() {
 
     float shearGuard = 1.0 - smoothstep(0.055, 0.20, shear);
     float avgConf = (s1.b + s3.b + s4.b * 2.0 + s5.b + s7.b) / 6.0;
-    float finalConf = clamp(avgConf * shearGuard, 0.0, 1.0);
+    float finalConf = clamp(avgConf * shearGuard * fbGuard, 0.0, 1.0);
 
     gl_FragColor = vec4(cleanV, finalConf, 1.0);
 }
@@ -331,7 +360,7 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
     vec2 fE = texture2D(u_flowTex, uv + vec2( u_lowTexelSize.x, 0.0)).rg;
 
     vec2 avgEnc = (fCenter.rg * 2.0 + fN + fS + fW + fE) / 6.0;
-    vec2 flowUV = (avgEnc - 0.5) * 14.0 * u_lowTexelSize;
+    vec2 flowUV = (avgEnc - 0.5) * 20.0 * u_lowTexelSize;
 
     vec2 uvPrev = clamp(uv - flowUV * u_phase, vec2(0.001), vec2(0.999));
     vec2 uvCurr = clamp(uv + flowUV * (1.0 - u_phase), vec2(0.001), vec2(0.999));
@@ -583,8 +612,16 @@ export class VideoShaderRenderer {
   private currLowFbo: WebGLFramebuffer | null = null;
   private prevLowTex: WebGLTexture | null = null;
   private prevLowFbo: WebGLFramebuffer | null = null;
+  private currCoarseTex: WebGLTexture | null = null;
+  private currCoarseFbo: WebGLFramebuffer | null = null;
+  private prevCoarseTex: WebGLTexture | null = null;
+  private prevCoarseFbo: WebGLFramebuffer | null = null;
+  private coarseFlowTex: WebGLTexture | null = null;
+  private coarseFlowFbo: WebGLFramebuffer | null = null;
   private flowTex: WebGLTexture | null = null;
   private flowFbo: WebGLFramebuffer | null = null;
+  private flowBwdTex: WebGLTexture | null = null;
+  private flowBwdFbo: WebGLFramebuffer | null = null;
   private flowSmoothTex: WebGLTexture | null = null;
   private flowSmoothFbo: WebGLFramebuffer | null = null;
   private flowResourcesAllocated = false;
@@ -622,8 +659,12 @@ export class VideoShaderRenderer {
   private uDownSrcLoc: WebGLUniformLocation | null = null;
   private uFlowPrevLoc: WebGLUniformLocation | null = null;
   private uFlowCurrLoc: WebGLUniformLocation | null = null;
+  private uFlowCoarseLoc: WebGLUniformLocation | null = null;
   private uFlowLowTexelLoc: WebGLUniformLocation | null = null;
+  private uFlowUsePriorLoc: WebGLUniformLocation | null = null;
+  private uFlowPriorSignLoc: WebGLUniformLocation | null = null;
   private uFlowSmoothRawLoc: WebGLUniformLocation | null = null;
+  private uFlowSmoothBwdLoc: WebGLUniformLocation | null = null;
   private uFlowSmoothTexelLoc: WebGLUniformLocation | null = null;
   private uAmbiSrcLoc: WebGLUniformLocation | null = null;
   private uAmbiPrevLoc: WebGLUniformLocation | null = null;
@@ -830,10 +871,14 @@ export class VideoShaderRenderer {
     if (this.flowPass) {
       this.uFlowPrevLoc = gl.getUniformLocation(this.flowPass.program, "u_prevLow");
       this.uFlowCurrLoc = gl.getUniformLocation(this.flowPass.program, "u_currLow");
+      this.uFlowCoarseLoc = gl.getUniformLocation(this.flowPass.program, "u_coarseFlow");
       this.uFlowLowTexelLoc = gl.getUniformLocation(this.flowPass.program, "u_lowTexel");
+      this.uFlowUsePriorLoc = gl.getUniformLocation(this.flowPass.program, "u_usePrior");
+      this.uFlowPriorSignLoc = gl.getUniformLocation(this.flowPass.program, "u_priorSign");
     }
     if (this.flowSmoothPass) {
       this.uFlowSmoothRawLoc = gl.getUniformLocation(this.flowSmoothPass.program, "u_rawFlow");
+      this.uFlowSmoothBwdLoc = gl.getUniformLocation(this.flowSmoothPass.program, "u_bwdFlow");
       this.uFlowSmoothTexelLoc = gl.getUniformLocation(this.flowSmoothPass.program, "u_lowTexel");
     }
     if (this.ambiPass) {
@@ -919,31 +964,45 @@ export class VideoShaderRenderer {
     const gl = this.gl;
     if (!gl || !this.downscalePass || !this.flowPass) return false;
 
-    const makeLowTarget = () => {
+    const makeTarget = (w: number, h: number) => {
       const tex = this.createLinearTexture();
       const fbo = gl.createFramebuffer();
       if (!tex || !fbo) return null;
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FLOW_WIDTH, FLOW_HEIGHT, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       return { tex, fbo };
     };
 
-    const tCurr = makeLowTarget();
-    const tPrev = makeLowTarget();
-    const tFlow = makeLowTarget();
-    const tFlowSmooth = makeLowTarget();
+    const tCurr = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
+    const tPrev = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
+    const tCurrCoarse = makeTarget(COARSE_WIDTH, COARSE_HEIGHT);
+    const tPrevCoarse = makeTarget(COARSE_WIDTH, COARSE_HEIGHT);
+    const tCoarseFlow = makeTarget(COARSE_WIDTH, COARSE_HEIGHT);
+    const tFlow = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
+    const tFlowBwd = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
+    const tFlowSmooth = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!tCurr || !tPrev || !tFlow || !tFlowSmooth) return false;
+    if (!tCurr || !tPrev || !tCurrCoarse || !tPrevCoarse || !tCoarseFlow || !tFlow || !tFlowBwd || !tFlowSmooth) {
+      return false;
+    }
 
     this.currLowTex = tCurr.tex;
     this.currLowFbo = tCurr.fbo;
     this.prevLowTex = tPrev.tex;
     this.prevLowFbo = tPrev.fbo;
+    this.currCoarseTex = tCurrCoarse.tex;
+    this.currCoarseFbo = tCurrCoarse.fbo;
+    this.prevCoarseTex = tPrevCoarse.tex;
+    this.prevCoarseFbo = tPrevCoarse.fbo;
+    this.coarseFlowTex = tCoarseFlow.tex;
+    this.coarseFlowFbo = tCoarseFlow.fbo;
     this.flowTex = tFlow.tex;
     this.flowFbo = tFlow.fbo;
+    this.flowBwdTex = tFlowBwd.tex;
+    this.flowBwdFbo = tFlowBwd.fbo;
     this.flowSmoothTex = tFlowSmooth.tex;
     this.flowSmoothFbo = tFlowSmooth.fbo;
     this.flowResourcesAllocated = true;
@@ -1421,11 +1480,21 @@ export class VideoShaderRenderer {
       !this.currLowFbo ||
       !this.prevLowTex ||
       !this.prevLowFbo ||
-      !this.flowFbo
+      !this.currCoarseTex ||
+      !this.currCoarseFbo ||
+      !this.prevCoarseTex ||
+      !this.prevCoarseFbo ||
+      !this.coarseFlowTex ||
+      !this.coarseFlowFbo ||
+      !this.flowTex ||
+      !this.flowFbo ||
+      !this.flowBwdTex ||
+      !this.flowBwdFbo
     ) {
       return;
     }
 
+    // Swap fine (240x135) & coarse (60x34) pyramid ping-pong buffers
     const tmpTex = this.prevLowTex;
     const tmpFbo = this.prevLowFbo;
     this.prevLowTex = this.currLowTex;
@@ -1433,6 +1502,14 @@ export class VideoShaderRenderer {
     this.currLowTex = tmpTex;
     this.currLowFbo = tmpFbo;
 
+    const tmpCTex = this.prevCoarseTex;
+    const tmpCFbo = this.prevCoarseFbo;
+    this.prevCoarseTex = this.currCoarseTex;
+    this.prevCoarseFbo = this.currCoarseFbo;
+    this.currCoarseTex = tmpCTex;
+    this.currCoarseFbo = tmpCFbo;
+
+    // 1. Downscale full frame -> 240x135 fine -> 60x34 coarse
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.currLowFbo);
     gl.viewport(0, 0, FLOW_WIDTH, FLOW_HEIGHT);
     this.bindQuad(this.downscalePass, false);
@@ -1441,33 +1518,76 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uDownSrcLoc, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.currCoarseFbo);
+    gl.viewport(0, 0, COARSE_WIDTH, COARSE_HEIGHT);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.currLowTex);
+    gl.uniform1i(this.uDownSrcLoc, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
     if (!this.hasPrevFrame) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return;
     }
 
+    // 2. Coarse Optical Flow (60x34) -> regional/camera motion prior
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.coarseFlowFbo);
+    gl.viewport(0, 0, COARSE_WIDTH, COARSE_HEIGHT);
+    this.bindQuad(this.flowPass, false);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.prevCoarseTex);
+    gl.uniform1i(this.uFlowPrevLoc, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.currCoarseTex);
+    gl.uniform1i(this.uFlowCurrLoc, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.prevCoarseTex);
+    gl.uniform1i(this.uFlowCoarseLoc, 2);
+    gl.uniform2f(this.uFlowLowTexelLoc, 1.0 / COARSE_WIDTH, 1.0 / COARSE_HEIGHT);
+    gl.uniform1f(this.uFlowUsePriorLoc, 0.0);
+    gl.uniform1f(this.uFlowPriorSignLoc, 1.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 3a. Fine Forward Optical Flow (240x135, prev -> curr) guided by coarse prior
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.flowFbo);
     gl.viewport(0, 0, FLOW_WIDTH, FLOW_HEIGHT);
-    this.bindQuad(this.flowPass, false);
-
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.prevLowTex);
     gl.uniform1i(this.uFlowPrevLoc, 0);
-
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.currLowTex);
     gl.uniform1i(this.uFlowCurrLoc, 1);
-
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.coarseFlowTex);
+    gl.uniform1i(this.uFlowCoarseLoc, 2);
     gl.uniform2f(this.uFlowLowTexelLoc, 1.0 / FLOW_WIDTH, 1.0 / FLOW_HEIGHT);
+    gl.uniform1f(this.uFlowUsePriorLoc, 1.0);
+    gl.uniform1f(this.uFlowPriorSignLoc, 1.0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    if (this.flowSmoothPass && this.flowSmoothFbo && this.flowTex) {
+    // 3b. Fine Backward Optical Flow (240x135, curr -> prev) for occlusion consistency
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.flowBwdFbo);
+    gl.viewport(0, 0, FLOW_WIDTH, FLOW_HEIGHT);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.currLowTex);
+    gl.uniform1i(this.uFlowPrevLoc, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.prevLowTex);
+    gl.uniform1i(this.uFlowCurrLoc, 1);
+    gl.uniform1f(this.uFlowPriorSignLoc, -1.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 4. 3x3 Bilateral Consensus + Forward-Backward Occlusion Guard + Shear Guard
+    if (this.flowSmoothPass && this.flowSmoothFbo) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.flowSmoothFbo);
       gl.viewport(0, 0, FLOW_WIDTH, FLOW_HEIGHT);
       this.bindQuad(this.flowSmoothPass, false);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
       gl.uniform1i(this.uFlowSmoothRawLoc, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.flowBwdTex);
+      gl.uniform1i(this.uFlowSmoothBwdLoc, 1);
       gl.uniform2f(this.uFlowSmoothTexelLoc, 1.0 / FLOW_WIDTH, 1.0 / FLOW_HEIGHT);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
@@ -1810,13 +1930,21 @@ export class VideoShaderRenderer {
       if (this.prevTexture) gl.deleteTexture(this.prevTexture);
       if (this.currLowTex) gl.deleteTexture(this.currLowTex);
       if (this.prevLowTex) gl.deleteTexture(this.prevLowTex);
+      if (this.currCoarseTex) gl.deleteTexture(this.currCoarseTex);
+      if (this.prevCoarseTex) gl.deleteTexture(this.prevCoarseTex);
+      if (this.coarseFlowTex) gl.deleteTexture(this.coarseFlowTex);
       if (this.flowTex) gl.deleteTexture(this.flowTex);
+      if (this.flowBwdTex) gl.deleteTexture(this.flowBwdTex);
       if (this.flowSmoothTex) gl.deleteTexture(this.flowSmoothTex);
       if (this.ambiCurrTex) gl.deleteTexture(this.ambiCurrTex);
       if (this.ambiPrevTex) gl.deleteTexture(this.ambiPrevTex);
       if (this.currLowFbo) gl.deleteFramebuffer(this.currLowFbo);
       if (this.prevLowFbo) gl.deleteFramebuffer(this.prevLowFbo);
+      if (this.currCoarseFbo) gl.deleteFramebuffer(this.currCoarseFbo);
+      if (this.prevCoarseFbo) gl.deleteFramebuffer(this.prevCoarseFbo);
+      if (this.coarseFlowFbo) gl.deleteFramebuffer(this.coarseFlowFbo);
       if (this.flowFbo) gl.deleteFramebuffer(this.flowFbo);
+      if (this.flowBwdFbo) gl.deleteFramebuffer(this.flowBwdFbo);
       if (this.flowSmoothFbo) gl.deleteFramebuffer(this.flowSmoothFbo);
       if (this.ambiCurrFbo) gl.deleteFramebuffer(this.ambiCurrFbo);
       if (this.ambiPrevFbo) gl.deleteFramebuffer(this.ambiPrevFbo);
@@ -1831,13 +1959,21 @@ export class VideoShaderRenderer {
     this.prevTexture = null;
     this.currLowTex = null;
     this.prevLowTex = null;
+    this.currCoarseTex = null;
+    this.prevCoarseTex = null;
+    this.coarseFlowTex = null;
     this.flowTex = null;
+    this.flowBwdTex = null;
     this.flowSmoothTex = null;
     this.ambiCurrTex = null;
     this.ambiPrevTex = null;
     this.currLowFbo = null;
     this.prevLowFbo = null;
+    this.currCoarseFbo = null;
+    this.prevCoarseFbo = null;
+    this.coarseFlowFbo = null;
     this.flowFbo = null;
+    this.flowBwdFbo = null;
     this.flowSmoothFbo = null;
     this.ambiCurrFbo = null;
     this.ambiPrevFbo = null;
