@@ -169,6 +169,67 @@ void main() {
 }
 `;
 
+// SVP/MEMC-inspired 3x3 Vector Field Regularization & Shear Guard pass (runs at 240x135, <0.25ms):
+// 1. Suppresses isolated outlier vectors on repeating grids (tile grout, blinds, fences) via consensus weighting.
+// 2. Measures local vector shear/spread across the 3x3 neighborhood and attenuates confidence at occlusion edges
+//    so straight lines stay rigid instead of bending into wavy "jelly" artifacts.
+const FRAGMENT_FLOW_SMOOTH = `
+precision mediump float;
+uniform sampler2D u_rawFlow;
+uniform vec2 u_lowTexel;
+varying vec2 v_uv;
+
+void main() {
+    vec3 s0 = texture2D(u_rawFlow, v_uv + vec2(-u_lowTexel.x, -u_lowTexel.y)).rgb;
+    vec3 s1 = texture2D(u_rawFlow, v_uv + vec2( 0.0,          -u_lowTexel.y)).rgb;
+    vec3 s2 = texture2D(u_rawFlow, v_uv + vec2( u_lowTexel.x, -u_lowTexel.y)).rgb;
+    vec3 s3 = texture2D(u_rawFlow, v_uv + vec2(-u_lowTexel.x,  0.0         )).rgb;
+    vec3 s4 = texture2D(u_rawFlow, v_uv                                      ).rgb;
+    vec3 s5 = texture2D(u_rawFlow, v_uv + vec2( u_lowTexel.x,  0.0         )).rgb;
+    vec3 s6 = texture2D(u_rawFlow, v_uv + vec2(-u_lowTexel.x,  u_lowTexel.y)).rgb;
+    vec3 s7 = texture2D(u_rawFlow, v_uv + vec2( 0.0,           u_lowTexel.y)).rgb;
+    vec3 s8 = texture2D(u_rawFlow, v_uv + vec2( u_lowTexel.x,  u_lowTexel.y)).rgb;
+
+    // Confidence-weighted regional mean (prior)
+    float wSum0 = s0.b + s1.b + s2.b + s3.b + s4.b * 1.5 + s5.b + s6.b + s7.b + s8.b + 0.001;
+    vec2 meanV = (
+        s0.rg * s0.b + s1.rg * s1.b + s2.rg * s2.b +
+        s3.rg * s3.b + s4.rg * (s4.b * 1.5) + s5.rg * s5.b +
+        s6.rg * s6.b + s7.rg * s7.b + s8.rg * s8.b
+    ) / wSum0;
+
+    // Second-pass bilateral consensus: reject outlier vectors far from the 3x3 regional prior
+    float k0 = s0.b * exp(-dot(s0.rg - meanV, s0.rg - meanV) * 90.0);
+    float k1 = s1.b * exp(-dot(s1.rg - meanV, s1.rg - meanV) * 90.0);
+    float k2 = s2.b * exp(-dot(s2.rg - meanV, s2.rg - meanV) * 90.0);
+    float k3 = s3.b * exp(-dot(s3.rg - meanV, s3.rg - meanV) * 90.0);
+    float k4 = s4.b * exp(-dot(s4.rg - meanV, s4.rg - meanV) * 90.0);
+    float k5 = s5.b * exp(-dot(s5.rg - meanV, s5.rg - meanV) * 90.0);
+    float k6 = s6.b * exp(-dot(s6.rg - meanV, s6.rg - meanV) * 90.0);
+    float k7 = s7.b * exp(-dot(s7.rg - meanV, s7.rg - meanV) * 90.0);
+    float k8 = s8.b * exp(-dot(s8.rg - meanV, s8.rg - meanV) * 90.0);
+
+    float kSum = k0 + k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8 + 0.001;
+    vec2 cleanV = (
+        s0.rg * k0 + s1.rg * k1 + s2.rg * k2 +
+        s3.rg * k3 + s4.rg * k4 + s5.rg * k5 +
+        s6.rg * k6 + s7.rg * k7 + s8.rg * k8
+    ) / kSum;
+
+    // Measure local vector shear/disagreement across cardinal & center neighbors
+    float shear =
+        length(s1.rg - s7.rg) +
+        length(s3.rg - s5.rg) +
+        length(s4.rg - cleanV) * 2.0;
+
+    float shearGuard = 1.0 - smoothstep(0.055, 0.20, shear);
+    float avgConf = (s1.b + s3.b + s4.b * 2.0 + s5.b + s7.b) / 6.0;
+    float finalConf = clamp(avgConf * shearGuard, 0.0, 1.0);
+
+    gl_FragColor = vec4(cleanV, finalConf, 1.0);
+}
+`;
+
 const FRAGMENT_AMBILIGHT = `
 precision mediump float;
 uniform sampler2D u_src;
@@ -510,6 +571,7 @@ export class VideoShaderRenderer {
   private mainPass: PassProgram | null = null;
   private downscalePass: PassProgram | null = null;
   private flowPass: PassProgram | null = null;
+  private flowSmoothPass: PassProgram | null = null;
   private ambiPass: PassProgram | null = null;
   private quadBuffer: WebGLBuffer | null = null;
 
@@ -523,6 +585,8 @@ export class VideoShaderRenderer {
   private prevLowFbo: WebGLFramebuffer | null = null;
   private flowTex: WebGLTexture | null = null;
   private flowFbo: WebGLFramebuffer | null = null;
+  private flowSmoothTex: WebGLTexture | null = null;
+  private flowSmoothFbo: WebGLFramebuffer | null = null;
   private flowResourcesAllocated = false;
 
   private ambiCurrTex: WebGLTexture | null = null;
@@ -559,6 +623,8 @@ export class VideoShaderRenderer {
   private uFlowPrevLoc: WebGLUniformLocation | null = null;
   private uFlowCurrLoc: WebGLUniformLocation | null = null;
   private uFlowLowTexelLoc: WebGLUniformLocation | null = null;
+  private uFlowSmoothRawLoc: WebGLUniformLocation | null = null;
+  private uFlowSmoothTexelLoc: WebGLUniformLocation | null = null;
   private uAmbiSrcLoc: WebGLUniformLocation | null = null;
   private uAmbiPrevLoc: WebGLUniformLocation | null = null;
   private uAmbiAlphaLoc: WebGLUniformLocation | null = null;
@@ -649,7 +715,16 @@ export class VideoShaderRenderer {
     }
 
     this.initWebGL();
+    this.video.addEventListener("pause", this.onVideoPause);
   }
+
+  private onVideoPause = () => {
+    // Snap paused still-frames to phase=1.0 so the canvas never freezes on a mid-interpolation frame
+    if (!this.isDestroyed && this.isPipelineActive && this.video.readyState >= 2) {
+      this.newVideoFrameAvailable = true;
+      this.renderFrame(true);
+    }
+  };
 
   private get effectiveBoostMode(): FrameBoostMode {
     if (this.frameBoostMode === "off") return "off";
@@ -721,6 +796,7 @@ export class VideoShaderRenderer {
     this.mainPass = this.buildPass(FRAGMENT_MAIN_COMPOSITE);
     this.downscalePass = this.buildPass(FRAGMENT_DOWNSCALE);
     this.flowPass = this.buildPass(FRAGMENT_OPTICAL_FLOW);
+    this.flowSmoothPass = this.buildPass(FRAGMENT_FLOW_SMOOTH);
     this.ambiPass = this.buildPass(FRAGMENT_AMBILIGHT);
 
     if (!this.mainPass) return;
@@ -755,6 +831,10 @@ export class VideoShaderRenderer {
       this.uFlowPrevLoc = gl.getUniformLocation(this.flowPass.program, "u_prevLow");
       this.uFlowCurrLoc = gl.getUniformLocation(this.flowPass.program, "u_currLow");
       this.uFlowLowTexelLoc = gl.getUniformLocation(this.flowPass.program, "u_lowTexel");
+    }
+    if (this.flowSmoothPass) {
+      this.uFlowSmoothRawLoc = gl.getUniformLocation(this.flowSmoothPass.program, "u_rawFlow");
+      this.uFlowSmoothTexelLoc = gl.getUniformLocation(this.flowSmoothPass.program, "u_lowTexel");
     }
     if (this.ambiPass) {
       this.uAmbiSrcLoc = gl.getUniformLocation(this.ambiPass.program, "u_src");
@@ -854,8 +934,9 @@ export class VideoShaderRenderer {
     const tCurr = makeLowTarget();
     const tPrev = makeLowTarget();
     const tFlow = makeLowTarget();
+    const tFlowSmooth = makeLowTarget();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!tCurr || !tPrev || !tFlow) return false;
+    if (!tCurr || !tPrev || !tFlow || !tFlowSmooth) return false;
 
     this.currLowTex = tCurr.tex;
     this.currLowFbo = tCurr.fbo;
@@ -863,6 +944,8 @@ export class VideoShaderRenderer {
     this.prevLowFbo = tPrev.fbo;
     this.flowTex = tFlow.tex;
     this.flowFbo = tFlow.fbo;
+    this.flowSmoothTex = tFlowSmooth.tex;
+    this.flowSmoothFbo = tFlowSmooth.fbo;
     this.flowResourcesAllocated = true;
     return true;
   }
@@ -1378,6 +1461,17 @@ export class VideoShaderRenderer {
     gl.uniform2f(this.uFlowLowTexelLoc, 1.0 / FLOW_WIDTH, 1.0 / FLOW_HEIGHT);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
+    if (this.flowSmoothPass && this.flowSmoothFbo && this.flowTex) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.flowSmoothFbo);
+      gl.viewport(0, 0, FLOW_WIDTH, FLOW_HEIGHT);
+      this.bindQuad(this.flowSmoothPass, false);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
+      gl.uniform1i(this.uFlowSmoothRawLoc, 0);
+      gl.uniform2f(this.uFlowSmoothTexelLoc, 1.0 / FLOW_WIDTH, 1.0 / FLOW_HEIGHT);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -1601,7 +1695,7 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uPrevTexLoc, 1);
 
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.flowTex || this.currTexture);
+    gl.bindTexture(gl.TEXTURE_2D, this.flowSmoothTex || this.flowTex || this.currTexture);
     gl.uniform1i(this.uFlowTexLoc, 2);
 
     gl.activeTexture(gl.TEXTURE3);
@@ -1699,6 +1793,7 @@ export class VideoShaderRenderer {
   public destroy() {
     this.isDestroyed = true;
     this.stop();
+    this.video.removeEventListener("pause", this.onVideoPause);
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
@@ -1709,17 +1804,20 @@ export class VideoShaderRenderer {
       if (this.mainPass) gl.deleteProgram(this.mainPass.program);
       if (this.downscalePass) gl.deleteProgram(this.downscalePass.program);
       if (this.flowPass) gl.deleteProgram(this.flowPass.program);
+      if (this.flowSmoothPass) gl.deleteProgram(this.flowSmoothPass.program);
       if (this.ambiPass) gl.deleteProgram(this.ambiPass.program);
       if (this.currTexture) gl.deleteTexture(this.currTexture);
       if (this.prevTexture) gl.deleteTexture(this.prevTexture);
       if (this.currLowTex) gl.deleteTexture(this.currLowTex);
       if (this.prevLowTex) gl.deleteTexture(this.prevLowTex);
       if (this.flowTex) gl.deleteTexture(this.flowTex);
+      if (this.flowSmoothTex) gl.deleteTexture(this.flowSmoothTex);
       if (this.ambiCurrTex) gl.deleteTexture(this.ambiCurrTex);
       if (this.ambiPrevTex) gl.deleteTexture(this.ambiPrevTex);
       if (this.currLowFbo) gl.deleteFramebuffer(this.currLowFbo);
       if (this.prevLowFbo) gl.deleteFramebuffer(this.prevLowFbo);
       if (this.flowFbo) gl.deleteFramebuffer(this.flowFbo);
+      if (this.flowSmoothFbo) gl.deleteFramebuffer(this.flowSmoothFbo);
       if (this.ambiCurrFbo) gl.deleteFramebuffer(this.ambiCurrFbo);
       if (this.ambiPrevFbo) gl.deleteFramebuffer(this.ambiPrevFbo);
     }
@@ -1727,17 +1825,20 @@ export class VideoShaderRenderer {
     this.mainPass = null;
     this.downscalePass = null;
     this.flowPass = null;
+    this.flowSmoothPass = null;
     this.ambiPass = null;
     this.currTexture = null;
     this.prevTexture = null;
     this.currLowTex = null;
     this.prevLowTex = null;
     this.flowTex = null;
+    this.flowSmoothTex = null;
     this.ambiCurrTex = null;
     this.ambiPrevTex = null;
     this.currLowFbo = null;
     this.prevLowFbo = null;
     this.flowFbo = null;
+    this.flowSmoothFbo = null;
     this.ambiCurrFbo = null;
     this.ambiPrevFbo = null;
     this.flowResourcesAllocated = false;
