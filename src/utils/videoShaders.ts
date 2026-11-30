@@ -824,8 +824,9 @@ export class VideoShaderRenderer {
   }
 
   private onVideoPause = () => {
-    // Snap paused still-frames to phase=1.0 so the canvas never freezes on a mid-interpolation frame
+    // Snap paused still-frames to phase=1.0 and allow immediate bar re-check on paused/seeked frames
     if (!this.isDestroyed && this.isPipelineActive && this.video.readyState >= 2) {
+      this.lastBarScanTime = 0;
       this.newVideoFrameAvailable = true;
       this.renderFrame(true);
     }
@@ -1297,6 +1298,7 @@ export class VideoShaderRenderer {
   private handleVideoLoadedData = () => {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive) {
       this.hasPrevFrame = false;
+    this.lastBarScanTime = 0;
       this.ambiPrimed = false;
       this.lastRenderedMediaTime = -1;
       this.newVideoFrameAvailable = true;
@@ -1312,6 +1314,7 @@ export class VideoShaderRenderer {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive) {
       this.clearPendingBitmap();
       this.hasPrevFrame = false;
+    this.lastBarScanTime = 0;
       this.ambiPrimed = false;
       this.lowFpsStrikeCount = 0;
       this.newVideoFrameAvailable = true;
@@ -1371,6 +1374,7 @@ export class VideoShaderRenderer {
     this.isRunning = true;
     this.hasReportedSuccess = false;
     this.hasPrevFrame = false;
+    this.lastBarScanTime = 0;
     this.ambiPrimed = false;
     this.newVideoFrameAvailable = true;
     this.decodedFrameCounter = 0;
@@ -1522,6 +1526,7 @@ export class VideoShaderRenderer {
       this.allocatedSrcWidth = srcW;
       this.allocatedSrcHeight = srcH;
       this.hasPrevFrame = false;
+    this.lastBarScanTime = 0;
       this.detectedBarFrac = 0;
       this.pendingBarFrac = 0;
       this.barConfirmCount = 0;
@@ -1843,8 +1848,8 @@ export class VideoShaderRenderer {
       }
 
       // Periodic hardcoded letterbox bar detector (16x64 every 1.2s, Ambilight only):
-      // Detects symmetric pure-black top/bottom bars baked into 16:9 rips (e.g. LostFilm)
-      // with instant retreat on bright IMAX/non-letterboxed frames so active picture is never cropped.
+      // Requires BOTH strict pure-black bars (maxLuma <= 5) AND a sharp simultaneous horizontal
+      // content step at the top & bottom bar boundaries so dark space/night scenes never false-trigger.
       if (this.ambilight && wallNow - this.lastBarScanTime >= 1200) {
         this.lastBarScanTime = wallNow;
         try {
@@ -1857,52 +1862,53 @@ export class VideoShaderRenderer {
           if (this.letterboxCtx) {
             this.letterboxCtx.drawImage(uploadSource, 0, 0, 16, 64);
             const data = this.letterboxCtx.getImageData(0, 0, 16, 64).data;
-            let midMax = 0;
-            for (let y = 24; y < 40; y++) {
+            const rowMax = new Uint8Array(64);
+            for (let y = 0; y < 64; y++) {
+              let m = 0;
               for (let x = 2; x < 14; x++) {
                 const o = (y * 16 + x) * 4;
                 const l = (data[o] * 54 + data[o + 1] * 183 + data[o + 2] * 19) >> 8;
-                if (l > midMax) midMax = l;
+                if (l > m) m = l;
               }
+              rowMax[y] = m;
             }
-            // Only evaluate when the scene isn't a fade-to-black
-            if (midMax > 38) {
+            let midMax = 0;
+            for (let y = 24; y < 40; y++) {
+              if (rowMax[y] > midMax) midMax = rowMax[y];
+            }
+            if (midMax > 42) {
               let barRows = 0;
               for (let y = 0; y < 11; y++) {
-                let topMax = 0;
-                let botMax = 0;
-                const by = 63 - y;
-                for (let x = 2; x < 14; x++) {
-                  const ot = (y * 16 + x) * 4;
-                  const ob = (by * 16 + x) * 4;
-                  const lt = (data[ot] * 54 + data[ot + 1] * 183 + data[ot + 2] * 19) >> 8;
-                  const lb = (data[ob] * 54 + data[ob + 1] * 183 + data[ob + 2] * 19) >> 8;
-                  if (lt > topMax) topMax = lt;
-                  if (lb > botMax) botMax = lb;
-                }
-                if (topMax < 16 && botMax < 16) {
+                if (rowMax[y] <= 5 && rowMax[63 - y] <= 5) {
                   barRows++;
                 } else {
                   break;
                 }
               }
+              // Verify a real sharp letterbox edge immediately inside BOTH top and bottom bars
+              const hasSharpEdge =
+                barRows >= 2 &&
+                barRows < 11 &&
+                rowMax[barRows] >= 22 &&
+                rowMax[63 - barRows] >= 22;
+
               const measuredFrac = barRows >= 2 ? Math.min(0.16, barRows / 64.0) : 0;
               if (measuredFrac < this.detectedBarFrac - 0.015) {
-                // Instant retreat on bright IMAX / uncropped scene
+                // Instant retreat whenever real pixels appear inside previously detected bar zone
                 this.detectedBarFrac = measuredFrac;
                 this.pendingBarFrac = measuredFrac;
                 this.barConfirmCount = 0;
-              } else if (measuredFrac >= 0.03) {
-                if (Math.abs(measuredFrac - this.pendingBarFrac) <= 0.02) {
+              } else if (hasSharpEdge) {
+                if (Math.abs(measuredFrac - this.pendingBarFrac) <= 0.016) {
                   this.barConfirmCount++;
-                  if (this.barConfirmCount >= 2) {
+                  if (this.barConfirmCount >= 3) {
                     this.detectedBarFrac = measuredFrac;
                   }
                 } else {
                   this.pendingBarFrac = measuredFrac;
                   this.barConfirmCount = 1;
                 }
-              } else {
+              } else if (measuredFrac === 0) {
                 this.barConfirmCount = 0;
               }
             }
