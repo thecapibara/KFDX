@@ -264,6 +264,7 @@ precision mediump float;
 uniform sampler2D u_src;
 uniform sampler2D u_prevAmbi;
 uniform float u_ambiAlpha;
+uniform float u_hardBarFrac;
 varying vec2 v_uv;
 
 float luma(vec3 c) {
@@ -271,17 +272,21 @@ float luma(vec3 c) {
 }
 
 void main() {
-    vec2 baseUV = vec2(0.08) + v_uv * 0.84;
+    float yMin = clamp(u_hardBarFrac + 0.05, 0.05, 0.28);
+    float yMax = 1.0 - yMin;
+    vec2 baseUV = vec2(0.08 + v_uv.x * 0.84, mix(yMin, yMax, v_uv.y));
+    vec2 minC = vec2(0.05, yMin);
+    vec2 maxC = vec2(0.95, yMax);
 
     vec3 c0 = texture2D(u_src, baseUV).rgb;
-    vec3 c1 = texture2D(u_src, clamp(baseUV + vec2( 0.08,  0.00), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c2 = texture2D(u_src, clamp(baseUV + vec2(-0.08,  0.00), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c3 = texture2D(u_src, clamp(baseUV + vec2( 0.00,  0.09), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c4 = texture2D(u_src, clamp(baseUV + vec2( 0.00, -0.09), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c5 = texture2D(u_src, clamp(baseUV + vec2( 0.06,  0.06), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c6 = texture2D(u_src, clamp(baseUV + vec2(-0.06,  0.06), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c7 = texture2D(u_src, clamp(baseUV + vec2( 0.06, -0.06), vec2(0.05), vec2(0.95))).rgb;
-    vec3 c8 = texture2D(u_src, clamp(baseUV + vec2(-0.06, -0.06), vec2(0.05), vec2(0.95))).rgb;
+    vec3 c1 = texture2D(u_src, clamp(baseUV + vec2( 0.08,  0.00), minC, maxC)).rgb;
+    vec3 c2 = texture2D(u_src, clamp(baseUV + vec2(-0.08,  0.00), minC, maxC)).rgb;
+    vec3 c3 = texture2D(u_src, clamp(baseUV + vec2( 0.00,  0.09), minC, maxC)).rgb;
+    vec3 c4 = texture2D(u_src, clamp(baseUV + vec2( 0.00, -0.09), minC, maxC)).rgb;
+    vec3 c5 = texture2D(u_src, clamp(baseUV + vec2( 0.06,  0.06), minC, maxC)).rgb;
+    vec3 c6 = texture2D(u_src, clamp(baseUV + vec2(-0.06,  0.06), minC, maxC)).rgb;
+    vec3 c7 = texture2D(u_src, clamp(baseUV + vec2( 0.06, -0.06), minC, maxC)).rgb;
+    vec3 c8 = texture2D(u_src, clamp(baseUV + vec2(-0.06, -0.06), minC, maxC)).rgb;
 
     vec3 avg = (c0 * 2.0 + c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8) / 10.0;
     float lum = luma(avg);
@@ -316,6 +321,7 @@ uniform float u_phase;
 uniform float u_frameSeed;
 uniform float u_sharpness;
 uniform float u_debandThreshold;
+uniform float u_hardBarFrac;
 
 varying vec2 v_uv;
 
@@ -505,11 +511,18 @@ void main() {
     vec2 vidUV = v_uv;
 
     if (u_ambilight == 1) {
-        bool outsideX = v_uv.x < u_videoRect.x || v_uv.x > u_videoRect.z;
-        bool outsideY = v_uv.y < u_videoRect.y || v_uv.y > u_videoRect.w;
+        float barInset = (u_videoRect.w - u_videoRect.y) * u_hardBarFrac;
+        vec4 effRect = vec4(
+            u_videoRect.x,
+            u_videoRect.y + barInset,
+            u_videoRect.z,
+            u_videoRect.w - barInset
+        );
+        bool outsideX = v_uv.x < effRect.x || v_uv.x > effRect.z;
+        bool outsideY = v_uv.y < effRect.y || v_uv.y > effRect.w;
         if (outsideX || outsideY) {
-            vec2 rectSpan = max(u_videoRect.zw - u_videoRect.xy, vec2(0.001));
-            vec2 projUV = clamp((v_uv - u_videoRect.xy) / rectSpan, vec2(0.03), vec2(0.97));
+            vec2 rectSpan = max(effRect.zw - effRect.xy, vec2(0.001));
+            vec2 projUV = clamp((v_uv - effRect.xy) / rectSpan, vec2(0.03), vec2(0.97));
 
             vec3 a0 = texture2D(u_ambiTex, projUV).rgb;
             vec3 a1 = texture2D(u_ambiTex, clamp(projUV + vec2( 0.07,  0.00), vec2(0.02), vec2(0.98))).rgb;
@@ -518,8 +531,8 @@ void main() {
             vec3 a4 = texture2D(u_ambiTex, clamp(projUV + vec2( 0.00, -0.08), vec2(0.02), vec2(0.98))).rgb;
             vec3 ambi = (a0 * 2.0 + a1 + a2 + a3 + a4) / 6.0;
 
-            float dx = max(max(u_videoRect.x - v_uv.x, 0.0), v_uv.x - u_videoRect.z);
-            float dy = max(max(u_videoRect.y - v_uv.y, 0.0), v_uv.y - u_videoRect.w);
+            float dx = max(max(effRect.x - v_uv.x, 0.0), v_uv.x - effRect.z);
+            float dy = max(max(effRect.y - v_uv.y, 0.0), v_uv.y - effRect.w);
             float dist = sqrt(dx * dx + dy * dy);
 
             float halo = exp(-dist * 5.0) * 0.78;
@@ -527,8 +540,10 @@ void main() {
             return;
         }
         vidUV = (v_uv - u_videoRect.xy) / max(u_videoRect.zw - u_videoRect.xy, vec2(0.001));
-        // Trim ~0.55% (~2-3px) vertical H.264 macroblock padding so no dark seam sits between the video and Ambilight glow
-        vidUV.y = mix(0.0055, 0.9945, vidUV.y);
+        // Trim ~0.55% (~2-3px) vertical H.264 macroblock padding when no hardcoded letterbox bars are present
+        if (u_hardBarFrac < 0.01) {
+            vidUV.y = mix(0.0055, 0.9945, vidUV.y);
+        }
     }
 
     if (u_splitCompare == 1) {
@@ -677,6 +692,12 @@ export class VideoShaderRenderer {
   private sceneCutCtx: CanvasRenderingContext2D | null = null;
   private prevSceneLuma: Uint8Array | null = null;
   private isSceneCutFrame = false;
+  // Auto-detector for hardcoded 16:9 letterbox black bars (e.g. LostFilm rips) so Ambilight paints over them
+  private letterboxCtx: CanvasRenderingContext2D | null = null;
+  private detectedBarFrac = 0;
+  private pendingBarFrac = 0;
+  private barConfirmCount = 0;
+  private lastBarScanTime = 0;
 
   private uCurrTexLoc: WebGLUniformLocation | null = null;
   private uPrevTexLoc: WebGLUniformLocation | null = null;
@@ -696,6 +717,7 @@ export class VideoShaderRenderer {
   private uFrameSeedLoc: WebGLUniformLocation | null = null;
   private uSharpnessLoc: WebGLUniformLocation | null = null;
   private uDebandThresholdLoc: WebGLUniformLocation | null = null;
+  private uHardBarFracLoc: WebGLUniformLocation | null = null;
 
   private uDownSrcLoc: WebGLUniformLocation | null = null;
   private uFlowPrevLoc: WebGLUniformLocation | null = null;
@@ -710,6 +732,7 @@ export class VideoShaderRenderer {
   private uAmbiSrcLoc: WebGLUniformLocation | null = null;
   private uAmbiPrevLoc: WebGLUniformLocation | null = null;
   private uAmbiAlphaLoc: WebGLUniformLocation | null = null;
+  private uAmbiHardBarLoc: WebGLUniformLocation | null = null;
 
   private mode: VideoEnhanceMode = "off";
   private upscaleMode: ResolvedUpscaleMode = "off";
@@ -905,6 +928,7 @@ export class VideoShaderRenderer {
     this.uFrameSeedLoc = gl.getUniformLocation(mp, "u_frameSeed");
     this.uSharpnessLoc = gl.getUniformLocation(mp, "u_sharpness");
     this.uDebandThresholdLoc = gl.getUniformLocation(mp, "u_debandThreshold");
+    this.uHardBarFracLoc = gl.getUniformLocation(mp, "u_hardBarFrac");
 
     if (this.downscalePass) {
       this.uDownSrcLoc = gl.getUniformLocation(this.downscalePass.program, "u_src");
@@ -926,6 +950,7 @@ export class VideoShaderRenderer {
       this.uAmbiSrcLoc = gl.getUniformLocation(this.ambiPass.program, "u_src");
       this.uAmbiPrevLoc = gl.getUniformLocation(this.ambiPass.program, "u_prevAmbi");
       this.uAmbiAlphaLoc = gl.getUniformLocation(this.ambiPass.program, "u_ambiAlpha");
+      this.uAmbiHardBarLoc = gl.getUniformLocation(this.ambiPass.program, "u_hardBarFrac");
     }
   }
 
@@ -1497,6 +1522,10 @@ export class VideoShaderRenderer {
       this.allocatedSrcWidth = srcW;
       this.allocatedSrcHeight = srcH;
       this.hasPrevFrame = false;
+      this.detectedBarFrac = 0;
+      this.pendingBarFrac = 0;
+      this.barConfirmCount = 0;
+      this.lastBarScanTime = 0;
     }
 
     if (this.allocatedOutWidth !== outW || this.allocatedOutHeight !== outH) {
@@ -1674,6 +1703,7 @@ export class VideoShaderRenderer {
       this.uAmbiAlphaLoc,
       !this.ambiPrimed ? 1.0 : this.isSceneCutFrame ? 0.68 : 0.18
     );
+    gl.uniform1f(this.uAmbiHardBarLoc, this.detectedBarFrac);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     this.ambiPrimed = true;
@@ -1812,6 +1842,74 @@ export class VideoShaderRenderer {
         } catch {}
       }
 
+      // Periodic hardcoded letterbox bar detector (16x64 every 1.2s, Ambilight only):
+      // Detects symmetric pure-black top/bottom bars baked into 16:9 rips (e.g. LostFilm)
+      // with instant retreat on bright IMAX/non-letterboxed frames so active picture is never cropped.
+      if (this.ambilight && wallNow - this.lastBarScanTime >= 1200) {
+        this.lastBarScanTime = wallNow;
+        try {
+          if (!this.letterboxCtx && typeof document !== "undefined") {
+            const lc = document.createElement("canvas");
+            lc.width = 16;
+            lc.height = 64;
+            this.letterboxCtx = lc.getContext("2d", { willReadFrequently: true });
+          }
+          if (this.letterboxCtx) {
+            this.letterboxCtx.drawImage(uploadSource, 0, 0, 16, 64);
+            const data = this.letterboxCtx.getImageData(0, 0, 16, 64).data;
+            let midMax = 0;
+            for (let y = 24; y < 40; y++) {
+              for (let x = 2; x < 14; x++) {
+                const o = (y * 16 + x) * 4;
+                const l = (data[o] * 54 + data[o + 1] * 183 + data[o + 2] * 19) >> 8;
+                if (l > midMax) midMax = l;
+              }
+            }
+            // Only evaluate when the scene isn't a fade-to-black
+            if (midMax > 38) {
+              let barRows = 0;
+              for (let y = 0; y < 11; y++) {
+                let topMax = 0;
+                let botMax = 0;
+                const by = 63 - y;
+                for (let x = 2; x < 14; x++) {
+                  const ot = (y * 16 + x) * 4;
+                  const ob = (by * 16 + x) * 4;
+                  const lt = (data[ot] * 54 + data[ot + 1] * 183 + data[ot + 2] * 19) >> 8;
+                  const lb = (data[ob] * 54 + data[ob + 1] * 183 + data[ob + 2] * 19) >> 8;
+                  if (lt > topMax) topMax = lt;
+                  if (lb > botMax) botMax = lb;
+                }
+                if (topMax < 16 && botMax < 16) {
+                  barRows++;
+                } else {
+                  break;
+                }
+              }
+              const measuredFrac = barRows >= 2 ? Math.min(0.16, barRows / 64.0) : 0;
+              if (measuredFrac < this.detectedBarFrac - 0.015) {
+                // Instant retreat on bright IMAX / uncropped scene
+                this.detectedBarFrac = measuredFrac;
+                this.pendingBarFrac = measuredFrac;
+                this.barConfirmCount = 0;
+              } else if (measuredFrac >= 0.03) {
+                if (Math.abs(measuredFrac - this.pendingBarFrac) <= 0.02) {
+                  this.barConfirmCount++;
+                  if (this.barConfirmCount >= 2) {
+                    this.detectedBarFrac = measuredFrac;
+                  }
+                } else {
+                  this.pendingBarFrac = measuredFrac;
+                  this.barConfirmCount = 1;
+                }
+              } else {
+                this.barConfirmCount = 0;
+              }
+            }
+          }
+        } catch {}
+      }
+
       if (bmpToUpload) {
         try {
           bmpToUpload.close();
@@ -1899,6 +1997,7 @@ export class VideoShaderRenderer {
     gl.uniform1f(this.uFrameSeedLoc, this.frameSeedCounter);
     gl.uniform1f(this.uSharpnessLoc, this.sharpness);
     gl.uniform1f(this.uDebandThresholdLoc, this.debandThreshold);
+    gl.uniform1f(this.uHardBarFracLoc, this.ambilight ? this.detectedBarFrac : 0.0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
