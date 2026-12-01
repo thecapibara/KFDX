@@ -174,6 +174,35 @@ function setCachedGraph(video: HTMLVideoElement, graph: VideoAudioGraph): void {
   (video as VideoWithAudioGraph).__rdxAudioGraph = graph;
 }
 
+function safeDisconnect(node: AudioNode): void {
+  try {
+    node.disconnect();
+  } catch {}
+}
+
+function ensureGateOpenIfPlaying(
+  video: HTMLVideoElement,
+  graph: VideoAudioGraph
+): void {
+  if (video.paused) return;
+  if (graph.ctx.state === "suspended") {
+    graph.ctx.resume().catch(() => {});
+  }
+  try {
+    const t = graph.ctx.currentTime;
+    graph.outputGate.gain.cancelScheduledValues(t);
+    graph.outputGate.gain.setValueAtTime(
+      Math.max(0.0001, graph.outputGate.gain.value || 1),
+      t
+    );
+    graph.outputGate.gain.linearRampToValueAtTime(1, t + 0.014);
+  } catch {
+    try {
+      graph.outputGate.gain.value = 1;
+    } catch {}
+  }
+}
+
 export function isStreamSafeForWebAudio(video: HTMLVideoElement): boolean {
   const src = video.currentSrc || video.src || "";
   if (!src) return false;
@@ -413,9 +442,10 @@ function getOrCreateGraph(
     band3.connect(band4);
     band4.connect(compressor);
     compressor.connect(makeupGain);
-    makeupGain.connect(analyser);
 
-    source.connect(outputGate);
+    // Connect source -> analyser -> outputGate initially so analyser can verify signal in bypass too
+    source.connect(analyser);
+    analyser.connect(outputGate);
     outputGate.connect(ctx.destination);
 
     const graph: VideoAudioGraph = {
@@ -480,14 +510,21 @@ export class DialogueEnhancerController {
           existing.ctx.resume().catch(() => {});
         }
         if (existing.mode !== "bypass") {
+          safeDisconnect(existing.source);
+          safeDisconnect(existing.makeupGain);
+          safeDisconnect(existing.analyser);
           try {
-            existing.source.disconnect();
-            existing.analyser.disconnect();
-            existing.source.connect(existing.outputGate);
+            existing.source.connect(existing.analyser);
+            existing.analyser.connect(existing.outputGate);
             existing.mode = "bypass";
             existing.activePreset = "off";
-          } catch {}
+          } catch {
+            this.onNeedElementReset?.();
+            return false;
+          }
         }
+        ensureGateOpenIfPlaying(this.video, existing);
+        this.startSilenceWatchdog(existing, true);
       }
       return false;
     }
@@ -510,24 +547,31 @@ export class DialogueEnhancerController {
     applyPresetParameters(graph, preset);
 
     if (graph.mode !== "enhanced") {
+      safeDisconnect(graph.source);
+      safeDisconnect(graph.makeupGain);
+      safeDisconnect(graph.analyser);
       try {
-        graph.source.disconnect();
-        graph.analyser.disconnect();
-
         graph.source.connect(graph.band1);
+        graph.makeupGain.connect(graph.analyser);
         graph.analyser.connect(graph.outputGate);
         graph.mode = "enhanced";
       } catch {
+        this.onUnavailable?.("Еквалайзер недоступний — відновлено прямий звук");
+        this.onNeedElementReset?.();
         return false;
       }
     }
 
-    this.startSilenceWatchdog(graph);
+    ensureGateOpenIfPlaying(this.video, graph);
+    this.startSilenceWatchdog(graph, false);
     return true;
   }
 
-  private startSilenceWatchdog(graph: VideoAudioGraph) {
+  private startSilenceWatchdog(graph: VideoAudioGraph, isBypass: boolean) {
+    this.clearWatchdog();
     this.silentStrikes = 0;
+    let didFlushNudge = false;
+    const maxStrikes = isBypass ? 4 : 6;
     const buf = new Float32Array(graph.analyser.fftSize);
 
     this.watchdogTimer = window.setInterval(() => {
@@ -545,6 +589,7 @@ export class DialogueEnhancerController {
       if (graph.ctx.state === "suspended") {
         graph.ctx.resume().catch(() => {});
       }
+      ensureGateOpenIfPlaying(this.video, graph);
 
       graph.analyser.getFloatTimeDomainData(buf);
       let maxAbs = 0;
@@ -555,16 +600,31 @@ export class DialogueEnhancerController {
 
       if (maxAbs < 1e-6) {
         this.silentStrikes++;
-        if (this.silentStrikes >= 6) {
+        // One-shot GST_EVENT_FLUSH nudge if AudioSourceProviderGStreamer stalled after mid-playback capture
+        if (
+          this.silentStrikes === 2 &&
+          !didFlushNudge &&
+          !this.video.seeking &&
+          Number.isFinite(this.video.currentTime) &&
+          this.video.currentTime > 0.2
+        ) {
+          didFlushNudge = true;
+          try {
+            this.video.currentTime = Math.max(0, this.video.currentTime - 0.002);
+          } catch {}
+        }
+        if (this.silentStrikes >= maxStrikes) {
+          this.clearWatchdog();
           this.wantPreset = "off";
-          this.syncPreset("off");
-          this.onUnavailable?.("Відновлено прямий аудіоканал для цього кодека");
+          if (!isBypass) {
+            this.onUnavailable?.("Еквалайзер недоступний для цього потоку — відновлено прямий звук");
+          }
           this.onNeedElementReset?.();
         }
       } else {
         this.clearWatchdog();
       }
-    }, 500);
+    }, 400);
   }
 
   private clearWatchdog() {
@@ -580,10 +640,12 @@ export class DialogueEnhancerController {
     this.clearWatchdog();
     const existing = getCachedGraph(this.video);
     if (existing && existing.mode !== "bypass") {
+      safeDisconnect(existing.source);
+      safeDisconnect(existing.makeupGain);
+      safeDisconnect(existing.analyser);
       try {
-        existing.source.disconnect();
-        existing.analyser.disconnect();
-        existing.source.connect(existing.outputGate);
+        existing.source.connect(existing.analyser);
+        existing.analyser.connect(existing.outputGate);
         existing.mode = "bypass";
         existing.activePreset = "off";
       } catch {}

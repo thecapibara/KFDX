@@ -272,6 +272,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 }) => {
   const isMiniMode = mode === "os_pip" || mode === "docked";
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoElementKey, setVideoElementKey] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hlsDurationRef = useRef<number>(0);
@@ -311,6 +312,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, []);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
+  const volumeRef = useRef(volume);
+  const isMutedRef = useRef(isMuted);
+  volumeRef.current = volume;
+  isMutedRef.current = isMuted;
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.volume = volumeRef.current;
+      videoRef.current.muted = isMutedRef.current;
+    }
+  }, [videoElementKey]);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const playbackSpeedRef = useRef(playbackSpeed);
   useEffect(() => {
@@ -942,6 +953,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       aspectMode: aspectRatioMode,
     });
     shaderRendererRef.current.start();
+    return () => {
+      // If videoElementKey changes (DOM <video> remount), destroy shader bound to old element
+    };
   }, [
     isShaderPipelineActive,
     effectiveEnhanceMode,
@@ -957,7 +971,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     details.id,
     activeSeason,
     activeEpisode,
+    videoElementKey,
   ]);
+
+  useEffect(() => {
+    return () => {
+      shaderRendererRef.current?.destroy();
+      shaderRendererRef.current = null;
+      telemetryRef.current.renderFps = 0;
+      setShaderReady(false);
+    };
+  }, [videoElementKey]);
 
   // Cinema Audio EQ & Dialogue Boost lifecycle (5 presets: off, dialogue, cinema, night, headphones)
   const [audioPreset, setAudioPreset] = useState<AudioPreset>(() => getSavedAudioPreset());
@@ -986,7 +1010,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (!dialogueControllerRef.current) {
       dialogueControllerRef.current = new DialogueEnhancerController(
         videoRef.current,
-        (reason) => showHud(`🔊 ${reason}`)
+        (reason) => showHud(`🔊 ${reason}`),
+        () => {
+          const curVideo = videoRef.current;
+          if (curVideo && Number.isFinite(curVideo.currentTime) && curVideo.currentTime > 0) {
+            savedTimeBeforeReloadRef.current = curVideo.currentTime;
+          }
+          dialogueControllerRef.current?.destroy();
+          dialogueControllerRef.current = null;
+          setAudioPreset("off");
+          saveAudioPreset("off");
+          updateLabsSettings({ dialogueBoost: false });
+          setVideoElementKey((k) => k + 1);
+        }
       );
     }
     dialogueControllerRef.current.syncPreset(effectiveAudioPreset);
@@ -994,14 +1030,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   useEffect(() => {
     syncDialogueBoost();
-  }, [syncDialogueBoost, streamData, selectedQuality]);
+  }, [syncDialogueBoost, streamData, selectedQuality, videoElementKey]);
 
   useEffect(() => {
     return () => {
       dialogueControllerRef.current?.destroy();
       dialogueControllerRef.current = null;
     };
-  }, []);
+  }, [videoElementKey]);
 
   // Smart Series Intro Detection (WebVTT Sprite dHash + Season Manual Memory)
   useEffect(() => {
@@ -2113,6 +2149,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     streamData,
     visibleQualities,
     initialPositionSec,
+    videoElementKey,
   ]);
 
   // Auto-save watch progress every 5 seconds & on unmount
@@ -3234,6 +3271,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         className="relative w-full h-full overflow-hidden bg-black flex items-center justify-center"
       >
         <video
+          key={videoElementKey}
           ref={videoRef}
           title=""
           crossOrigin={details.is_offline ? undefined : "anonymous"}
