@@ -65,6 +65,7 @@ export default function App() {
   // Modals State
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMirrorModalOpen, setIsMirrorModalOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"appearance" | "network">("appearance");
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [selectedMediaForDetails, setSelectedMediaForDetails] = useState<MediaCardType | null>(null);
@@ -761,8 +762,14 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
-          onOpenSettings={() => setIsMirrorModalOpen(true)}
+          onOpenMirrorModal={() => {
+            setSettingsInitialTab("network");
+            setIsMirrorModalOpen(true);
+          }}
+          onOpenSettings={() => {
+            setSettingsInitialTab("appearance");
+            setIsMirrorModalOpen(true);
+          }}
           activeDownloadsCount={activeDownloadsCount}
         />
       )}
@@ -803,7 +810,10 @@ export default function App() {
                 <span>Офлайн-завантаження</span>
               </button>
               <button
-                onClick={() => setIsMirrorModalOpen(true)}
+                onClick={() => {
+                  setSettingsInitialTab("network");
+                  setIsMirrorModalOpen(true);
+                }}
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/10 transition-colors cursor-pointer"
               >
                 Джерела та мережа
@@ -1044,10 +1054,11 @@ export default function App() {
           />
         )}
 
-        {/* Sources & Network Settings Modal */}
+        {/* Settings Modal */}
         {isMirrorModalOpen && (
           <MirrorModal
             isOpen={isMirrorModalOpen}
+            initialTab={settingsInitialTab}
             onClose={() => setIsMirrorModalOpen(false)}
             onSettingsChanged={(updated) => setSettings(updated)}
             onCheckUpdates={() => handleCheckUpdates(true)}

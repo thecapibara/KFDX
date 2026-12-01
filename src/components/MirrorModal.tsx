@@ -55,9 +55,12 @@ import {
   type DetailsCardStyle,
 } from "../services/theme";
 
+type SettingsTabId = "appearance" | "playback" | "labs" | "network" | "about";
+
 interface MirrorModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: SettingsTabId;
   onCheckUpdates?: () => Promise<boolean> | boolean | void;
   onSettingsChanged?: (settings: AppSettings) => void;
 }
@@ -80,13 +83,12 @@ const PROVIDERS = [
 export const MirrorModal: React.FC<MirrorModalProps> = ({
   isOpen,
   onClose,
+  initialTab = "appearance",
   onCheckUpdates,
   onSettingsChanged,
 }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [activeModalTab, setActiveModalTab] = useState<
-    "network" | "playback" | "appearance" | "labs" | "about"
-  >("network");
+  const [activeModalTab, setActiveModalTab] = useState<SettingsTabId>(initialTab);
   const labsState = useLabsSettings();
   const activeLabsCount = countActiveLabsFeatures(labsState);
   const [preferredQuality, setPreferredQuality] = useState<string>("720p");
@@ -176,7 +178,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      loadAndProbeAll();
+      setActiveModalTab(initialTab);
+      loadSettings();
 
       // Lock background document scrolling while modal is open
       const prevBodyOverflow = document.body.style.overflow;
@@ -189,9 +192,15 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         document.documentElement.style.overflow = prevHtmlOverflow;
       };
     }
-  }, [isOpen]);
+  }, [isOpen, initialTab]);
 
-  const loadAndProbeAll = async () => {
+  useEffect(() => {
+    if (isOpen && activeModalTab === "network" && !testing && Object.keys(testingStatus).length === 0) {
+      probeSources();
+    }
+  }, [isOpen, activeModalTab]);
+
+  const loadSettings = async () => {
     try {
       const s = await api.getSettings();
       setSettings(s);
@@ -215,10 +224,15 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         localStorage.setItem("rdx_autoplay_next", String(isAutoNext));
         localStorage.setItem("rdx_start_fullscreen", String(isStartFs));
       } catch {}
+    } catch (err) {
+      console.error("Failed to load settings:", err);
+    }
+  };
 
+  const probeSources = async () => {
+    setTesting(true);
+    try {
       const urls = PROVIDERS.map((p) => p.url);
-
-      setTesting(true);
       const statuses = await api.checkAllMirrors(urls);
       const map: Record<string, MirrorStatus> = {};
       for (const st of statuses) {
@@ -226,7 +240,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       }
       setTestingStatus((prev) => ({ ...prev, ...map }));
     } catch (err) {
-      console.error("Failed to load settings or probe sources:", err);
+      console.error("Parallel source check failed:", err);
     } finally {
       setTesting(false);
     }
@@ -244,20 +258,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   };
 
   const handleTestAll = async () => {
-    setTesting(true);
-    try {
-      const allUrls = PROVIDERS.map((p) => p.url);
-      const statuses = await api.checkAllMirrors(allUrls);
-      const map: Record<string, MirrorStatus> = {};
-      for (const st of statuses) {
-        map[st.mirror_url] = st;
-      }
-      setTestingStatus((prev) => ({ ...prev, ...map }));
-    } catch (err) {
-      console.error("Parallel source check failed:", err);
-    } finally {
-      setTesting(false);
-    }
+    await probeSources();
   };
 
   const handleSaveProxy = async () => {
@@ -401,7 +402,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                Джерела Eneyida та UASerials, проксі, відтворення, вигляд та гарячі клавіші
+                Вигляд, звук, відтворення, лабораторія та джерела контенту
               </p>
             </div>
           </div>
@@ -418,12 +419,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
           {/* Left Navigation Rail */}
           <div className="w-full md:w-60 border-b md:border-b-0 md:border-r border-[var(--border-subtle,rgba(255,255,255,0.08))] bg-[var(--bg-base,#101116)]/70 p-3 space-y-1.5 flex-shrink-0 flex md:flex-col overflow-x-auto md:overflow-x-visible transition-colors duration-250">
-            {/* Tab 1: Network & Mirrors */}
+            {/* Tab 1: Appearance & Sound */}
             <button
-              onClick={() => setActiveModalTab("network")}
+              onClick={() => setActiveModalTab("appearance")}
               className={cn(
                 "w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-all cursor-pointer flex-shrink-0",
-                activeModalTab === "network"
+                activeModalTab === "appearance"
                   ? "bg-rose-600/15 text-white border-l-2 border-rose-500 shadow-inner font-bold"
                   : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 font-medium"
               )}
@@ -431,18 +432,18 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
               <div
                 className={cn(
                   "w-8 h-8 rounded-xl flex items-center justify-center transition-colors",
-                  activeModalTab === "network"
+                  activeModalTab === "appearance"
                     ? "bg-rose-500/20 text-rose-400"
                     : "bg-white/5 text-zinc-400"
                 )}
               >
-                <Server className="w-4 h-4" />
+                <Sparkles className="w-4 h-4" />
               </div>
               <div className="hidden md:block">
-                <div className="text-xs font-bold leading-tight">Джерела та мережа</div>
-                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">UASerials + Eneyida, проксі</div>
+                <div className="text-xs font-bold leading-tight">Вигляд та Звук</div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">Теми, кольори, звуки</div>
               </div>
-              <span className="md:hidden text-xs font-bold">Джерела</span>
+              <span className="md:hidden text-xs font-bold">Вигляд</span>
             </button>
 
             {/* Tab 2: Playback */}
@@ -467,39 +468,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
               </div>
               <div className="hidden md:block">
                 <div className="text-xs font-bold leading-tight">Відтворення</div>
-                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">Якість, озвучка, буфер</div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">Якість, озвучка, пульт</div>
               </div>
               <span className="md:hidden text-xs font-bold">Відтворення</span>
             </button>
 
-            {/* Tab 3: Appearance & Sound (NEW) */}
-            <button
-              onClick={() => setActiveModalTab("appearance")}
-              className={cn(
-                "w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-all cursor-pointer flex-shrink-0",
-                activeModalTab === "appearance"
-                  ? "bg-rose-600/15 text-white border-l-2 border-rose-500 shadow-inner font-bold"
-                  : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 font-medium"
-              )}
-            >
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-xl flex items-center justify-center transition-colors",
-                  activeModalTab === "appearance"
-                    ? "bg-rose-500/20 text-rose-400"
-                    : "bg-white/5 text-zinc-400"
-                )}
-              >
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div className="hidden md:block">
-                <div className="text-xs font-bold leading-tight">Вигляд та Звук</div>
-                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">Заставка, заставки, анімації</div>
-              </div>
-              <span className="md:hidden text-xs font-bold">Вигляд</span>
-            </button>
-
-            {/* Tab 4: UDX Labs (Experimental) */}
+            {/* Tab 3: UDX Labs (Experimental) */}
             <button
               onClick={() => setActiveModalTab("labs")}
               className={cn(
@@ -538,6 +512,33 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                 </div>
               </div>
               <span className="md:hidden text-xs font-bold">Labs</span>
+            </button>
+
+            {/* Tab 4: Sources & Network */}
+            <button
+              onClick={() => setActiveModalTab("network")}
+              className={cn(
+                "w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-all cursor-pointer flex-shrink-0",
+                activeModalTab === "network"
+                  ? "bg-rose-600/15 text-white border-l-2 border-rose-500 shadow-inner font-bold"
+                  : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 font-medium"
+              )}
+            >
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-xl flex items-center justify-center transition-colors",
+                  activeModalTab === "network"
+                    ? "bg-rose-500/20 text-rose-400"
+                    : "bg-white/5 text-zinc-400"
+                )}
+              >
+                <Server className="w-4 h-4" />
+              </div>
+              <div className="hidden md:block">
+                <div className="text-xs font-bold leading-tight">Джерела та мережа</div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">UASerials + Eneyida, проксі</div>
+              </div>
+              <span className="md:hidden text-xs font-bold">Джерела</span>
             </button>
 
             {/* Tab 5: About & Shortcuts */}

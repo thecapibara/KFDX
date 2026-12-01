@@ -597,28 +597,11 @@ pub async fn search_autocomplete(
         eprintln!("[UDX] UASerials autocomplete '{}' error: {}", query, e);
     }
 
-    let mut it_en = en_res.unwrap_or_default().into_iter();
-    let mut it_uas = uas_res.unwrap_or_default().into_iter();
-    let mut combined = Vec::with_capacity(10);
-    let mut seen_titles = std::collections::HashSet::new();
-
-    while combined.len() < 10 {
-        let next_en = it_en.next();
-        let next_uas = it_uas.next();
-        if next_en.is_none() && next_uas.is_none() {
-            break;
-        }
-        for candidate in [next_en, next_uas].into_iter().flatten() {
-            if combined.len() >= 10 {
-                break;
-            }
-            if seen_titles.insert(candidate.title.to_lowercase()) {
-                combined.push(candidate);
-            }
-        }
-    }
-
-    Ok(combined)
+    Ok(crate::parser::dedup::interleave_and_dedup_search_items(
+        en_res.unwrap_or_default(),
+        uas_res.unwrap_or_default(),
+        10,
+    ))
 }
 
 async fn fetch_provider_details(

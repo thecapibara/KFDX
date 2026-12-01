@@ -2,25 +2,44 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use regex::Regex;
 
-use crate::parser::models::MediaCard;
+use crate::parser::models::{MediaCard, SearchItem};
 
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
+static PURE_YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(19|20)\d{2}$").unwrap());
 static SERIES_SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-s(?:19|20)\d{2}\.html$").unwrap());
 static SEASON_SUFFIX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s*\(?\s*\d+\s*сезон[^)]*\)?").unwrap());
 
-fn normalize_title_for_dedup(title: &str) -> String {
-    // Take primary Ukrainian title before '/' if dual-title is present
-    let primary = title.split('/').next().unwrap_or(title).trim();
-    let without_season = SEASON_SUFFIX_RE.replace_all(primary, "");
+fn fold_latin_diacritic(ch: char) -> char {
+    match ch {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' => 'i',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
+        'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+        'ý' | 'ÿ' | 'ŷ' => 'y',
+        'ł' | 'ĺ' | 'ļ' | 'ľ' => 'l',
+        'ś' | 'ŝ' | 'ş' | 'š' => 's',
+        'ź' | 'ż' | 'ž' => 'z',
+        'ř' | 'ŕ' | 'ŗ' => 'r',
+        'ď' | 'đ' => 'd',
+        'ť' | 'ţ' => 't',
+        _ => ch,
+    }
+}
+
+fn normalize_key_part(raw: &str) -> String {
+    let without_season = SEASON_SUFFIX_RE.replace_all(raw.trim(), "");
 
     let mut out = String::with_capacity(without_season.len());
     let mut prev_space = true;
     for ch in without_season.chars() {
         if ch.is_alphanumeric() {
             for lc in ch.to_lowercase() {
-                out.push(lc);
+                out.push(fold_latin_diacritic(lc));
             }
             prev_space = false;
         } else if !prev_space && !matches!(ch, '\'' | '’' | 'ʼ' | '`') {
@@ -29,6 +48,28 @@ fn normalize_title_for_dedup(title: &str) -> String {
         }
     }
     out.trim().to_string()
+}
+
+fn push_unique_keys_from_text(text: &str, keys: &mut Vec<String>) {
+    for part in text.split('/') {
+        let trimmed = part.trim();
+        if trimmed.is_empty() || PURE_YEAR_RE.is_match(trimmed) {
+            continue;
+        }
+        let norm = normalize_key_part(trimmed);
+        if norm.chars().count() >= 2 && !PURE_YEAR_RE.is_match(&norm) && !keys.contains(&norm) {
+            keys.push(norm);
+        }
+    }
+}
+
+fn extract_all_dedup_keys(card: &MediaCard) -> Vec<String> {
+    let mut keys = Vec::new();
+    push_unique_keys_from_text(&card.title, &mut keys);
+    for segment in card.misc_info.split('•') {
+        push_unique_keys_from_text(segment, &mut keys);
+    }
+    keys
 }
 
 fn card_kind(card: &MediaCard) -> &'static str {
@@ -54,10 +95,10 @@ fn extract_year(card: &MediaCard) -> Option<String> {
 
 /// Deduplicates cards across providers (Eneyida + UASerials), keeping a single card per release
 /// and merging alternate provider URLs into `alt_urls`.
+/// Matches across all `/`-separated title variants and original titles in `misc_info`.
 pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
     let mut result: Vec<MediaCard> = Vec::with_capacity(cards.len());
-    let mut by_exact_key: HashMap<String, usize> = HashMap::new();
-    let mut by_title_kind: HashMap<String, Vec<(Option<String>, usize)>> = HashMap::new();
+    let mut by_key_kind: HashMap<String, Vec<(Option<String>, usize)>> = HashMap::new();
     let mut by_url: HashMap<String, usize> = HashMap::new();
 
     for card in cards {
@@ -71,30 +112,33 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             continue;
         }
 
-        let norm_title = normalize_title_for_dedup(&card.title);
+        let keys = extract_all_dedup_keys(&card);
         let kind = card_kind(&card);
         let year = extract_year(&card);
 
-        let exact_key = format!("{}|{}|{}", norm_title, year.as_deref().unwrap_or(""), kind);
-        let title_kind_key = format!("{}|{}", norm_title, kind);
+        let mut matched_idx: Option<usize> = None;
+        let mut fallback_idx: Option<usize> = None;
 
-        let mut matched_idx = by_exact_key.get(&exact_key).copied();
-
-        // If exact key didn't match because one provider omits year, match by title+kind when years don't conflict
-        if matched_idx.is_none() && !norm_title.is_empty() {
-            if let Some(candidates) = by_title_kind.get(&title_kind_key) {
+        'key_search: for k in &keys {
+            let key_kind = format!("{}|{}", k, kind);
+            if let Some(candidates) = by_key_kind.get(&key_kind) {
                 for (existing_year, idx) in candidates {
-                    let years_compatible = match (&year, existing_year) {
-                        (Some(y1), Some(y2)) => y1 == y2,
-                        _ => true,
-                    };
-                    if years_compatible {
-                        matched_idx = Some(*idx);
-                        break;
+                    match (&year, existing_year) {
+                        (Some(y1), Some(y2)) if y1 == y2 => {
+                            matched_idx = Some(*idx);
+                            break 'key_search;
+                        }
+                        (Some(_), Some(_)) => {}
+                        _ => {
+                            if fallback_idx.is_none() {
+                                fallback_idx = Some(*idx);
+                            }
+                        }
                     }
                 }
             }
         }
+        let matched_idx = matched_idx.or(fallback_idx);
 
         if let Some(idx) = matched_idx {
             let existing = &mut result[idx];
@@ -115,22 +159,98 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             if card.misc_info.len() > existing.misc_info.len() {
                 existing.misc_info = card.misc_info;
             }
+            for k in &keys {
+                let key_kind = format!("{}|{}", k, kind);
+                let entries = by_key_kind.entry(key_kind).or_default();
+                if !entries.iter().any(|(ey, i)| *i == idx && *ey == year) {
+                    entries.push((year.clone(), idx));
+                }
+            }
             by_url.insert(card.url, idx);
         } else {
             let idx = result.len();
             by_url.insert(card.url.clone(), idx);
-            if !norm_title.is_empty() {
-                by_exact_key.insert(exact_key, idx);
-                by_title_kind
-                    .entry(title_kind_key)
+            for k in &keys {
+                let key_kind = format!("{}|{}", k, kind);
+                by_key_kind
+                    .entry(key_kind)
                     .or_default()
-                    .push((year, idx));
+                    .push((year.clone(), idx));
             }
             result.push(card);
         }
     }
 
     result
+}
+
+/// Interleaves search autocomplete items 1:1 round-robin and deduplicates across title & original title variants.
+pub fn interleave_and_dedup_search_items(
+    a: Vec<SearchItem>,
+    b: Vec<SearchItem>,
+    limit: usize,
+) -> Vec<SearchItem> {
+    let mut mixed = Vec::with_capacity(a.len() + b.len());
+    let mut it_a = a.into_iter();
+    let mut it_b = b.into_iter();
+
+    loop {
+        match (it_a.next(), it_b.next()) {
+            (Some(sa), Some(sb)) => {
+                mixed.push(sa);
+                mixed.push(sb);
+            }
+            (Some(sa), None) => {
+                mixed.push(sa);
+                mixed.extend(it_a);
+                break;
+            }
+            (None, Some(sb)) => {
+                mixed.push(sb);
+                mixed.extend(it_b);
+                break;
+            }
+            (None, None) => break,
+        }
+    }
+
+    let mut out: Vec<SearchItem> = Vec::with_capacity(limit.min(mixed.len()));
+    let mut seen_by_key: HashMap<String, Vec<Option<String>>> = HashMap::new();
+
+    for item in mixed {
+        if out.len() >= limit {
+            break;
+        }
+        let mut keys = Vec::new();
+        push_unique_keys_from_text(&item.title, &mut keys);
+        if let Some(ref orig) = item.orig_title {
+            push_unique_keys_from_text(orig, &mut keys);
+        }
+        let item_year = item
+            .year
+            .as_deref()
+            .and_then(|y| YEAR_RE.find(y).map(|m| m.as_str().to_string()));
+
+        let is_dup = keys.iter().any(|k| {
+            seen_by_key.get(k).is_some_and(|years| {
+                years.iter().any(|existing_y| match (&item_year, existing_y) {
+                    (Some(y1), Some(y2)) => y1 == y2,
+                    _ => true,
+                })
+            })
+        });
+
+        if is_dup {
+            continue;
+        }
+
+        for k in keys {
+            seen_by_key.entry(k).or_default().push(item_year.clone());
+        }
+        out.push(item);
+    }
+
+    out
 }
 
 /// Interleaves two provider lists 1:1 round-robin (equal tandem) and deduplicates shared titles.
@@ -243,5 +363,98 @@ mod tests {
             vec!["https://uaserials.com/2-shared.html"]
         );
         assert_eq!(merged[2].misc_info, "2025 • США • Бойовик");
+    }
+
+    #[test]
+    fn test_dedup_merges_by_slash_variant_and_original_title() {
+        let c1 = make_card(
+            "en-wind",
+            "https://eneyida.tv/100-viter-duzhchaie.html",
+            "Вітер дужчає / Здійнявся вітер",
+            "2013 • Kaze tachinu",
+            None,
+        );
+        let c2 = make_card(
+            "uas_wind",
+            "https://uaserials.com/200-zdijnyavsya-viter.html",
+            "Здійнявся вітер",
+            "2013 • Kaze tachinu",
+            None,
+        );
+        let merged = interleave_tandem(vec![c1], vec![c2]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(
+            merged[0].alt_urls,
+            vec!["https://uaserials.com/200-zdijnyavsya-viter.html"]
+        );
+    }
+
+    #[test]
+    fn test_dedup_merges_different_ukrainian_translations_with_same_orig_title() {
+        let c1 = make_card(
+            "en-wind",
+            "https://eneyida.tv/100-viter-duzhchaie.html",
+            "Вітер дужчає",
+            "2013 • Kaze tachinu",
+            None,
+        );
+        let c2 = make_card(
+            "uas_wind",
+            "https://uaserials.com/200-zdijnyavsya-viter.html",
+            "Здійнявся вітер",
+            "2013 • Kaze tachinu",
+            None,
+        );
+        let merged = interleave_tandem(vec![c1], vec![c2]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(
+            merged[0].alt_urls,
+            vec!["https://uaserials.com/200-zdijnyavsya-viter.html"]
+        );
+    }
+
+    #[test]
+    fn test_interleave_and_dedup_search_items_merges_variants() {
+        let a = vec![
+            SearchItem {
+                title: "Вітер дужчає / Здійнявся вітер".to_string(),
+                orig_title: Some("Kaze tachinu".to_string()),
+                year: Some("2013".to_string()),
+                entity_type: Some("Аніме".to_string()),
+                rating: None,
+                url: "https://eneyida.tv/100.html".to_string(),
+            },
+            SearchItem {
+                title: "Дюна".to_string(),
+                orig_title: Some("Dune".to_string()),
+                year: Some("2021".to_string()),
+                entity_type: Some("Фільм".to_string()),
+                rating: None,
+                url: "https://eneyida.tv/101.html".to_string(),
+            },
+        ];
+        let b = vec![
+            SearchItem {
+                title: "Здійнявся вітер".to_string(),
+                orig_title: Some("Kaze tachinu".to_string()),
+                year: Some("2013".to_string()),
+                entity_type: Some("Аніме".to_string()),
+                rating: None,
+                url: "https://uaserials.com/200.html".to_string(),
+            },
+            SearchItem {
+                title: "Дюна".to_string(),
+                orig_title: Some("Dune".to_string()),
+                year: Some("1984".to_string()),
+                entity_type: Some("Фільм".to_string()),
+                rating: None,
+                url: "https://uaserials.com/201.html".to_string(),
+            },
+        ];
+        let merged = interleave_and_dedup_search_items(a, b, 10);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].url, "https://eneyida.tv/100.html");
+        assert_eq!(merged[1].url, "https://eneyida.tv/101.html");
+        assert_eq!(merged[2].url, "https://uaserials.com/201.html");
     }
 }
