@@ -9,7 +9,6 @@ import type {
   MediaDetails,
   MirrorStatus,
   SearchItem,
-  SmartRotationResult,
   StreamData,
   WatchProgress,
 } from "../types";
@@ -381,24 +380,6 @@ export const api = {
     }));
   },
 
-  smartSelectMirror: async (forceRotate = false): Promise<SmartRotationResult> => {
-    if (isTauri) return invoke<SmartRotationResult>("smart_select_mirror", { forceRotate });
-    return {
-      selected_mirror: "https://rezka-tv.org",
-      switched: false,
-      statuses: [
-        {
-          mirror_url: "https://rezka-tv.org",
-          online: true,
-          latency_ms: 38,
-          status_message: "OK • Пряме",
-          doh_bypass: false,
-          catalog_available: true,
-        },
-      ],
-    };
-  },
-
   getActiveMirror: async (): Promise<string> => {
     if (isTauri) return invoke<string>("get_active_mirror");
     const s = await api.getSettings();
@@ -410,11 +391,6 @@ export const api = {
     const s = await api.getSettings();
     s.active_mirror = mirrorUrl;
     await api.updateSettings(s);
-  },
-
-  openCaptchaWindow: async (mirrorUrl?: string): Promise<void> => {
-    if (isTauri) return invoke<void>("open_captcha_window", { mirrorUrl });
-    window.open(mirrorUrl || "https://eneyida.tv", "_blank");
   },
 
   // Catalog & Search

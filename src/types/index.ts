@@ -106,12 +106,6 @@ export interface MirrorStatus {
   protection_type?: string;
 }
 
-export interface SmartRotationResult {
-  selected_mirror: string;
-  switched: boolean;
-  statuses: MirrorStatus[];
-}
-
 export interface MediaCard {
   id: string;
   url: string;

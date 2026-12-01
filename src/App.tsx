@@ -5,7 +5,6 @@ import type {
   Bookmark,
   MediaCard as MediaCardType,
   MediaDetails,
-  MirrorStatus,
   WatchProgress,
   DownloadItem,
   StreamData,
@@ -50,7 +49,6 @@ export default function App() {
   // Navigation & Settings State
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [mirrorStatus, setMirrorStatus] = useState<MirrorStatus | null>(null);
 
   // Catalog State
   const [minSplashDone, setMinSplashDone] = useState(false);
@@ -189,33 +187,16 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Load Catalog based on current tab (with automatic Smart Mirror Failover if active mirror is down)
+  // Load Catalog based on current tab
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     setCatalogError(null);
     try {
       if (activeTab === "home") {
-        let [homeList, watchingList] = await Promise.all([
+        const [homeList, watchingList] = await Promise.all([
           api.getHomeCatalog().catch(() => [] as MediaCardType[]),
           api.getHomeCatalog("watching").catch(() => [] as MediaCardType[]),
         ]);
-        if (homeList.length === 0) {
-          // Active mirror failed or returned empty: auto-failover via Smart Rotator + DoH
-          const rot = await api.smartSelectMirror(false).catch(() => null);
-          if (rot?.selected_mirror) {
-            setSettings((prev) =>
-              prev ? { ...prev, active_mirror: rot.selected_mirror } : null
-            );
-            const bestStatus = rot.statuses.find((s) => s.mirror_url === rot.selected_mirror);
-            if (bestStatus) setMirrorStatus(bestStatus);
-          }
-          const retryResults = await Promise.all([
-            api.getHomeCatalog().catch(() => [] as MediaCardType[]),
-            api.getHomeCatalog("watching").catch(() => [] as MediaCardType[]),
-          ]);
-          homeList = retryResults[0];
-          watchingList = retryResults[1];
-        }
         setHomeItems(homeList);
         setWatchingHeroItems(watchingList);
       } else if (activeTab !== "bookmarks" && activeTab !== "downloads") {
@@ -237,74 +218,22 @@ export default function App() {
         }
       } catch {}
       setCatalogError(
-        "Не вдалося з'єднатися з дзеркалом UDX. Будь ласка, перевірте з'єднання з мережею або перейдіть до розділу «Завантаження»."
+        "Не вдалося завантажити каталог із серверів UDX. Перевірте з'єднання з мережею або перейдіть до розділу «Завантаження»."
       );
     } finally {
       setLoadingCatalog(false);
     }
   }, [activeTab, activeGenre, activeSort, categoryPage]);
 
-  const loadCatalogRef = useRef(loadCatalog);
-  loadCatalogRef.current = loadCatalog;
-
   useEffect(() => {
     loadCatalog();
   }, [loadCatalog]);
 
-  // Load initial settings and mirror status once on mount (Happy Eyeballs Startup & Auto-Pilot)
+  // Load initial settings once on mount
   const initializeApp = useCallback(async () => {
     try {
       const s = await api.getSettings();
       setSettings(s);
-
-      const handleStatusCheck = async (status?: MirrorStatus) => {
-        if (status) {
-          setMirrorStatus(status);
-        }
-
-        let autopilot = true;
-        try {
-          autopilot = localStorage.getItem("rdx_mirror_autopilot") !== "false";
-        } catch {
-          autopilot = true;
-        }
-
-        const needsFailover =
-          !status ||
-          !status.online ||
-          status.catalog_available === false ||
-          status.stream_available === false ||
-          status.latency_ms > 1800;
-
-        if (autopilot && needsFailover) {
-          try {
-            const rot = await api.smartSelectMirror(false);
-            if (rot?.selected_mirror) {
-              setSettings((prev) =>
-                prev ? { ...prev, active_mirror: rot.selected_mirror } : null
-              );
-              const bestStatus = rot.statuses?.find(
-                (st) => st.mirror_url === rot.selected_mirror
-              );
-              if (bestStatus) {
-                setMirrorStatus(bestStatus);
-              }
-              if (rot.switched) {
-                loadCatalogRef.current();
-              }
-            }
-          } catch (e) {
-            console.warn("Auto-pilot smartSelectMirror failed:", e);
-          }
-        }
-      };
-
-      api.checkMirrorStatus(s.active_mirror)
-        .then((st) => handleStatusCheck(st))
-        .catch((err) => {
-          console.warn("Failed checking active mirror status:", err);
-          handleStatusCheck(undefined);
-        });
     } catch (e) {
       console.warn("Failed to get initial settings:", e);
     }
@@ -848,8 +777,6 @@ export default function App() {
           onOpenSearch={() => setIsSearchOpen(true)}
           onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
           onOpenSettings={() => setIsMirrorModalOpen(true)}
-          mirrorStatus={mirrorStatus}
-          activeMirrorUrl={settings?.active_mirror || "https://eneyida.tv"}
           activeDownloadsCount={activeDownloadsCount}
         />
       )}
@@ -893,7 +820,7 @@ export default function App() {
                 onClick={() => setIsMirrorModalOpen(true)}
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/10 transition-colors cursor-pointer"
               >
-                Налаштування дзеркал
+                Джерела та мережа
               </button>
             </div>
           </div>

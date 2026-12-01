@@ -14,17 +14,15 @@
 
 ## 2. Core Functional Requirements
 
-### 2.1. Providers & Mirror Manager (Провайдери Eneyida + UASerials)
-UDX aggregates Ukrainian catalogs and streams from **`https://eneyida.tv`** and **`https://uaserials.com`** with cross-provider deduplication (`parser::dedup`):
-- **Dynamic Mirror Switcher UI**: Quick modal accessible directly from the top bar (shows connection status badge: Green = Online + ping in ms, Red = Blocked/Offline).
-- **Custom Mirrors**: Users can add any new mirror URL (auto-normalized, trailing slash stripped, tested via GET request).
-- **Auto-Failover & Ping Check**: Parallel health probe in Rust (`mirror::check_mirrors`) that measures response latency and detects ISP block pages.
+### 2.1. Dual Providers & Sources UI (`UASerials + Eneyida`)
+UDX aggregates Ukrainian catalogs, search results, and streams concurrently from **`https://uaserials.com`** and **`https://eneyida.tv`** with cross-provider deduplication (`parser::dedup`):
+- **Sources & Network Settings (`Джерела та мережа`)**: Clean two-card status panel displaying live online/offline status, ping latency, DoH indicator, and a priority selector to control which provider's cards appear first during deduplication (`active_mirror` stores the preferred primary source without disabling the other).
+- **Parallel Health Probe**: Rust backend (`mirror::check_all_mirrors`) probes both providers concurrently with DoH fallback and reports response latency.
 - **Standard TLS + DoH Transport**: Both `eneyida.tv` and `uaserials.com` work directly through `client::HttpClient` (`reqwest` + DoH fallback + persistent cookie jar), eliminating the need for browser TLS emulation or Cloudflare challenges.
-- **Optional Proxy / DoH Support**: Ability to specify a custom HTTP/SOCKS5 proxy in settings if ISP blocks occur.
+- **Optional Proxy Support**: Ability to specify a custom HTTP/SOCKS5 proxy in settings if an ISP blocks access.
 
-### 2.2. Captcha Bridge & Cookie Persistence
-1. **Shared Persistent Cookie Jar**: `HttpClient` stores cookies (`PHPSESSID`, `dle_user_id`, `dle_password`, etc.) on disk in the app data directory so sessions survive app restarts.
-2. **Interactive Captcha Bridge (WebView Verification Modal)**: Available on demand from settings if a custom mirror returns `403`/`503` or a verification challenge; harvests cookies back into `PersistentCookieStore`.
+### 2.2. Cookie Persistence
+1. **Shared Persistent Cookie Jar**: `HttpClient` stores session cookies on disk in the app data directory so sessions survive app restarts.
 
 ### 2.3. Video Player & Stream Decryption
 - **Stream Extraction**:
@@ -63,14 +61,14 @@ flowchart LR
         UI["Android TV UI\n(Hero, Swimlanes, Search)"]
         Player["Video Player\n(HLS.js + Custom OSD)"]
         MiniUI["Mini-Player Mode\n(Always-on-Top / PiP)"]
-        MirrorModal["Mirror & Captcha UI"]
+        MirrorModal["Sources & Network UI\n(UASerials + Eneyida)"]
     end
 
     subgraph Backend ["Rust Core (Tauri v2)"]
         Cmd["Tauri IPC Commands"]
-        MirrorMgr["Mirror Manager\n(Ping, Failover, Config)"]
-        Http["Anti-Bot HTTP Client\n(Cookie Store + Captcha Bridge)"]
-        Parser["HDRezka Parser & #h Decryptor"]
+        MirrorMgr["Source Health Monitor\n(Ping & DoH Check)"]
+        Http["HTTP Client\n(Cookie Store + DoH + Proxy)"]
+        Parser["Eneyida & UASerials Parsers\n(Deduplicated Catalog & Streams)"]
         DB[("SQLite DB\n(Watch Progress, Bookmarks, Settings)")]
         WinCtrl["Window Controller\n(Always-on-Top PiP)"]
     end
@@ -85,5 +83,5 @@ flowchart LR
     Cmd --> WinCtrl
     Parser --> Http
     MirrorMgr --> Http
-    Http <-->|"HTTPS (rezka-tv.org / Mirror)"| Remote["HDRezka Mirrors & CDN"]
+    Http <-->|"HTTPS (uaserials.com + eneyida.tv)"| Remote["UASerials, Eneyida & CDN"]
 ```

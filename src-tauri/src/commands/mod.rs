@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex, OnceLock};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State};
 use serde::{Deserialize, Serialize};
 
 use crate::client::HttpClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
-use crate::mirror::{MirrorManager, MirrorStatus, SmartRotationResult, PRESET_MIRRORS};
+use crate::mirror::{MirrorManager, MirrorStatus};
 use crate::parser::{
     EpisodeTab, MediaCard, MediaDetails, RezkaParser, SearchItem, SeasonTab, StreamData,
 };
@@ -404,71 +404,6 @@ pub async fn check_all_mirrors(
 }
 
 #[tauri::command]
-pub async fn smart_select_mirror(
-    state: State<'_, AppState>,
-    force_rotate: Option<bool>,
-) -> Result<SmartRotationResult, String> {
-    let mut settings = state.storage.get_settings().map_err(|e| e.to_string())?;
-    let current_active = MirrorManager::normalize_url(&settings.active_mirror);
-
-    let mut extra = vec![current_active.clone()];
-    for m in &settings.custom_mirrors {
-        extra.push(m.clone());
-    }
-
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
-
-    // Persist any newly discovered working public mirrors into custom_mirrors
-    let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
-    let mut custom_changed = false;
-    for st in &statuses {
-        if st.online
-            && st.catalog_available
-            && !preset_set.contains(&st.mirror_url)
-            && !settings.custom_mirrors.contains(&st.mirror_url)
-        {
-            settings.custom_mirrors.push(st.mirror_url.clone());
-            custom_changed = true;
-        }
-    }
-
-    let working: Vec<&MirrorStatus> = statuses
-        .iter()
-        .filter(|s| s.online && s.catalog_available)
-        .collect();
-
-    let chosen = if force_rotate.unwrap_or(false) && working.len() > 1 {
-        working
-            .iter()
-            .find(|s| s.mirror_url != current_active)
-            .copied()
-            .or_else(|| working.first().copied())
-    } else {
-        working.first().copied()
-    };
-
-    let (selected_mirror, switched) = if let Some(best) = chosen {
-        let changed = best.mirror_url != current_active;
-        if changed || custom_changed {
-            settings.active_mirror = best.mirror_url.clone();
-            let _ = state.storage.update_settings(&settings);
-        }
-        (best.mirror_url.clone(), changed)
-    } else {
-        if custom_changed {
-            let _ = state.storage.update_settings(&settings);
-        }
-        (current_active, false)
-    };
-
-    Ok(SmartRotationResult {
-        selected_mirror,
-        switched,
-        statuses,
-    })
-}
-
-#[tauri::command]
 pub async fn get_active_mirror(state: State<'_, AppState>) -> Result<String, String> {
     let settings = state.storage.get_settings().map_err(|e| e.to_string())?;
     Ok(settings.active_mirror)
@@ -481,142 +416,7 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
     state.storage.update_settings(&settings).map_err(|e| e.to_string())
 }
 
-/// Pulls cookies out of the captcha bridge webview for `url` and mirrors them
-/// into the persistent cookie store so `HttpClient` reuses the solved session.
-fn harvest_captcha_cookies(app_handle: &AppHandle, url: &url::Url) {
-    use tauri::Emitter;
-
-    let app = app_handle.clone();
-    let url = url.clone();
-
-    // `cookies_for_url` blocks on the platform cookie store and can deadlock if
-    // called from a webview event handler (notably on Windows WebView2), so run
-    // it on a dedicated thread.
-    std::thread::spawn(move || {
-        let Some(window) = app.get_webview_window("captcha_bridge") else {
-            return;
-        };
-
-        let cookies = window
-            .cookies_for_url(url.clone())
-            .or_else(|_| window.cookies())
-            .unwrap_or_default();
-
-        if cookies.is_empty() {
-            return;
-        }
-
-        let guard = app.state::<AppState>();
-        let store = guard.client.cookie_store();
-
-        let mut harvested: Vec<(String, String, String)> = Vec::with_capacity(cookies.len());
-        for cookie in &cookies {
-            let domain = cookie
-                .domain()
-                .unwrap_or_else(|| url.host_str().unwrap_or_default())
-                .trim_start_matches('.')
-                .to_string();
-            if domain.is_empty() || cookie.name().is_empty() {
-                continue;
-            }
-            harvested.push((
-                domain,
-                cookie.name().to_string(),
-                cookie.value().to_string(),
-            ));
-        }
-
-        if harvested.is_empty() {
-            return;
-        }
-
-        store.set_cookies(&harvested);
-        // Persist by domain so the frontend can invalidate/refresh its state.
-        let mut domains: Vec<String> = harvested.iter().map(|(d, _, _)| d.clone()).collect();
-        domains.sort();
-        domains.dedup();
-        for domain in domains {
-            let _ = app.emit("captcha-cookies-updated", domain);
-        }
-    });
-}
-
-#[tauri::command]
-pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppState>, mirror_url: Option<String>) -> Result<(), String> {
-    let target_url = if let Some(url) = mirror_url {
-        url
-    } else {
-        state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror
-    };
-
-    let parsed_url: url::Url = target_url.parse().map_err(|e: url::ParseError| e.to_string())?;
-    let window_url = WebviewUrl::External(parsed_url);
-
-    let handle_for_load = app_handle.clone();
-    WebviewWindowBuilder::new(&app_handle, "captcha_bridge", window_url)
-        .title("UDX — Перевірка захисту")
-        .inner_size(860.0, 680.0)
-        .resizable(true)
-        // Allow every navigation (the challenge flow may bounce through
-        // Cloudflare endpoints) and harvest cookies once a page settles.
-        .on_navigation(|_url| true)
-        .on_page_load(move |_window, payload| {
-            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                harvest_captcha_cookies(&handle_for_load, payload.url());
-            }
-        })
-        .build()
-        .map_err(|e| format!("Failed to open captcha window: {}", e))?;
-
-    Ok(())
-}
-
 // ==================== Parser & Streaming Commands ====================
-
-#[allow(dead_code)]
-async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Option<String> {
-    let mut settings = state.storage.get_settings().ok()?;
-    let failed_norm = MirrorManager::normalize_url(failed_mirror);
-
-    let mut extra = vec![MirrorManager::normalize_url(&settings.active_mirror)];
-    for m in &settings.custom_mirrors {
-        extra.push(m.clone());
-    }
-
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
-
-    // Persist any newly discovered working public mirrors into custom_mirrors
-    let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
-    for st in &statuses {
-        if st.online
-            && st.catalog_available
-            && !preset_set.contains(&st.mirror_url)
-            && !settings.custom_mirrors.contains(&st.mirror_url)
-        {
-            settings.custom_mirrors.push(st.mirror_url.clone());
-        }
-    }
-
-    let mut candidates: Vec<&MirrorStatus> = statuses
-        .iter()
-        .filter(|s| s.online && s.catalog_available && s.mirror_url != failed_norm)
-        .collect();
-
-    candidates.sort_by(|a, b| {
-        b.stream_available
-            .cmp(&a.stream_available)
-            .then_with(|| b.health_score.cmp(&a.health_score))
-            .then_with(|| a.latency_ms.cmp(&b.latency_ms))
-    });
-
-    let best = candidates.first()?;
-    let best_url = best.mirror_url.clone();
-
-    settings.active_mirror = best_url.clone();
-    let _ = state.storage.update_settings(&settings);
-
-    Some(best_url)
-}
 
 fn is_uaserials_active(state: &AppState) -> bool {
     state

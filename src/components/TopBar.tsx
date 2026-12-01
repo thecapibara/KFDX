@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, Maximize, Minimize, ChevronDown, Settings, Download } from "lucide-react";
-import type { MirrorStatus } from "../types";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
 import { WindowControls } from "./WindowControls";
@@ -21,8 +20,6 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onOpenMirrorModal: () => void;
   onOpenSettings?: () => void;
-  mirrorStatus: MirrorStatus | null;
-  activeMirrorUrl: string;
   activeDownloadsCount?: number;
 }
 
