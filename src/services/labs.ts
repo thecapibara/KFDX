@@ -38,6 +38,8 @@ export interface LabsSettings {
   introSkip: IntroSkipMode;
   /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
   dialogueBoost: boolean;
+  /** Slow RMS Auto-Loudness Normalizer (evens out quiet/loud tracks & episodes) */
+  autoLoudness: boolean;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -56,6 +58,7 @@ export interface EffectiveLabsState {
   smartVibrance: boolean;
   introSkip: IntroSkipMode;
   dialogueBoost: boolean;
+  autoLoudness: boolean;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -71,6 +74,7 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   smartVibrance: false,
   introSkip: "off",
   dialogueBoost: false,
+  autoLoudness: false,
   ecoMode: "off",
 };
 
@@ -113,6 +117,7 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     smartVibrance: Boolean(input.smartVibrance),
     introSkip,
     dialogueBoost: Boolean(input.dialogueBoost),
+    autoLoudness: Boolean(input.autoLoudness),
     ecoMode,
   };
 }
@@ -216,6 +221,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       smartVibrance: false,
       introSkip: "off",
       dialogueBoost: false,
+      autoLoudness: false,
     };
   }
 
@@ -237,6 +243,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     introSkip: raw.introSkip,
     dialogueBoost: raw.dialogueBoost,
+    autoLoudness: raw.autoLoudness,
   };
 }
 
@@ -290,6 +297,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.smartVibrance) count++;
   if (state.introSkip !== "off") count++;
   if (state.dialogueBoost) count++;
+  if (state.autoLoudness) count++;
   if (state.raw.ecoMode !== "off") count++;
   return count;
 }

@@ -159,9 +159,41 @@ interface VideoAudioGraph {
   compressor: DynamicsCompressorNode;
   makeupGain: GainNode;
   analyser: AnalyserNode;
+  loudnessGain: GainNode;
   outputGate: GainNode;
   mode: "bypass" | "enhanced";
   activePreset: AudioPreset;
+}
+
+const LOUDNESS_TARGET_RMS = 0.135; // ~ -17.4 dBFS comfortable cinema/dialogue level
+const LOUDNESS_SILENCE_GATE = 0.012; // ~ -38 dBFS: never amplify silence/room tone
+const LOUDNESS_MIN_GAIN = 0.55; // ~ -5.2 dB max attenuation
+const LOUDNESS_MAX_GAIN = 1.85; // ~ +5.3 dB max boost
+
+/**
+ * Computes the next smoothed RMS and clamped loudness gain multiplier.
+ * Uses asymmetric smoothing (faster attack on sudden loud tracks, slow release on quiet tracks)
+ * and a silence gate so quiet pauses are never pumped up.
+ */
+export function computeLoudnessStep(
+  instantRms: number,
+  smoothedRms: number
+): { nextSmoothedRms: number; targetGain: number } {
+  if (!Number.isFinite(instantRms) || instantRms < LOUDNESS_SILENCE_GATE) {
+    // Gently relax toward target RMS during extended silence so gain stays neutral
+    const relaxed = smoothedRms + (LOUDNESS_TARGET_RMS - smoothedRms) * 0.015;
+    const gain = Math.min(
+      LOUDNESS_MAX_GAIN,
+      Math.max(LOUDNESS_MIN_GAIN, LOUDNESS_TARGET_RMS / Math.max(relaxed, 0.02))
+    );
+    return { nextSmoothedRms: relaxed, targetGain: gain };
+  }
+
+  const alpha = instantRms > smoothedRms ? 0.22 : 0.07;
+  const nextSmoothedRms = smoothedRms + (instantRms - smoothedRms) * alpha;
+  const rawGain = LOUDNESS_TARGET_RMS / Math.max(nextSmoothedRms, 0.02);
+  const targetGain = Math.min(LOUDNESS_MAX_GAIN, Math.max(LOUDNESS_MIN_GAIN, rawGain));
+  return { nextSmoothedRms, targetGain };
 }
 
 type VideoWithAudioGraph = HTMLVideoElement & { __rdxAudioGraph?: VideoAudioGraph };
@@ -302,6 +334,34 @@ function applyPresetParameters(graph: VideoAudioGraph, preset: AudioPreset): voi
     setParam(graph.compressor.attack, 0.005);
     setParam(graph.compressor.release, 0.2);
     setParam(graph.makeupGain.gain, 1.15);
+  } else {
+    // Transparent unity EQ + gentle safety limiter (used when Auto-Loudness runs standalone)
+    graph.band1.type = "peaking";
+    setParam(graph.band1.frequency, 120);
+    setParam(graph.band1.Q, 1.0);
+    setParam(graph.band1.gain, 0);
+
+    graph.band2.type = "peaking";
+    setParam(graph.band2.frequency, 500);
+    setParam(graph.band2.Q, 1.0);
+    setParam(graph.band2.gain, 0);
+
+    graph.band3.type = "peaking";
+    setParam(graph.band3.frequency, 2000);
+    setParam(graph.band3.Q, 1.0);
+    setParam(graph.band3.gain, 0);
+
+    graph.band4.type = "peaking";
+    setParam(graph.band4.frequency, 8000);
+    setParam(graph.band4.Q, 1.0);
+    setParam(graph.band4.gain, 0);
+
+    setParam(graph.compressor.threshold, -6);
+    setParam(graph.compressor.knee, 12);
+    setParam(graph.compressor.ratio, 4);
+    setParam(graph.compressor.attack, 0.005);
+    setParam(graph.compressor.release, 0.18);
+    setParam(graph.makeupGain.gain, 1.0);
   }
 
   graph.activePreset = preset;
@@ -324,12 +384,14 @@ function getOrCreateGraph(
     const makeupGain = ctx.createGain();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
+    const loudnessGain = ctx.createGain();
+    loudnessGain.gain.value = 1.0;
 
     const outputGate = ctx.createGain();
     outputGate.gain.value = video.paused ? 0 : 1;
 
     // Lock explicit stereo speaker layout across all DSP nodes to prevent WebKitGTK channel remix drift
-    for (const node of [band1, band2, band3, band4, compressor, makeupGain, outputGate]) {
+    for (const node of [band1, band2, band3, band4, compressor, makeupGain, loudnessGain, outputGate]) {
       try {
         node.channelCount = 2;
         node.channelCountMode = "explicit";
@@ -414,6 +476,7 @@ function getOrCreateGraph(
     band4.connect(compressor);
     compressor.connect(makeupGain);
     makeupGain.connect(analyser);
+    analyser.connect(loudnessGain);
 
     source.connect(outputGate);
     outputGate.connect(ctx.destination);
@@ -428,6 +491,7 @@ function getOrCreateGraph(
       compressor,
       makeupGain,
       analyser,
+      loudnessGain,
       outputGate,
       mode: "bypass",
       activePreset: "off",
@@ -443,13 +507,16 @@ function getOrCreateGraph(
 export class DialogueEnhancerController {
   private video: HTMLVideoElement;
   private wantPreset: AudioPreset = "off";
+  private wantAutoLoudness = false;
   private watchdogTimer: number | null = null;
+  private loudnessTimer: number | null = null;
+  private smoothedRms = LOUDNESS_TARGET_RMS;
   private silentStrikes = 0;
   private onUnavailable?: (reason: string) => void;
   private onNeedElementReset?: () => void;
   private onCtxUnlocked = () => {
-    if (this.wantPreset !== "off") {
-      this.syncPreset(this.wantPreset);
+    if (this.wantPreset !== "off" || this.wantAutoLoudness) {
+      this.syncConfig(this.wantPreset, this.wantAutoLoudness);
     }
   };
 
@@ -466,23 +533,36 @@ export class DialogueEnhancerController {
 
   /** Legacy boolean helper (maps true -> "dialogue", false -> "off") */
   public sync(enabled: boolean): boolean {
-    return this.syncPreset(enabled ? "dialogue" : "off");
+    return this.syncConfig(enabled ? "dialogue" : "off", this.wantAutoLoudness);
   }
 
   public syncPreset(preset: AudioPreset): boolean {
-    this.wantPreset = preset;
-    this.clearWatchdog();
+    return this.syncConfig(preset, this.wantAutoLoudness);
+  }
 
-    if (preset === "off") {
+  public syncConfig(preset: AudioPreset, autoLoudness: boolean): boolean {
+    this.wantPreset = preset;
+    this.wantAutoLoudness = autoLoudness;
+    this.clearWatchdog();
+    this.clearLoudnessTimer();
+
+    const needsGraph = preset !== "off" || autoLoudness;
+
+    if (!needsGraph) {
       const existing = getCachedGraph(this.video);
       if (existing) {
         if (existing.ctx.state === "suspended") {
           existing.ctx.resume().catch(() => {});
         }
+        try {
+          existing.loudnessGain.gain.setTargetAtTime(1.0, existing.ctx.currentTime, 0.04);
+        } catch {
+          existing.loudnessGain.gain.value = 1.0;
+        }
         if (existing.mode !== "bypass") {
           try {
             existing.source.disconnect();
-            existing.analyser.disconnect();
+            existing.loudnessGain.disconnect();
             existing.source.connect(existing.outputGate);
             existing.mode = "bypass";
             existing.activePreset = "off";
@@ -509,13 +589,21 @@ export class DialogueEnhancerController {
 
     applyPresetParameters(graph, preset);
 
+    if (!autoLoudness) {
+      try {
+        graph.loudnessGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.05);
+      } catch {
+        graph.loudnessGain.gain.value = 1.0;
+      }
+    }
+
     if (graph.mode !== "enhanced") {
       try {
         graph.source.disconnect();
-        graph.analyser.disconnect();
+        graph.loudnessGain.disconnect();
 
         graph.source.connect(graph.band1);
-        graph.analyser.connect(graph.outputGate);
+        graph.loudnessGain.connect(graph.outputGate);
         graph.mode = "enhanced";
       } catch {
         return false;
@@ -523,7 +611,52 @@ export class DialogueEnhancerController {
     }
 
     this.startSilenceWatchdog(graph);
+    if (autoLoudness) {
+      this.startLoudnessNormalizer(graph);
+    }
     return true;
+  }
+
+  private startLoudnessNormalizer(graph: VideoAudioGraph) {
+    this.smoothedRms = LOUDNESS_TARGET_RMS;
+    const buf = new Float32Array(graph.analyser.fftSize);
+
+    this.loudnessTimer = window.setInterval(() => {
+      if (
+        !this.wantAutoLoudness ||
+        this.video.paused ||
+        this.video.ended ||
+        this.video.muted ||
+        this.video.volume < 0.05 ||
+        this.video.readyState < 3 ||
+        graph.ctx.state !== "running"
+      ) {
+        return;
+      }
+
+      graph.analyser.getFloatTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const s = buf[i];
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+      const { nextSmoothedRms, targetGain } = computeLoudnessStep(rms, this.smoothedRms);
+      this.smoothedRms = nextSmoothedRms;
+
+      try {
+        graph.loudnessGain.gain.setTargetAtTime(targetGain, graph.ctx.currentTime, 0.35);
+      } catch {
+        graph.loudnessGain.gain.value = targetGain;
+      }
+    }, 200);
+  }
+
+  private clearLoudnessTimer() {
+    if (this.loudnessTimer !== null) {
+      window.clearInterval(this.loudnessTimer);
+      this.loudnessTimer = null;
+    }
   }
 
   private startSilenceWatchdog(graph: VideoAudioGraph) {
@@ -557,7 +690,8 @@ export class DialogueEnhancerController {
         this.silentStrikes++;
         if (this.silentStrikes >= 6) {
           this.wantPreset = "off";
-          this.syncPreset("off");
+          this.wantAutoLoudness = false;
+          this.syncConfig("off", false);
           this.onUnavailable?.("Відновлено прямий аудіоканал для цього кодека");
           this.onNeedElementReset?.();
         }
@@ -576,13 +710,15 @@ export class DialogueEnhancerController {
 
   public destroy() {
     this.wantPreset = "off";
+    this.wantAutoLoudness = false;
     stateListeners.delete(this.onCtxUnlocked);
     this.clearWatchdog();
+    this.clearLoudnessTimer();
     const existing = getCachedGraph(this.video);
     if (existing && existing.mode !== "bypass") {
       try {
         existing.source.disconnect();
-        existing.analyser.disconnect();
+        existing.loudnessGain.disconnect();
         existing.source.connect(existing.outputGate);
         existing.mode = "bypass";
         existing.activePreset = "off";

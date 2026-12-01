@@ -949,8 +949,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const syncDialogueBoost = useCallback(() => {
     if (!videoRef.current) return;
-    if (effectiveAudioPreset === "off") {
-      dialogueControllerRef.current?.syncPreset("off");
+    if (effectiveAudioPreset === "off" && !labs.autoLoudness) {
+      dialogueControllerRef.current?.syncConfig("off", false);
       return;
     }
     if (!dialogueControllerRef.current) {
@@ -959,8 +959,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         (reason) => showHud(`🔊 ${reason}`)
       );
     }
-    dialogueControllerRef.current.syncPreset(effectiveAudioPreset);
-  }, [effectiveAudioPreset]);
+    dialogueControllerRef.current.syncConfig(effectiveAudioPreset, labs.autoLoudness);
+  }, [effectiveAudioPreset, labs.autoLoudness]);
 
   useEffect(() => {
     syncDialogueBoost();
@@ -5493,6 +5493,33 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     )}
                   >
                     {labs.raw.dialogueBoost ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.autoLoudness;
+                    if (next) unlockSharedAudioContext();
+                    updateLabsSettings({ autoLoudness: next });
+                    showHud(
+                      next
+                        ? "🔊 Авто-вирівнювання гучності: Увімкнено"
+                        : "🔊 Авто-вирівнювання гучності: Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Авто-гучність (RMS)</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.autoLoudness ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.autoLoudness ? "Увімк" : "Вимк"}
                   </span>
                 </button>
 
