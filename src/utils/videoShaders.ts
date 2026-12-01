@@ -415,6 +415,58 @@ vec3 sampleCatmullRom5(vec2 uv, vec2 tx) {
     return clamp(res / max(wSum, 0.0001), 0.0, 1.0);
 }
 
+// Luma-Guided Chroma Fix (4:2:0 Bleed Fix): uses full-resolution luma edges to snap
+// subsampled 4:2:0 chroma back to the same-luma side of sharp boundaries (0 extra fetches).
+vec3 applyLumaGuidedChroma(
+    vec3 base,
+    vec3 n,
+    vec3 s,
+    vec3 w,
+    vec3 e,
+    vec3 minRGB,
+    vec3 maxRGB,
+    float strength
+) {
+    if (strength <= 0.001) return base;
+
+    float lC = luma(base);
+    float lN = luma(n);
+    float lS = luma(s);
+    float lW = luma(w);
+    float lE = luma(e);
+
+    float lumaSpan = max(max(lN, lS), max(lW, lE)) - min(min(lN, lS), min(lW, lE));
+    vec3 chC = base - vec3(lC);
+    vec3 chN = n - vec3(lN);
+    vec3 chS = s - vec3(lS);
+    vec3 chW = w - vec3(lW);
+    vec3 chE = e - vec3(lE);
+
+    // Gate on real luma edges + visible chroma difference so flat/noisy areas stay untouched
+    vec3 chDiffMax = max(
+        max(abs(chN - chC), abs(chS - chC)),
+        max(abs(chW - chC), abs(chE - chC))
+    );
+    float chromaSpan = max(max(chDiffMax.r, chDiffMax.g), chDiffMax.b);
+    float edgeMask = smoothstep(0.055, 0.20, lumaSpan) * smoothstep(0.035, 0.14, chromaSpan);
+    if (edgeMask <= 0.001) return base;
+
+    float dN = lC - lN;
+    float dS = lC - lS;
+    float dW = lC - lW;
+    float dE = lC - lE;
+
+    float wN = 1.0 / (1.0 + dN * dN * 260.0);
+    float wS = 1.0 / (1.0 + dS * dS * 260.0);
+    float wW = 1.0 / (1.0 + dW * dW * 260.0);
+    float wE = 1.0 / (1.0 + dE * dE * 260.0);
+    float wSum = 0.25 + wN + wS + wW + wE;
+
+    vec3 guidedChroma = (chC * 0.25 + chN * wN + chS * wS + chW * wW + chE * wE) / wSum;
+    vec3 fixedChroma = mix(chC, guidedChroma, clamp(strength * edgeMask, 0.0, 0.85));
+    return clamp(vec3(lC) + fixedChroma, minRGB, maxRGB);
+}
+
 // Single-tap spatial FSR (Catmull-Rom + RCAS) / Anime4K / CAS detail delta (0 extra sampleBoosted calls!)
 vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
     if (u_upscaleMode == 0 && !runCas) {
@@ -462,6 +514,7 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
         vec3 lo = max(minRGB - vec3(ringMargin), vec3(0.0));
         vec3 hi = min(maxRGB + vec3(ringMargin), vec3(1.0));
         vec3 reconstructed = clamp(rcasOut, lo, hi);
+        reconstructed = applyLumaGuidedChroma(reconstructed, n, s, w, e, lo, hi, 0.42 * darkGuard);
         return reconstructed - c0;
     }
 
@@ -484,9 +537,11 @@ vec3 computeSpatialDetailDelta(vec2 uv, vec3 c0, bool runCas) {
         vec3 pushed = texture2D(u_currTex, uv + pushOffset).rgb;
         float sharpBoost = (runCas ? 0.50 : 0.38) * darkGuard;
         vec3 crisp = clamp(pushed + (pushed - (n + s + w + e) * 0.25) * sharpBoost, minRGB, maxRGB);
+        crisp = applyLumaGuidedChroma(crisp, n, s, w, e, minRGB, maxRGB, 0.72 * darkGuard);
         return crisp - c0;
     }
-    return vec3(0.0);
+    vec3 chromaOnly = applyLumaGuidedChroma(c0, n, s, w, e, minRGB, maxRGB, 0.55 * darkGuard);
+    return chromaOnly - c0;
 }
 
 vec3 applySmartVibrance(vec3 color) {
