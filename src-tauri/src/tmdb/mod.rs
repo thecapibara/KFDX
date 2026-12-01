@@ -62,7 +62,7 @@ impl TmdbService {
     pub fn new() -> Self {
         let client = Client::builder()
             .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(8))
             .user_agent("UDX-Cinema/1.0")
             .build()
             .unwrap_or_default();
@@ -109,13 +109,33 @@ impl TmdbService {
         candidates
     }
 
+    fn fold_latin_diacritic(ch: char) -> char {
+        match ch {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+            'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' => 'i',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
+            'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
+            'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+            'ý' | 'ÿ' | 'ŷ' => 'y',
+            'ł' | 'ĺ' | 'ļ' | 'ľ' => 'l',
+            'ś' | 'ŝ' | 'ş' | 'š' => 's',
+            'ź' | 'ż' | 'ž' => 'z',
+            'ř' | 'ŕ' | 'ŗ' => 'r',
+            'ď' | 'đ' => 'd',
+            'ť' | 'ţ' => 't',
+            _ => ch,
+        }
+    }
+
     fn normalize_title(s: &str) -> String {
         let mut out = String::with_capacity(s.len());
         let mut prev_space = true;
         for ch in s.chars() {
             if ch.is_alphanumeric() {
                 for lc in ch.to_lowercase() {
-                    out.push(lc);
+                    out.push(Self::fold_latin_diacritic(lc));
                 }
                 prev_space = false;
             } else if !prev_space {
@@ -191,8 +211,11 @@ impl TmdbService {
         expected_year: Option<i32>,
         orig_has_cyrillic: bool,
         orig_is_latin_only: bool,
-    ) -> Option<(f64, String, Option<(String, u64)>)> {
+        min_title_score: f64,
+        allow_romanized_top_hit: bool,
+    ) -> (Option<(f64, String, Option<(String, u64)>)>, bool) {
         let mut best_match: Option<(f64, String, Option<(String, u64)>)> = None;
+        let mut had_http_ok = false;
 
         let langs = if orig_is_latin_only {
             ["en-US", "uk-UA", "ru-RU"]
@@ -212,9 +235,17 @@ impl TmdbService {
                     year_param.unwrap_or("")
                 );
 
+                let candidate_is_latin = candidate.trim().chars().count() >= 5
+                    && candidate.chars().any(|c| c.is_ascii_alphabetic())
+                    && !candidate.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+
                 if let Ok(resp) = self.client.get(&url).send().await {
+                    let is_ok = resp.status().is_success();
                     if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
-                        for item in data.results {
+                        if is_ok {
+                            had_http_ok = true;
+                        }
+                        for (idx, item) in data.results.into_iter().enumerate() {
                             let Some(path) = item.backdrop_path.as_ref() else { continue };
                             if path.is_empty() {
                                 continue;
@@ -229,22 +260,40 @@ impl TmdbService {
                                 continue;
                             }
 
-                            if let Some(ref orig_lang) = item.original_language {
+                            let orig_lang_str = item.original_language.as_deref().unwrap_or("");
+                            if !orig_lang_str.is_empty() {
                                 let is_slavic_lang = matches!(
-                                    orig_lang.as_str(),
+                                    orig_lang_str,
                                     "uk" | "ru" | "be" | "kk" | "pl" | "cs" | "sk" | "bg" | "sr" | "hr"
                                 );
                                 if orig_has_cyrillic && !is_slavic_lang {
                                     continue;
                                 }
-                                if orig_is_latin_only && (orig_lang == "uk" || orig_lang == "ru") {
+                                if orig_is_latin_only && (orig_lang_str == "uk" || orig_lang_str == "ru") {
                                     continue;
                                 }
                             }
 
-                            let Some(title_score) = Self::best_title_match_score(candidates, &item) else {
-                                continue;
+                            let is_non_latin_lang = matches!(
+                                orig_lang_str,
+                                "ja" | "ko" | "zh" | "cn" | "th" | "hi" | "ar" | "he" | "el" | "vi"
+                            );
+
+                            let title_score = match Self::best_title_match_score(candidates, &item) {
+                                Some(s) => s,
+                                None if allow_romanized_top_hit
+                                    && idx < 3
+                                    && candidate_is_latin
+                                    && is_non_latin_lang =>
+                                {
+                                    25_000.0 - (idx as f64) * 1_000.0
+                                }
+                                None => continue,
                             };
+
+                            if title_score < min_title_score {
+                                continue;
+                            }
 
                             let mut year_score = 0.0;
                             if let Some(exp_y) = expected_year {
@@ -301,7 +350,7 @@ impl TmdbService {
             }
         }
 
-        best_match
+        (best_match, had_http_ok)
     }
 
     pub async fn get_backdrop(
@@ -349,7 +398,7 @@ impl TmdbService {
             _ => (TMDB_SEARCH_URL, None),
         };
 
-        let mut best_match = self
+        let (mut best_match, mut any_http_ok) = self
             .search_backdrop_pass(
                 search_endpoint,
                 year_param.as_deref(),
@@ -358,12 +407,14 @@ impl TmdbService {
                 expected_year,
                 orig_has_cyrillic,
                 orig_is_latin_only,
+                0.0,
+                false,
             )
             .await;
 
-        // Fallback to multi-search without strict year/type query params for ±1 year or cartoon/anime TV vs movie mismatches
+        // Pass 2: multi-search without strict year/type query params for ±1 year or cartoon/anime TV vs movie mismatches
         if best_match.is_none() && (search_endpoint != TMDB_SEARCH_URL || year_param.is_some()) {
-            best_match = self
+            let (m, ok) = self
                 .search_backdrop_pass(
                     TMDB_SEARCH_URL,
                     None,
@@ -372,11 +423,90 @@ impl TmdbService {
                     expected_year,
                     orig_has_cyrillic,
                     orig_is_latin_only,
+                    0.0,
+                    false,
                 )
                 .await;
+            any_http_ok |= ok;
+            best_match = m;
         }
 
-        // Franchise-prefix fallback (e.g. "Bleach: Sennen Kessen-hen" -> "Bleach", indexed under parent anime on TMDB)
+        // Pass 2.5: Year-relaxed exact-title fallback for ongoing series whose card shows current season year
+        // (e.g. 2026) while TMDB first_air_date is older (e.g. 2022), or festival films with 2+ year gap.
+        if best_match.is_none() && expected_year.is_some() {
+            let (m, ok) = self
+                .search_backdrop_pass(
+                    TMDB_SEARCH_URL,
+                    None,
+                    media_type,
+                    &candidates,
+                    None,
+                    orig_has_cyrillic,
+                    orig_is_latin_only,
+                    150_000.0,
+                    false,
+                )
+                .await;
+            any_http_ok |= ok;
+            best_match = m;
+
+            if best_match.is_none() && media_type.is_some() {
+                let (m, ok) = self
+                    .search_backdrop_pass(
+                        TMDB_SEARCH_URL,
+                        None,
+                        None,
+                        &candidates,
+                        None,
+                        orig_has_cyrillic,
+                        orig_is_latin_only,
+                        150_000.0,
+                        false,
+                    )
+                    .await;
+                any_http_ok |= ok;
+                best_match = m;
+            }
+        }
+
+        // Pass 2.75: Romanized Asian/non-Latin title fallback (TMDB matches romaji query even when JSON returns Kanji/Hangul + English)
+        if best_match.is_none() && orig_is_latin_only {
+            let (m, ok) = self
+                .search_backdrop_pass(
+                    TMDB_SEARCH_URL,
+                    None,
+                    media_type,
+                    &candidates,
+                    expected_year,
+                    orig_has_cyrillic,
+                    orig_is_latin_only,
+                    25_000.0,
+                    true,
+                )
+                .await;
+            any_http_ok |= ok;
+            best_match = m;
+
+            if best_match.is_none() && expected_year.is_some() {
+                let (m, ok) = self
+                    .search_backdrop_pass(
+                        TMDB_SEARCH_URL,
+                        None,
+                        media_type,
+                        &candidates,
+                        None,
+                        orig_has_cyrillic,
+                        orig_is_latin_only,
+                        25_000.0,
+                        true,
+                    )
+                    .await;
+                any_http_ok |= ok;
+                best_match = m;
+            }
+        }
+
+        // Pass 3: Franchise-prefix fallback (e.g. "Bleach: Sennen Kessen-hen" -> "Bleach", indexed under parent anime on TMDB)
         if best_match.is_none() {
             let mut prefix_candidates = Vec::new();
             for cand in &candidates {
@@ -390,7 +520,7 @@ impl TmdbService {
                 }
             }
             if !prefix_candidates.is_empty() {
-                best_match = self
+                let (m, ok) = self
                     .search_backdrop_pass(
                         TMDB_SEARCH_URL,
                         None,
@@ -399,22 +529,28 @@ impl TmdbService {
                         None,
                         orig_has_cyrillic,
                         orig_is_latin_only,
+                        0.0,
+                        false,
                     )
                     .await;
+                any_http_ok |= ok;
+                best_match = m;
             }
         }
 
         let found_identity = best_match.as_ref().and_then(|(_, _, id)| id.clone());
         let found_backdrop = best_match.map(|(_, url, _)| url);
 
-        // Write to cache (even if None, to prevent spamming failed queries)
-        {
-            let mut cache = self.cache.write().await;
-            bounded_insert(&mut cache, cache_key.clone(), found_backdrop.clone());
-        }
-        {
-            let mut id_cache = self.id_cache.write().await;
-            bounded_insert(&mut id_cache, cache_key, found_identity);
+        // Cache successes always; only cache None when TMDB actually responded (avoid sticky misses on transient network timeouts)
+        if found_backdrop.is_some() || any_http_ok {
+            {
+                let mut cache = self.cache.write().await;
+                bounded_insert(&mut cache, cache_key.clone(), found_backdrop.clone());
+            }
+            {
+                let mut id_cache = self.id_cache.write().await;
+                bounded_insert(&mut id_cache, cache_key, found_identity);
+            }
         }
 
         found_backdrop
@@ -780,6 +916,90 @@ mod tests {
         assert!(
             bleach.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
             "expected Bleach TYBW backdrop"
+        );
+
+        let hearts_on_fire = tmdb
+            .get_backdrop(
+                "Випробування вогнем / Серця у вогні",
+                Some("L'épreuve du feu / Hearts on Fire"),
+                Some("2026"),
+                Some("movie"),
+            )
+            .await;
+        println!("Hearts on Fire: {:?}", hearts_on_fire);
+        assert!(
+            hearts_on_fire.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Hearts on Fire backdrop"
+        );
+
+        let nights_30 = tmdb
+            .get_backdrop(
+                "30 ночей із колишньою",
+                Some("30 notti con il mio ex"),
+                Some("2025"),
+                Some("movie"),
+            )
+            .await;
+        println!("30 notti: {:?}", nights_30);
+        assert!(
+            nights_30.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected 30 notti con il mio ex backdrop"
+        );
+
+        let minions_3 = tmdb
+            .get_backdrop(
+                "Посіпаки і Монстряки / Міньйони 3",
+                Some("Minions 3 / Minions & Monsters"),
+                Some("2026"),
+                Some("movie"),
+            )
+            .await;
+        println!("Minions 3: {:?}", minions_3);
+        assert!(
+            minions_3.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Minions 3 backdrop"
+        );
+
+        let tulsa_king = tmdb
+            .get_backdrop(
+                "Король Талси",
+                Some("Tulsa King"),
+                Some("2022"),
+                Some("tv"),
+            )
+            .await;
+        println!("Tulsa King: {:?}", tulsa_king);
+        assert!(
+            tulsa_king.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Tulsa King backdrop"
+        );
+
+        let apothecary = tmdb
+            .get_backdrop(
+                "Монолог травниці",
+                Some("Kusuriya no hitorigoto"),
+                None,
+                Some("tv"),
+            )
+            .await;
+        println!("Apothecary Diaries: {:?}", apothecary);
+        assert!(
+            apothecary.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Kusuriya no hitorigoto backdrop"
+        );
+
+        let laputa = tmdb
+            .get_backdrop(
+                "Небесний замок Лапута",
+                Some("Tenkû no shiro Rapyuta"),
+                None,
+                Some("movie"),
+            )
+            .await;
+        println!("Laputa: {:?}", laputa);
+        assert!(
+            laputa.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Laputa backdrop"
         );
     }
 }

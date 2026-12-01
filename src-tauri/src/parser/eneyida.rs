@@ -15,6 +15,7 @@ pub const ENEYIDA_BASE: &str = "https://eneyida.tv";
 static SHORT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article.short, div.short").unwrap());
 static SHORT_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.short_title, .short_title a, .short_title").unwrap());
 static SHORT_SUBTITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_subtitle").unwrap());
+static SHORT_META_BOTTOM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".metaBottom").unwrap());
 static SHORT_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_img img, img").unwrap());
 static H1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1").unwrap());
 static META_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
@@ -76,19 +77,42 @@ impl EneyidaParser {
             let subtitle = el
                 .select(&SHORT_SUBTITLE_SEL)
                 .next()
-                .map(|s| s.text().collect::<String>().replace('\u{2022}', "•").trim().to_string())
+                .map(|s| {
+                    s.text()
+                        .collect::<String>()
+                        .replace('\u{2022}', " • ")
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
                 .unwrap_or_default();
 
-            let year = YEAR_RE.find(&subtitle).map(|m| m.as_str().to_string());
-            let misc_info = year.unwrap_or(subtitle);
+            let misc_info = subtitle;
+
+            let series_info = el
+                .select(&SHORT_META_BOTTOM_SEL)
+                .next()
+                .map(|m| m.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|s| {
+                    let low = s.to_lowercase();
+                    !s.is_empty() && (low.contains("сезон") || low.contains("сері"))
+                });
+
+            let entity_type = if default_type == "Аніме" || default_type == "Мультфільм" {
+                default_type.to_string()
+            } else if series_info.is_some() {
+                "Серіал".to_string()
+            } else {
+                default_type.to_string()
+            };
 
             out.push(MediaCard {
                 id,
                 url,
                 title,
                 poster,
-                entity_type: default_type.to_string(),
-                series_info: None,
+                entity_type,
+                series_info,
                 misc_info,
                 rating: None,
                 alt_urls: vec![],
@@ -379,6 +403,30 @@ mod tests {
         assert_eq!(cards[0].id, "en-10188");
         assert_eq!(cards[0].title, "Випробування вогнем / Серця у вогні");
         assert_eq!(cards[0].poster, "https://eneyida.tv/uploads/posts/2026-08/images.webp");
-        assert_eq!(cards[0].misc_info, "2026");
+        assert_eq!(cards[0].entity_type, "Фільм");
+        assert_eq!(cards[0].series_info, None);
+        assert_eq!(cards[0].misc_info, "2026 • Hearts on Fire");
+    }
+
+    #[test]
+    fn test_parse_eneyida_series_card_with_meta_bottom() {
+        let html = r##"
+        <article class="short related_item ignore-select clearfix">
+            <div class="short_in">
+                <a class="short_img img_box with_mask" href="https://eneyida.tv/8177-korol-talsy-2022.html">
+                    <img data-src="/uploads/posts/2022-11/tulsa-king-2022.jpg" alt="Poster">
+                    <div class="metaBottom label_quel-camrip">4 сезон 9 серія</div>
+                </a>
+                <a class="short_title" href="https://eneyida.tv/8177-korol-talsy-2022.html">Король Талси</a>
+                <div class="short_subtitle"><a href="#">2022</a> &bull; Tulsa King</div>
+            </div>
+        </article>
+        "##;
+        let cards = EneyidaParser::parse_cards(html, ENEYIDA_BASE, "Фільм");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].id, "en-8177");
+        assert_eq!(cards[0].entity_type, "Серіал");
+        assert_eq!(cards[0].series_info.as_deref(), Some("4 сезон 9 серія"));
+        assert_eq!(cards[0].misc_info, "2022 • Tulsa King");
     }
 }

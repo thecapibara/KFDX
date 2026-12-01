@@ -88,13 +88,18 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         .filter((p) => p.length > 0 && !/^(19|20)\d{2}$/.test(p));
       const extractedOrigTitle =
         (slide as any).orig_title ||
-        miscParts.find((p) => /[A-Za-z]{2,}/.test(p)) ||
-        (slide.url.includes("uaserials.") ? miscParts[0] : undefined);
-      api.getBackdrop(slide.title, extractedOrigTitle, yearMatch, slideMediaType).then((url) => {
-        if (isMounted) {
-          setBackdrops((prev) => ({ ...prev, [key]: url || null }));
-        }
-      });
+        miscParts.find((p) => /[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/.test(p)) ||
+        (slide.url.includes("uaserials.") || slide.url.includes("eneyida.")
+          ? miscParts[0]
+          : undefined);
+      api
+        .getBackdrop(slide.title, extractedOrigTitle, yearMatch, slideMediaType)
+        .then((url) => {
+          if (isMounted) {
+            setBackdrops((prev) => ({ ...prev, [key]: url || null }));
+          }
+        })
+        .catch(() => {});
     });
 
     return () => {
@@ -165,7 +170,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   const isSeries =
     currentMedia.entity_type?.toLowerCase().includes("series") ||
     currentMedia.entity_type?.toLowerCase().includes("серіал") ||
-    Boolean(currentMedia.series_info);
+    currentMedia.entity_type?.toLowerCase().includes("сериал") ||
+    Boolean(currentMedia.series_info) ||
+    currentMedia.url.includes("/series/") ||
+    /-s(?:19|20)\d{2}\.html$/i.test(currentMedia.url);
 
   return (
     <div

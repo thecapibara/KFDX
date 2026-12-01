@@ -153,7 +153,17 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     }
     let mounted = true;
     const title = details?.title || media.title;
-    const origTitle = details?.orig_title || (media as any).orig_title;
+    const miscParts = (media.misc_info || "")
+      .split("•")
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0 && !/^(19|20)\d{2}$/.test(p));
+    const origTitle =
+      details?.orig_title ||
+      (media as any).orig_title ||
+      miscParts.find((p) => /[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/.test(p)) ||
+      (media.url.includes("uaserials.") || media.url.includes("eneyida.")
+        ? miscParts[0]
+        : undefined);
     const yearFromTable = details?.info_table?.find(([k]) => {
       const lower = k.toLowerCase();
       return lower.includes("дата") || lower.includes("рік") || lower.includes("год") || lower.includes("прем");
