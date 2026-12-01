@@ -3,9 +3,11 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { initThemes } from "./services/theme";
+import { getEffectiveLabsState } from "./services/labs";
 
-// Initialize theme variables and background mode
+// Initialize theme variables, background mode, and UDX Labs Eco state
 initThemes();
+getEffectiveLabsState();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

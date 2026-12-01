@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { RefreshCw, AlertCircle } from "lucide-react";
 import type {
   AppSettings,
@@ -17,18 +17,34 @@ import { HeroBanner } from "./components/HeroBanner";
 import { Swimlane } from "./components/Swimlane";
 import { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane";
 import { MediaCard } from "./components/MediaCard";
-import { MediaDetailsModal } from "./components/MediaDetailsModal";
-import { VideoPlayer, type PlayerMode } from "./components/VideoPlayer";
-import { MirrorModal } from "./components/MirrorModal";
-import { SearchModal } from "./components/SearchModal";
-import { UpdateModal } from "./components/UpdateModal";
-import { BookmarksView } from "./components/BookmarksView";
-import { DownloadsView } from "./components/DownloadsView";
+import type { PlayerMode } from "./components/VideoPlayer";
 import { CategoryFilterBar } from "./components/CategoryFilterBar";
 import { playButtonClickSound } from "./services/sound";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { downloadsStore, OPEN_DOWNLOADS_EVENT } from "./services/downloadsStore";
 import { checkForUpdates, type UpdateInfo } from "./services/updater";
+
+const VideoPlayer = lazy(() =>
+  import("./components/VideoPlayer").then((m) => ({ default: m.VideoPlayer }))
+);
+const MediaDetailsModal = lazy(() =>
+  import("./components/MediaDetailsModal").then((m) => ({ default: m.MediaDetailsModal }))
+);
+const MirrorModal = lazy(() =>
+  import("./components/MirrorModal").then((m) => ({ default: m.MirrorModal }))
+);
+const DownloadsView = lazy(() =>
+  import("./components/DownloadsView").then((m) => ({ default: m.DownloadsView }))
+);
+const SearchModal = lazy(() =>
+  import("./components/SearchModal").then((m) => ({ default: m.SearchModal }))
+);
+const UpdateModal = lazy(() =>
+  import("./components/UpdateModal").then((m) => ({ default: m.UpdateModal }))
+);
+const BookmarksView = lazy(() =>
+  import("./components/BookmarksView").then((m) => ({ default: m.BookmarksView }))
+);
 
 export default function App() {
   // Navigation & Settings State
@@ -55,6 +71,7 @@ export default function App() {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [selectedMediaForDetails, setSelectedMediaForDetails] = useState<MediaCardType | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [releaseNotifications, setReleaseNotifications] = useState<Bookmark[]>([]);
 
   // Player State
   const [activePlayerDetails, setActivePlayerDetails] = useState<MediaDetails | null>(null);
@@ -70,38 +87,84 @@ export default function App() {
 
   // Active Downloads Count State
   const [activeDownloadsCount, setActiveDownloadsCount] = useState(0);
+  const activeDownloadsCountRef = useRef(0);
+  activeDownloadsCountRef.current = activeDownloadsCount;
 
-  // Listen to download progress & track active downloads count
+  // Listen to download progress & track active downloads count (throttled to avoid IPC flood)
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    let isMounted = true;
+    const unlisteners: (() => void)[] = [];
+    let progressThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastCheckAt = 0;
 
     const checkActiveDownloads = async () => {
+      lastCheckAt = performance.now();
       try {
         const items = await api.getDownloads();
+        if (!isMounted) return;
         downloadsStore.updateFromItems(items);
         const active = items.filter(
           (i) => i.status === "downloading" || i.status === "queued"
         ).length;
+        activeDownloadsCountRef.current = active;
         setActiveDownloadsCount(active);
       } catch {}
+    };
+
+    const scheduleThrottledCheck = () => {
+      const elapsed = performance.now() - lastCheckAt;
+      if (elapsed >= 1500) {
+        if (progressThrottleTimer) {
+          clearTimeout(progressThrottleTimer);
+          progressThrottleTimer = null;
+        }
+        checkActiveDownloads();
+      } else if (!progressThrottleTimer) {
+        progressThrottleTimer = setTimeout(() => {
+          progressThrottleTimer = null;
+          if (isMounted) checkActiveDownloads();
+        }, 1500 - elapsed);
+      }
     };
 
     checkActiveDownloads();
 
     if (typeof window !== "undefined" && (window as any).__TAURI_INTERNALS__) {
       import("@tauri-apps/api/event").then(({ listen }) => {
-        listen("download://progress", () => {
-          checkActiveDownloads();
-        }).then((u) => {
-          unlisten = u;
-        });
+        const bind = (eventName: string, handler: () => void) => {
+          listen(eventName, handler).then((u) => {
+            if (isMounted) {
+              unlisteners.push(u);
+            } else {
+              u();
+            }
+          });
+        };
+        bind("download://progress", scheduleThrottledCheck);
+        bind("download://complete", checkActiveDownloads);
+        bind("download://reload", checkActiveDownloads);
       });
     }
 
-    const interval = setInterval(checkActiveDownloads, 4000);
+    const interval = setInterval(() => {
+      if (!document.hidden && activeDownloadsCountRef.current > 0) {
+        checkActiveDownloads();
+      }
+    }, 4000);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkActiveDownloads();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
+      isMounted = false;
       clearInterval(interval);
-      if (unlisten) unlisten();
+      if (progressThrottleTimer) clearTimeout(progressThrottleTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      unlisteners.forEach((u) => u());
     };
   }, []);
 
@@ -174,18 +237,21 @@ export default function App() {
         }
       } catch {}
       setCatalogError(
-        "Не вдалося з'єднатися з дзеркалом HDRezka. Будь ласка, перевірте з'єднання з мережею або перейдіть до розділу «Завантаження»."
+        "Не вдалося з'єднатися з дзеркалом UDX. Будь ласка, перевірте з'єднання з мережею або перейдіть до розділу «Завантаження»."
       );
     } finally {
       setLoadingCatalog(false);
     }
   }, [activeTab, activeGenre, activeSort, categoryPage]);
 
+  const loadCatalogRef = useRef(loadCatalog);
+  loadCatalogRef.current = loadCatalog;
+
   useEffect(() => {
     loadCatalog();
   }, [loadCatalog]);
 
-  // Load initial settings and mirror status (Happy Eyeballs Startup & Auto-Pilot)
+  // Load initial settings and mirror status once on mount (Happy Eyeballs Startup & Auto-Pilot)
   const initializeApp = useCallback(async () => {
     try {
       const s = await api.getSettings();
@@ -224,7 +290,7 @@ export default function App() {
                 setMirrorStatus(bestStatus);
               }
               if (rot.switched) {
-                loadCatalog();
+                loadCatalogRef.current();
               }
             }
           } catch (e) {
@@ -242,7 +308,7 @@ export default function App() {
     } catch (e) {
       console.warn("Failed to get initial settings:", e);
     }
-  }, [loadCatalog]);
+  }, []);
 
   useEffect(() => {
     initializeApp();
@@ -267,7 +333,7 @@ export default function App() {
   // OTA GitHub Release Updater
   const handleCheckUpdates = useCallback(async (manual = false): Promise<boolean> => {
     try {
-      const update = await checkForUpdates("1.1.4", manual);
+      const update = await checkForUpdates("1.0.0", manual);
       if (update) {
         setAvailableUpdate(update);
         setIsUpdateModalOpen(true);
@@ -286,6 +352,21 @@ export default function App() {
     }, 4500);
     return () => clearTimeout(timer);
   }, [handleCheckUpdates]);
+
+  // Check pending ("В очікуванні") bookmarks for newly released streams on startup
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      try {
+        const released = await api.checkPendingBookmarkReleases();
+        if (released.length > 0) {
+          setReleaseNotifications(released);
+        }
+      } catch (err) {
+        console.warn("Pending bookmark release check error:", err);
+      }
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Load "Continue Watching" row
   const refreshContinueWatching = useCallback(async () => {
@@ -466,46 +547,106 @@ export default function App() {
   }, []);
 
   // Handle in-player translator change for series
-  const handlePlayerTranslatorChange = async (tId: string) => {
-    setActiveTranslatorId(tId);
-    if (!activePlayerDetails) return;
-    if (activePlayerDetails.is_offline) return;
+  const handlePlayerTranslatorChange = async (
+    tId: string
+  ): Promise<{ ok: boolean; shortBadge?: string; detailText?: string }> => {
+    if (
+      !activePlayerDetails ||
+      activePlayerDetails.is_offline ||
+      !(activePlayerDetails.seasons && activePlayerDetails.seasons.length > 0)
+    ) {
+      setActiveTranslatorId(tId);
+      return { ok: true };
+    }
 
-    if (activePlayerDetails.seasons && activePlayerDetails.seasons.length > 0) {
-      try {
-        const epData = await api.getEpisodes(
-          activePlayerDetails.id,
-          tId,
-          activePlayerDetails.url
-        );
-        const updatedDetails: MediaDetails = {
-          ...activePlayerDetails,
-          seasons: epData.seasons,
-          episodes: epData.episodes,
-          initial_streams: epData.stream_data || activePlayerDetails.initial_streams,
-        };
-        setActivePlayerDetails(updatedDetails);
+    try {
+      const epData = await api.getEpisodes(
+        activePlayerDetails.id,
+        tId,
+        activePlayerDetails.url
+      );
 
-        // Check if currently activeSeason exists in new translator's seasons
+      const targetSeason = activeSeason || 1;
+      const targetEpisode = activeEpisode || 1;
+      const hasEpisode =
+        epData.episodes.length > 0
+          ? epData.episodes.some(
+              (ep) =>
+                parseInt(ep.season_id, 10) === targetSeason &&
+                parseInt(ep.episode_id, 10) === targetEpisode
+            )
+          : epData.seasons.some((s) => parseInt(s.id, 10) === targetSeason);
+
+      if (!hasEpisode) {
+        let shortBadge = "Немає";
+        let detailText = "немає цієї серії";
+
         const seasonExists = epData.seasons.some(
-          (s) => parseInt(s.id, 10) === activeSeason
+          (s) => parseInt(s.id, 10) === targetSeason
         );
-        if (!seasonExists && epData.seasons.length > 0) {
-          const firstSeasonNum = parseInt(epData.seasons[0].id, 10);
-          setActiveSeason(isNaN(firstSeasonNum) ? 1 : firstSeasonNum);
-          setActiveEpisode(1);
-          setInitialPositionSec(0);
+        if (seasonExists) {
+          const maxEp = epData.episodes
+            .filter((ep) => parseInt(ep.season_id, 10) === targetSeason)
+            .reduce((max, ep) => {
+              const n = parseInt(ep.episode_id, 10);
+              return !isNaN(n) && n > max ? n : max;
+            }, 0);
+          if (maxEp > 0) {
+            shortBadge = `до E${maxEp}`;
+            detailText = `Сезон ${targetSeason} лише до ${maxEp} серії`;
+          }
+        } else {
+          const nums = Array.from(
+            new Set(
+              epData.seasons
+                .map((s) => parseInt(s.id, 10))
+                .filter((n) => !isNaN(n))
+            )
+          ).sort((a, b) => a - b);
+
+          if (nums.length === 1) {
+            shortBadge = `лише S${nums[0]}`;
+            detailText = `доступна лише в Сезоні ${nums[0]}`;
+          } else if (nums.length > 1) {
+            const isContiguous = nums.every(
+              (n, idx) => idx === 0 || n === nums[idx - 1] + 1
+            );
+            if (isContiguous) {
+              shortBadge = `S${nums[0]}–S${nums[nums.length - 1]}`;
+              detailText = `доступна: Сезони ${nums[0]}–${nums[nums.length - 1]}`;
+            } else {
+              shortBadge = `S${nums.join(",")}`;
+              detailText = `доступна: Сезони ${nums.join(", ")}`;
+            }
+          }
         }
-      } catch (err) {
-        console.error("Failed to update episodes on translator change:", err);
+
+        return { ok: false, shortBadge, detailText };
       }
+
+      const updatedDetails: MediaDetails = {
+        ...activePlayerDetails,
+        seasons: epData.seasons,
+        episodes: epData.episodes,
+        initial_streams: epData.stream_data || activePlayerDetails.initial_streams,
+      };
+      setActivePlayerDetails(updatedDetails);
+      setActiveTranslatorId(tId);
+      return { ok: true };
+    } catch (err) {
+      console.warn("Failed to update episodes on translator change:", err);
+      return {
+        ok: false,
+        shortBadge: "Помилка",
+        detailText: "не вдалося перевірити озвучку",
+      };
     }
   };
 
   // 1-Click direct play from MediaCard
   const handleDirectPlay = useCallback(async (card: MediaCardType) => {
     try {
-      let details = await api.getMediaDetails(card.url);
+      let details = await api.getMediaDetails(card.url, card.alt_urls);
       let saved = details.id
         ? await api.getWatchProgress(details.id).catch(() => null)
         : null;
@@ -516,10 +657,21 @@ export default function App() {
       const isSeries = Boolean(
         (details.seasons && details.seasons.length > 0) || saved?.season
       );
+      const hidePrem = Boolean(settings?.hide_premium);
+      const nonPremium = hidePrem
+        ? details.translators.filter((t) => !t.is_premium)
+        : details.translators;
+      const pool = nonPremium.length > 0 ? nonPremium : details.translators;
+      const savedTranslatorObj = saved?.translator_id
+        ? details.translators.find((t) => t.id === saved.translator_id)
+        : undefined;
+      const useSaved =
+        saved?.translator_id &&
+        (!hidePrem || nonPremium.length === 0 || !savedTranslatorObj?.is_premium);
       const translatorId =
-        saved?.translator_id ||
-        details.translators.find((t) => t.is_active)?.id ||
-        details.translators[0]?.id;
+        (useSaved ? saved?.translator_id : undefined) ||
+        pool.find((t) => t.is_active)?.id ||
+        pool[0]?.id;
 
       if (isSeries && translatorId) {
         try {
@@ -546,7 +698,7 @@ export default function App() {
       console.error("Direct play error:", e);
       handleOpenDetails(card);
     }
-  }, [handleStartPlayback, handleOpenDetails]);
+  }, [handleStartPlayback, handleOpenDetails, settings?.hide_premium]);
 
   // Resume from Continue Watching Card
   const handleResumeContinueWatching = useCallback(async (item: WatchProgress) => {
@@ -556,10 +708,21 @@ export default function App() {
       const isSeries = Boolean(
         (details.seasons && details.seasons.length > 0) || item.season
       );
+      const hidePrem = Boolean(settings?.hide_premium);
+      const nonPremium = hidePrem
+        ? details.translators.filter((t) => !t.is_premium)
+        : details.translators;
+      const pool = nonPremium.length > 0 ? nonPremium : details.translators;
+      const itemTranslatorObj = item.translator_id
+        ? details.translators.find((t) => t.id === item.translator_id)
+        : undefined;
+      const useItemTranslator =
+        item.translator_id &&
+        (!hidePrem || nonPremium.length === 0 || !itemTranslatorObj?.is_premium);
       const targetTranslator =
-        item.translator_id ||
-        details.translators.find((t) => t.is_active)?.id ||
-        details.translators[0]?.id;
+        (useItemTranslator ? item.translator_id : undefined) ||
+        pool.find((t) => t.is_active)?.id ||
+        pool[0]?.id;
 
       if (isSeries && targetTranslator) {
         try {
@@ -587,7 +750,7 @@ export default function App() {
     } catch (e) {
       console.error("Resume error:", e);
     }
-  }, [handleStartPlayback]);
+  }, [handleStartPlayback, settings?.hide_premium]);
 
   // Remove from Continue Watching
   const handleRemoveContinueWatching = useCallback(async (mediaId: string) => {
@@ -623,12 +786,12 @@ export default function App() {
     return selected.length > 0 ? selected : valid.slice(0, 10);
   }, [watchingHeroItems, homeItems]);
 
+  const trendingHomeItems = useMemo(() => homeItems.slice(0, 18), [homeItems]);
   const isCartoonOrAnime = (i: MediaCardType) => {
     const et = i.entity_type?.toLowerCase() || "";
     return et.includes("cartoon") || et.includes("anime") || et.includes("мульт") || et.includes("аніме");
   };
 
-  const trendingHomeItems = useMemo(() => homeItems.slice(0, 18), [homeItems]);
   const filmsHomeItems = useMemo(
     () =>
       homeItems
@@ -665,7 +828,9 @@ export default function App() {
   const handleMoreSeries = useCallback(() => handleTabChange("series"), [handleTabChange]);
   const handleMoreCartoons = useCallback(() => handleTabChange("cartoons"), [handleTabChange]);
 
-  const isBackgroundHidden = isDetailsOpen || Boolean(activePlayerDetails && playerMode === "full");
+  const isBackgroundHidden =
+    isDetailsOpen ||
+    Boolean(activePlayerDetails && (playerMode === "full" || playerMode === "os_pip"));
 
   // Close Video Player
   const handleClosePlayer = useCallback(() => {
@@ -692,13 +857,17 @@ export default function App() {
       {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
       <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
         {activeTab === "bookmarks" ? (
-          <BookmarksView
-            onSelectMedia={handleOpenDetails}
-            onPlayDirect={handleDirectPlay}
-            refreshKey={`${bookmarksRefreshKey}-${isDetailsOpen}`}
-          />
+          <Suspense fallback={null}>
+            <BookmarksView
+              onSelectMedia={handleOpenDetails}
+              onPlayDirect={handleDirectPlay}
+              refreshKey={`${bookmarksRefreshKey}-${isDetailsOpen}`}
+            />
+          </Suspense>
         ) : activeTab === "downloads" ? (
-          <DownloadsView onPlayDownload={handlePlayDownload} />
+          <Suspense fallback={null}>
+            <DownloadsView onPlayDownload={handlePlayDownload} />
+          </Suspense>
         ) : catalogError ? (
           <div className="flex-1 flex flex-col items-center justify-center py-32 px-6 text-center space-y-4">
             <div className="w-16 h-16 rounded-3xl bg-rose-950/40 border border-rose-500/30 flex items-center justify-center text-rose-500">
@@ -788,6 +957,7 @@ export default function App() {
                 items={featuredHeroItems}
                 onPlay={handleDirectPlay}
                 onOpenDetails={handleOpenDetails}
+                paused={Boolean(activePlayerDetails)}
               />
 
               {/* Special "Продовжити перегляд" Swimlane */}
@@ -893,7 +1063,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* HDRezka Category Filters & Genres Bar */}
+            {/* Category Filters & Genres Bar */}
             <CategoryFilterBar
               category={activeTab}
               activeSort={activeSort}
@@ -939,62 +1109,133 @@ export default function App() {
       </main>
 
       {/* Media Details Modal */}
-      <MediaDetailsModal
-        media={selectedMediaForDetails}
-        isOpen={isDetailsOpen}
-        onClose={() => setIsDetailsOpen(false)}
-        onPlay={handleStartPlayback}
-        onSelectMedia={handleOpenDetails}
-        isBookmarked={isCurrentBookmarked}
-        onToggleBookmark={handleToggleBookmark}
-      />
+      <Suspense fallback={null}>
+        {isDetailsOpen && selectedMediaForDetails && (
+          <MediaDetailsModal
+            media={selectedMediaForDetails}
+            isOpen={isDetailsOpen}
+            onClose={() => setIsDetailsOpen(false)}
+            onPlay={handleStartPlayback}
+            onSelectMedia={handleOpenDetails}
+            isBookmarked={isCurrentBookmarked}
+            onToggleBookmark={handleToggleBookmark}
+            hidePremium={Boolean(settings?.hide_premium)}
+          />
+        )}
 
-      {/* Spotlight Search Modal */}
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectMedia={handleOpenDetails}
-      />
+        {/* Spotlight Search Modal */}
+        {isSearchOpen && (
+          <SearchModal
+            isOpen={isSearchOpen}
+            onClose={() => setIsSearchOpen(false)}
+            onSelectMedia={handleOpenDetails}
+          />
+        )}
 
-      {/* Mirror Manager & Network Settings Modal */}
-      <MirrorModal
-        isOpen={isMirrorModalOpen}
-        onClose={() => setIsMirrorModalOpen(false)}
-        onMirrorChanged={(newMirror) => {
-          setSettings((prev) => (prev ? { ...prev, active_mirror: newMirror } : null));
-          loadCatalog();
-        }}
-        onCheckUpdates={() => handleCheckUpdates(true)}
-      />
+        {/* Mirror Manager & Network Settings Modal */}
+        {isMirrorModalOpen && (
+          <MirrorModal
+            isOpen={isMirrorModalOpen}
+            onClose={() => setIsMirrorModalOpen(false)}
+            onMirrorChanged={(newMirror) => {
+              setSettings((prev) => (prev ? { ...prev, active_mirror: newMirror } : null));
+              loadCatalog();
+            }}
+            onSettingsChanged={(updated) => setSettings(updated)}
+            onCheckUpdates={() => handleCheckUpdates(true)}
+          />
+        )}
 
-      {/* OTA GitHub Release Auto-Updater Modal */}
-      {availableUpdate && (
-        <UpdateModal
-          update={availableUpdate}
-          isOpen={isUpdateModalOpen}
-          onClose={() => setIsUpdateModalOpen(false)}
-        />
+        {/* OTA GitHub Release Auto-Updater Modal */}
+        {isUpdateModalOpen && availableUpdate && (
+          <UpdateModal
+            update={availableUpdate}
+            isOpen={isUpdateModalOpen}
+            onClose={() => setIsUpdateModalOpen(false)}
+          />
+        )}
+      </Suspense>
+
+      {/* Release Notifications Toast Stack (for bookmarked titles that left "В очікуванні") */}
+      {releaseNotifications.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+          {releaseNotifications.map((bm) => (
+            <div
+              key={bm.media_id}
+              className="pointer-events-auto flex items-center gap-3.5 p-3.5 rounded-2xl bg-zinc-900/95 border border-emerald-500/40 shadow-2xl shadow-black/70 backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-300"
+            >
+              {bm.poster_url && (
+                <img
+                  src={bm.poster_url}
+                  alt={bm.title}
+                  className="w-11 h-16 object-cover rounded-lg border border-white/10 shrink-0"
+                />
+              )}
+              <div
+                className="flex-1 min-w-0 cursor-pointer"
+                onClick={() => {
+                  handleOpenDetails({
+                    id: bm.media_id,
+                    url: bm.media_url,
+                    title: bm.title,
+                    poster: bm.poster_url,
+                    entity_type: bm.media_type,
+                    series_info: null,
+                    misc_info: bm.year_info || "",
+                    rating: bm.rating,
+                  });
+                  setReleaseNotifications((prev) =>
+                    prev.filter((item) => item.media_id !== bm.media_id)
+                  );
+                }}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  Вийшло на сайті!
+                </p>
+                <p className="text-sm font-bold text-white truncate">{bm.title}</p>
+                <p className="text-xs text-zinc-400">
+                  З&apos;явився плеєр — натисніть, щоб відкрити
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  setReleaseNotifications((prev) =>
+                    prev.filter((item) => item.media_id !== bm.media_id)
+                  )
+                }
+                title="Закрити"
+                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Custom Cinema Video Player (Overlay / Docked Mini-Player / OS PiP) */}
       {activePlayerDetails && (
-        <VideoPlayer
-          details={activePlayerDetails}
-          initialStreams={activePlayerDetails.initial_streams}
-          activeTranslatorId={activeTranslatorId}
-          activeSeason={activeSeason}
-          activeEpisode={activeEpisode}
-          initialPositionSec={initialPositionSec}
-          mode={playerMode}
-          onModeChange={setPlayerMode}
-          onClose={handleClosePlayer}
-          onEpisodeChange={(season, episode) => {
-            setActiveSeason(season);
-            setActiveEpisode(episode);
-            setInitialPositionSec(0);
-          }}
-          onTranslatorChange={handlePlayerTranslatorChange}
-        />
+        <Suspense fallback={null}>
+          <VideoPlayer
+            details={activePlayerDetails}
+            initialStreams={activePlayerDetails.initial_streams}
+            activeTranslatorId={activeTranslatorId}
+            activeSeason={activeSeason}
+            activeEpisode={activeEpisode}
+            initialPositionSec={initialPositionSec}
+            mode={playerMode}
+            onModeChange={setPlayerMode}
+            onClose={handleClosePlayer}
+            onEpisodeChange={(season, episode) => {
+              setActiveSeason(season);
+              setActiveEpisode(episode);
+              setInitialPositionSec(0);
+            }}
+            onTranslatorChange={handlePlayerTranslatorChange}
+            startFullscreen={Boolean(settings?.start_fullscreen)}
+            hidePremium={Boolean(settings?.hide_premium)}
+          />
+        </Suspense>
       )}
     </div>
   );

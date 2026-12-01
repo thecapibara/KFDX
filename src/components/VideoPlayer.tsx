@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Hls from "hls.js";
 import { motion } from "framer-motion";
 import {
@@ -33,6 +33,13 @@ import {
   Crown,
   Sparkles,
   Zap,
+  AlertCircle,
+  FlaskConical,
+  Sun,
+  Mic,
+  BatteryCharging,
+  Contrast,
+  Palette,
 } from "lucide-react";
 import type {
   MediaDetails,
@@ -41,14 +48,43 @@ import type {
   WatchProgress,
   SeasonTab,
   EpisodeTab,
+  Translator,
 } from "../types";
 import { api } from "../services/api";
 import { cn } from "../lib/utils";
-import { VideoEnhanceMode, VideoShaderRenderer } from "../utils/videoShaders";
+import {
+  VideoEnhanceMode,
+  VideoShaderRenderer,
+  type ResolvedUpscaleMode,
+} from "../utils/videoShaders";
+import {
+  useLabsSettings,
+  updateLabsSettings,
+  countActiveLabsFeatures,
+  type FrameBoostMode,
+  type SmartUpscaleMode,
+} from "../services/labs";
+import {
+  AUDIO_PRESET_META,
+  DialogueEnhancerController,
+  getSavedAudioPreset,
+  saveAudioPreset,
+  unlockSharedAudioContext,
+  type AudioPreset,
+} from "../utils/dialogueEnhancer";
+import type { RemoteCommandEvent } from "../types";
+import {
+  detectSeriesIntro,
+  saveSeasonIntro,
+  clearSeasonIntro,
+  getSavedSeasonIntro,
+  type IntroSegment,
+} from "../utils/introDetector";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { UaFlag } from "./UaFlag";
+import { StreamStatsOverlay, type LiveFpsTelemetry } from "./StreamStatsOverlay";
 
 export interface ThumbnailCue {
   start: number;
@@ -73,7 +109,11 @@ interface VideoPlayerProps {
   onModeChange: (mode: PlayerMode) => void;
   onClose: () => void;
   onEpisodeChange?: (season: number, episode: number) => void;
-  onTranslatorChange?: (translatorId: string) => void;
+  onTranslatorChange?: (
+    translatorId: string
+  ) => Promise<{ ok: boolean; shortBadge?: string; detailText?: string } | void> | void;
+  startFullscreen?: boolean;
+  hidePremium?: boolean;
 }
 
 function isPremiumQuality(label?: string | null): boolean {
@@ -178,6 +218,8 @@ function parseVttCues(vttContent: string, baseUrl: string): ThumbnailCue[] {
   return cues;
 }
 
+const STATIC_PLAYER_ANIMATE = { x: 0, y: 0 };
+
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   details,
   initialStreams,
@@ -190,6 +232,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   onClose,
   onEpisodeChange,
   onTranslatorChange,
+  startFullscreen = false,
+  hidePremium = false,
 }) => {
   const isMiniMode = mode === "os_pip" || mode === "docked";
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -200,6 +244,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Track episode change key to distinguish between quality switch and episode switch
   const currentEpisodeKey = `${activeSeason ?? 0}-${activeEpisode ?? 0}`;
   const lastEpisodeKeyRef = useRef<string>(currentEpisodeKey);
+  const savedTimeBeforeReloadRef = useRef<number>(0);
+  const hasAppliedInitialPositionRef = useRef<boolean>(false);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -209,9 +255,35 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [currentTime, setCurrentTime] = useState(initialPositionSec || 0);
   const [duration, setDuration] = useState(0);
   const [isBuffering, setIsBuffering] = useState(false);
+  const bufferingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleBufferingIndicator = useCallback(() => {
+    if (bufferingTimerRef.current) return;
+    bufferingTimerRef.current = setTimeout(() => {
+      bufferingTimerRef.current = null;
+      if (videoRef.current && !videoRef.current.paused && videoRef.current.readyState < 3) {
+        setIsBuffering(true);
+      }
+    }, 350);
+  }, []);
+
+  const clearBufferingIndicator = useCallback(() => {
+    if (bufferingTimerRef.current) {
+      clearTimeout(bufferingTimerRef.current);
+      bufferingTimerRef.current = null;
+    }
+    setIsBuffering((prev) => (prev ? false : prev));
+  }, []);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const playbackSpeedRef = useRef(playbackSpeed);
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed;
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed]);
   const [resumeNotice, setResumeNotice] = useState<string | null>(null);
   const [hudToast, setHudToast] = useState<string | null>(null);
   const hudTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -255,6 +327,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [showControls, setShowControls] = useState(true);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [showTranslatorMenu, setShowTranslatorMenu] = useState(false);
+  const [unavailableTranslators, setUnavailableTranslators] = useState<
+    Record<string, { shortBadge: string; detailText: string }>
+  >({});
+  const [checkingTranslatorId, setCheckingTranslatorId] = useState<string | null>(null);
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showEpisodesDrawer, setShowEpisodesDrawer] = useState(false);
@@ -283,11 +359,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [activeSeason]);
 
+  const visibleTranslators = useMemo(() => {
+    const all = details.translators || [];
+    if (!hidePremium) return all;
+    const nonPrem = all.filter((t) => !t.is_premium);
+    return nonPrem.length > 0 ? nonPrem : all;
+  }, [details.translators, hidePremium]);
+
   // Active Translator
   const currentTranslator =
-    details.translators.find((t) => t.id === activeTranslatorId) ||
-    details.translators.find((t) => t.is_active) ||
-    details.translators[0];
+    visibleTranslators.find((t) => t.id === activeTranslatorId) ||
+    visibleTranslators.find((t) => t.is_active) ||
+    visibleTranslators[0];
 
   const effectiveTranslatorId = currentTranslator?.id || activeTranslatorId;
   const currentStreamTargetKey = `${effectiveTranslatorId || ""}:${currentEpisodeKey}`;
@@ -342,11 +425,104 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [details.id, details.url, isSeries, currentTranslator?.id, activeSeason]);
 
+  useEffect(() => {
+    setUnavailableTranslators({});
+  }, [details.id, activeSeason, activeEpisode]);
+
   // Show HUD toast helper
-  const showHud = (text: string) => {
+  const showHud = (text: string, durationMs = 1200) => {
     setHudToast(text);
     if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
-    hudTimerRef.current = setTimeout(() => setHudToast(null), 1200);
+    hudTimerRef.current = setTimeout(() => setHudToast(null), durationMs);
+  };
+
+  const handleSelectTranslator = async (t: Translator) => {
+    if (t.id === currentTranslator?.id) {
+      setShowTranslatorMenu(false);
+      setContextMenu(null);
+      return;
+    }
+    if (checkingTranslatorId) return;
+
+    const cachedUnavail = unavailableTranslators[t.id];
+    if (cachedUnavail) {
+      showHud(
+        `⚠️ «${t.name}» недоступна для S${activeSeason || 1}E${activeEpisode || 1} (${cachedUnavail.detailText})`,
+        3200
+      );
+      return;
+    }
+
+    setCheckingTranslatorId(t.id);
+    try {
+      const res = await onTranslatorChange?.(t.id);
+      if (res && res.ok === false) {
+        const shortBadge = res.shortBadge || "Немає";
+        const detailText = res.detailText || "немає цієї серії";
+        setUnavailableTranslators((prev) => ({
+          ...prev,
+          [t.id]: { shortBadge, detailText },
+        }));
+        showHud(
+          `⚠️ «${t.name}» недоступна для S${activeSeason || 1}E${activeEpisode || 1} (${detailText})`,
+          3200
+        );
+      } else {
+        setShowTranslatorMenu(false);
+        setContextMenu(null);
+      }
+    } finally {
+      setCheckingTranslatorId(null);
+    }
+  };
+
+  const renderTranslatorOption = (t: Translator, compact = false) => {
+    const isSelected = t.id === currentTranslator?.id;
+    const unavail = unavailableTranslators[t.id];
+    const isChecking = checkingTranslatorId === t.id;
+    const isUkr =
+      t.language?.toLowerCase().includes("украин") ||
+      t.language?.toLowerCase().includes("україн");
+
+    return (
+      <button
+        key={t.id}
+        onClick={() => handleSelectTranslator(t)}
+        title={unavail ? unavail.detailText : undefined}
+        className={cn(
+          "w-full flex items-center justify-between gap-2 px-3 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer",
+          compact ? "py-1.5" : "py-2",
+          isSelected
+            ? "bg-rose-600 text-white"
+            : unavail
+              ? "text-zinc-500 hover:bg-white/5"
+              : "text-zinc-300 hover:bg-white/10"
+        )}
+      >
+        <span className="truncate flex items-center gap-1.5 min-w-0">
+          {isUkr && <UaFlag />}
+          <span className="truncate">{t.name}</span>
+          {t.is_premium && (
+            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-0.5 shrink-0">
+              <Crown className="w-2.5 h-2.5 text-amber-400" />
+              PREM
+            </span>
+          )}
+        </span>
+        {isChecking ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400 shrink-0" />
+        ) : unavail ? (
+          <span className="flex items-center gap-1 shrink-0">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              {unavail.shortBadge}
+            </span>
+          </span>
+        ) : (
+          isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />
+        )}
+      </button>
+    );
   };
 
   // Mini-player seek ripple animation state
@@ -365,6 +541,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const handleMiniMouseMove = useCallback(() => {
     setMiniControlsVisible(true);
+    if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+      const t = videoRef.current.currentTime;
+      setCurrentTime((prev) => (Math.abs(t - prev) >= 0.25 ? t : prev));
+    }
     if (miniHideTimerRef.current) clearTimeout(miniHideTimerRef.current);
     if (isPlaying) {
       miniHideTimerRef.current = setTimeout(() => {
@@ -401,7 +581,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     open: boolean;
     x: number;
     y: number;
-    page: "main" | "translators" | "episodes" | "quality" | "speed" | "aspect" | "sleep" | "subtitles" | "boost" | "enhance";
+    page: "main" | "translators" | "episodes" | "quality" | "speed" | "aspect" | "sleep" | "subtitles" | "boost" | "audio_eq" | "labs";
   } | null>(null);
 
   // 1. True Fullscreen State & Sync
@@ -409,6 +589,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const isFullscreenRef = useRef(false);
   isFullscreenRef.current = isFullscreen;
   const lastDblClickTimeRef = useRef<number>(0);
+  const hasAppliedAutoFullscreenRef = useRef<boolean>(false);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -416,11 +597,22 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     };
     document.addEventListener("fullscreenchange", onFsChange);
 
-    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-      getCurrentWindow()
-        .isFullscreen()
-        .then(setIsFullscreen)
-        .catch(() => {});
+    if (startFullscreen && mode === "full" && !hasAppliedAutoFullscreenRef.current) {
+      hasAppliedAutoFullscreenRef.current = true;
+      setIsFullscreen(true);
+      isFullscreenRef.current = true;
+      if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+        api.setFullscreenMode(true).catch(() => {});
+      } else {
+        containerRef.current?.requestFullscreen?.()?.catch?.(() => {});
+      }
+    } else if (!hasAppliedAutoFullscreenRef.current) {
+      if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+        getCurrentWindow()
+          .isFullscreen()
+          .then(setIsFullscreen)
+          .catch(() => {});
+      }
     }
 
     return () => {
@@ -521,6 +713,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [episodeProgressMap, setEpisodeProgressMap] = useState<
     Record<string, { position_sec: number; duration_sec: number }>
   >({});
+  const episodeProgressMapRef = useRef(episodeProgressMap);
+  episodeProgressMapRef.current = episodeProgressMap;
 
   useEffect(() => {
     try {
@@ -598,7 +792,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     } catch {}
   }, []);
 
-  // 6. Video Enhancement (High-Performance Zero-Leak Deband & CAS Sharpening)
+  // 6. Turbo-Buffer & UDX Labs WebGL Pipeline (Master Kill-Switch controlled via `useLabsSettings`)
   const [turboBufferEnabled, setTurboBufferEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem("rdx_turbo_buffer") !== "false";
@@ -606,38 +800,64 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       return true;
     }
   });
-  const [videoEnhanceMode, setVideoEnhanceMode] = useState<VideoEnhanceMode>(() => {
-    try {
-      return (localStorage.getItem("rdx_video_enhance") as VideoEnhanceMode) || "off";
-    } catch {
-      return "off";
-    }
-  });
   const [shaderReady, setShaderReady] = useState(false);
-  const [renderFps, setRenderFps] = useState<number>(0);
-  const [streamFps, setStreamFps] = useState<number>(0);
+  const telemetryRef = useRef<LiveFpsTelemetry>({ renderFps: 0, streamFps: 24 });
   const shaderCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const shaderRendererRef = useRef<VideoShaderRenderer | null>(null);
 
-  const handleSelectEnhanceMode = useCallback((mode: VideoEnhanceMode) => {
-    setVideoEnhanceMode(mode);
-    setShaderReady(false);
-    try {
-      localStorage.setItem("rdx_video_enhance", mode);
-    } catch {}
-
-    const labels: Record<VideoEnhanceMode, string> = {
-      off: "Покращення: Вимкнено",
-      deband: "Покращення: Згладжування (Deband)",
-      cas: "Покращення: Чіткість (CAS)",
-      max: "Покращення: Максимальне (Deband + CAS)",
-    };
-    showHud(`✨ ${labels[mode]}`);
-  }, []);
+  const labs = useLabsSettings();
+  const activeLabsCount = countActiveLabsFeatures(labs);
+  const [labsSplitCompare, setLabsSplitCompare] = useState(false);
 
   useEffect(() => {
-    if (videoEnhanceMode === "off") {
-      shaderRendererRef.current?.stop();
+    if (!labs.isActive) setLabsSplitCompare(false);
+  }, [labs.isActive]);
+
+  const isAnimatedContent = useMemo(() => {
+    const u = (details.url || "").toLowerCase();
+    if (u.includes("/animation/") || u.includes("/cartoons/")) return true;
+    return (details.info_table || []).some(
+      ([k, v]) =>
+        /жанр/i.test(k) && /(аніме|аниме|мультфільм|мультфильм)/i.test(v)
+    );
+  }, [details.url, details.info_table]);
+
+  const resolvedUpscaleMode: ResolvedUpscaleMode = useMemo(() => {
+    if (labs.smartUpscale === "off") return "off";
+    if (labs.smartUpscale === "auto") {
+      return isAnimatedContent ? "anime" : "cinema";
+    }
+    return labs.smartUpscale;
+  }, [labs.smartUpscale, isAnimatedContent]);
+
+  const effectiveEnhanceMode: VideoEnhanceMode = labs.videoEnhance;
+  const effectiveAmbilight =
+    labs.ambilight &&
+    mode === "full" &&
+    aspectRatioMode !== "cover" &&
+    aspectRatioMode !== "fill";
+  const isShaderPipelineActive =
+    effectiveEnhanceMode !== "off" ||
+    resolvedUpscaleMode !== "off" ||
+    labs.frameBoost !== "off" ||
+    effectiveAmbilight ||
+    labs.hdrToneMap ||
+    labs.smartVibrance;
+
+  // Dialogue Enhancer 2.0 ref
+  const dialogueControllerRef = useRef<DialogueEnhancerController | null>(null);
+
+  // Smart Series Intro Skip state & refs
+  const [introSegment, setIntroSegment] = useState<IntroSegment | null>(null);
+  const [isInIntroWindow, setIsInIntroWindow] = useState(false);
+  const [introDismissed, setIntroDismissed] = useState(false);
+  const autoSkippedIntroRef = useRef(false);
+
+  useEffect(() => {
+    if (!isShaderPipelineActive) {
+      shaderRendererRef.current?.destroy();
+      shaderRendererRef.current = null;
+      telemetryRef.current.renderFps = 0;
       setShaderReady(false);
       return;
     }
@@ -659,43 +879,251 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         {
           onFrameSuccess: () => setShaderReady(true),
           onFrameError: () => setShaderReady(false),
-          onFpsUpdate: (fps) =>
-            setRenderFps((prev) => (prev === fps ? prev : fps)),
+          onFpsUpdate: (fps, srcFps) => {
+            telemetryRef.current.renderFps = fps;
+            if (srcFps && srcFps > 0) {
+              telemetryRef.current.streamFps = srcFps;
+            }
+          },
+          onPerformanceDrop: () => {
+            // Handled non-destructively inside VideoShaderRenderer (`runtimeDowngradedFlow`)
+            // without overwriting user's saved LabsSettings or popping noisy toast loops!
+          },
         }
       );
     }
 
-    shaderRendererRef.current.setMode(videoEnhanceMode);
+    shaderRendererRef.current.setConfig({
+      enhance: effectiveEnhanceMode,
+      upscale: resolvedUpscaleMode,
+      frameBoost: labs.frameBoost,
+      splitCompare: labsSplitCompare && labs.isActive,
+      ambilight: effectiveAmbilight,
+      hdrToneMap: labs.hdrToneMap,
+      smartVibrance: labs.smartVibrance,
+      aspectMode: aspectRatioMode,
+    });
     shaderRendererRef.current.start();
-  }, [videoEnhanceMode, streamData]);
+  }, [
+    isShaderPipelineActive,
+    effectiveEnhanceMode,
+    resolvedUpscaleMode,
+    labs.frameBoost,
+    labsSplitCompare,
+    effectiveAmbilight,
+    labs.hdrToneMap,
+    labs.smartVibrance,
+    aspectRatioMode,
+    labs.isActive,
+    streamData,
+    details.id,
+    activeSeason,
+    activeEpisode,
+  ]);
+
+  // Cinema Audio EQ & Dialogue Boost lifecycle (5 presets: off, dialogue, cinema, night, headphones)
+  const [audioPreset, setAudioPreset] = useState<AudioPreset>(() => getSavedAudioPreset());
+  const effectiveAudioPreset: AudioPreset =
+    audioPreset !== "off" ? audioPreset : labs.dialogueBoost ? "dialogue" : "off";
+
+  const handleSelectAudioPreset = useCallback((preset: AudioPreset) => {
+    if (preset !== "off") {
+      unlockSharedAudioContext();
+    }
+    setAudioPreset(preset);
+    saveAudioPreset(preset);
+    if (preset !== "dialogue" && labs.raw.dialogueBoost) {
+      updateLabsSettings({ dialogueBoost: false });
+    }
+    const meta = AUDIO_PRESET_META.find((p) => p.id === preset);
+    showHud(`🔊 Звук: ${meta ? meta.label : "Стандарт"}`);
+  }, [labs.raw.dialogueBoost]);
+
+  const syncDialogueBoost = useCallback(() => {
+    if (!videoRef.current) return;
+    if (effectiveAudioPreset === "off") {
+      dialogueControllerRef.current?.syncPreset("off");
+      return;
+    }
+    if (!dialogueControllerRef.current) {
+      dialogueControllerRef.current = new DialogueEnhancerController(
+        videoRef.current,
+        (reason) => showHud(`🔊 ${reason}`)
+      );
+    }
+    dialogueControllerRef.current.syncPreset(effectiveAudioPreset);
+  }, [effectiveAudioPreset]);
+
+  useEffect(() => {
+    syncDialogueBoost();
+  }, [syncDialogueBoost, streamData, selectedQuality]);
+
+  useEffect(() => {
+    return () => {
+      dialogueControllerRef.current?.destroy();
+      dialogueControllerRef.current = null;
+    };
+  }, []);
+
+  // Smart Series Intro Detection (WebVTT Sprite dHash + Season Manual Memory)
+  useEffect(() => {
+    setIntroSegment(null);
+    setIsInIntroWindow(false);
+    setIntroDismissed(false);
+    autoSkippedIntroRef.current = false;
+
+    const isSeriesMedia = details.seasons.length > 0 || details.episodes.length > 0;
+    if (!isSeriesMedia || labs.introSkip === "off") {
+      return;
+    }
+
+    const seasonNum = activeSeason || 1;
+    const episodeNum = activeEpisode || 1;
+
+    // Immediately load saved season intro if present
+    const saved = getSavedSeasonIntro(details.id, seasonNum);
+    if (saved) {
+      setIntroSegment(saved);
+      if (saved.source === "manual") return;
+    }
+
+    if (thumbnailCues.length < 6) {
+      return;
+    }
+
+    let cancelled = false;
+    const seasonEps = details.episodes
+      .filter((ep) => parseInt(ep.season_id, 10) === seasonNum)
+      .map((ep) => parseInt(ep.episode_id, 10))
+      .filter((n) => !Number.isNaN(n));
+
+    detectSeriesIntro({
+      mediaId: details.id,
+      mediaUrl: details.url,
+      season: seasonNum,
+      episode: episodeNum,
+      translatorId: activeTranslatorId,
+      availableEpisodesInSeason: seasonEps,
+      currentCues: thumbnailCues.map((c) => ({
+        start: c.start,
+        end: c.end,
+        url: c.url,
+        x: c.x ?? 0,
+        y: c.y ?? 0,
+        w: c.w ?? 160,
+        h: c.h ?? 90,
+      })),
+    })
+      .then((detected) => {
+        if (!cancelled && detected) {
+          setIntroSegment(detected);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    details.id,
+    details.url,
+    details.seasons.length,
+    details.episodes,
+    activeSeason,
+    activeEpisode,
+    activeTranslatorId,
+    labs.introSkip,
+    thumbnailCues,
+  ]);
+
+  // Sync live timestamp immediately when Stream Info overlay opens
+  useEffect(() => {
+    if (showMediaInfo && videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+      setCurrentTime(videoRef.current.currentTime);
+    }
+  }, [showMediaInfo]);
 
   // Real-time video decoder framerate monitor for Stream Info overlay when shaders are off
   useEffect(() => {
-    if (!showMediaInfo || videoEnhanceMode !== "off") return;
+    if (!showMediaInfo || isShaderPipelineActive || !isPlaying) return;
+
+    const videoEl = videoRef.current as any;
+    const hasRvfc = Boolean(videoEl && typeof videoEl.requestVideoFrameCallback === "function");
 
     let frameCount = 0;
     let lastTime = performance.now();
     let animId: number | null = null;
+    let rvfcId: number | null = null;
 
-    const measureFps = () => {
+    const recordTick = () => {
       frameCount++;
       const now = performance.now();
       const elapsed = (now - lastTime) / 1000;
       if (elapsed >= 0.8) {
         const nextFps = Math.round(frameCount / elapsed);
-        setStreamFps((prev) => (prev === nextFps ? prev : nextFps));
+        telemetryRef.current.streamFps = nextFps;
         frameCount = 0;
         lastTime = now;
       }
+    };
+
+    const measureRvfc = () => {
+      if (document.hidden) {
+        rvfcId = null;
+        return;
+      }
+      recordTick();
+      rvfcId = videoEl.requestVideoFrameCallback(measureRvfc);
+    };
+
+    const measureFps = () => {
+      if (document.hidden) {
+        animId = null;
+        return;
+      }
+      recordTick();
       animId = requestAnimationFrame(measureFps);
     };
 
-    animId = requestAnimationFrame(measureFps);
+    const startMonitor = () => {
+      frameCount = 0;
+      lastTime = performance.now();
+      if (hasRvfc) {
+        if (rvfcId === null) rvfcId = videoEl.requestVideoFrameCallback(measureRvfc);
+      } else if (animId === null) {
+        animId = requestAnimationFrame(measureFps);
+      }
+    };
+
+    const stopMonitor = () => {
+      if (rvfcId !== null && typeof videoEl?.cancelVideoFrameCallback === "function") {
+        videoEl.cancelVideoFrameCallback(rvfcId);
+        rvfcId = null;
+      }
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopMonitor();
+      } else {
+        startMonitor();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (!document.hidden) {
+      startMonitor();
+    }
 
     return () => {
-      if (animId !== null) cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopMonitor();
     };
-  }, [showMediaInfo, isPlaying, videoEnhanceMode]);
+  }, [showMediaInfo, isPlaying, isShaderPipelineActive]);
 
   useEffect(() => {
     return () => {
@@ -800,12 +1228,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       canvas.width = video.videoWidth || 1920;
       canvas.height = video.videoHeight || 1080;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      if (!ctx) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return;
+      }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const url = canvas.toDataURL("image/png");
+      canvas.width = 0;
+      canvas.height = 0;
       const a = document.createElement("a");
       const cleanTitle = details.title.replace(/[^\w\sа-яіїєґА-ЯІЇЄҐ-]/gi, "").trim();
-      a.download = `rdx-${cleanTitle || "screenshot"}-${formatTime(currentTime).replace(/:/g, "-")}.png`;
+      const snapTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      a.download = `udx-${cleanTitle || "screenshot"}-${formatTime(snapTime).replace(/:/g, "-")}.png`;
       a.href = url;
       document.body.appendChild(a);
       a.click();
@@ -856,12 +1291,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       return hlsDurationRef.current;
     }
     const epKey = `${activeSeason ?? 1}-${activeEpisode ?? 1}`;
-    const savedEp = episodeProgressMap[epKey];
+    const savedEp = episodeProgressMapRef.current[epKey];
     if (savedEp && Number.isFinite(savedEp.duration_sec) && savedEp.duration_sec > 0) {
       return savedEp.duration_sec;
     }
     return 0;
-  }, [duration, activeSeason, activeEpisode, episodeProgressMap]);
+  }, [duration, activeSeason, activeEpisode]);
 
   const syncDurationFromVideo = useCallback(() => {
     const vidDur = videoRef.current?.duration ?? 0;
@@ -875,6 +1310,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const commitSeekToVideo = useCallback(
     (targetSec: number) => {
       if (!Number.isFinite(targetSec)) return;
+      userHasSeekedRef.current = true;
       const effDur = getEffectiveDuration();
       const clamped =
         effDur > 0 ? Math.max(0, Math.min(effDur, targetSec)) : Math.max(0, targetSec);
@@ -910,6 +1346,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   );
 
   const lastDragSeekCommitRef = useRef<number>(0);
+  const seekPointerDownXRef = useRef<number>(0);
+  const didDragSeekRef = useRef<boolean>(false);
+  const lastCommittedSeekSecRef = useRef<number>(-1);
+  const userHasSeekedRef = useRef<boolean>(false);
 
   const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -919,8 +1359,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
     setIsDraggingSeek(true);
+    seekPointerDownXRef.current = e.clientX;
+    didDragSeekRef.current = false;
     const target = calcTimeFromEvent(e.clientX);
     lastDragSeekCommitRef.current = performance.now();
+    lastCommittedSeekSecRef.current = target;
     commitSeekToVideo(target);
   };
 
@@ -935,12 +1378,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setHoverX(x);
     setHoverTime(hoveredTarget);
 
-    if (isDraggingSeek) {
+    if (isDraggingSeek && Math.abs(e.clientX - seekPointerDownXRef.current) >= 3) {
+      didDragSeekRef.current = true;
       setCurrentTime(hoveredTarget);
       // Throttle live video.currentTime updates during drag to avoid flooding MSE/GStreamer
       const now = performance.now();
       if (now - lastDragSeekCommitRef.current > 180) {
         lastDragSeekCommitRef.current = now;
+        lastCommittedSeekSecRef.current = hoveredTarget;
         commitSeekToVideo(hoveredTarget);
       }
     }
@@ -954,7 +1399,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     } catch {}
     setIsDraggingSeek(false);
     const target = calcTimeFromEvent(e.clientX);
-    commitSeekToVideo(target);
+    // Only commit a second seek on pointerup if the user actually dragged to a new timestamp!
+    // Prevents re-seeking 80-120ms after pointerdown on a click (which caused a 2-3 frame audio double-echo).
+    if (didDragSeekRef.current && Math.abs(target - lastCommittedSeekSecRef.current) > 0.08) {
+      lastCommittedSeekSecRef.current = target;
+      commitSeekToVideo(target);
+    }
+    didDragSeekRef.current = false;
   };
 
   const handleSeekPointerLeave = () => {
@@ -1158,27 +1609,38 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     initialStreams,
   ]);
 
-  // When streamData arrives, pick user's saved quality (or default 720p, avoiding Premium-only 1080p Ultra unless explicitly chosen)
-  useEffect(() => {
-    if (!streamData || streamData.qualities.length === 0) return;
+  const visibleQualities = useMemo(() => {
+    const all = streamData?.qualities || [];
+    if (!hidePremium) return all;
+    const nonPrem = all.filter((q) => !isPremiumQuality(q.label));
+    return nonPrem.length > 0 ? nonPrem : all;
+  }, [streamData?.qualities, hidePremium]);
 
-    const targetLabel = selectedQuality?.label || preferredQualityLabel || "720p";
+  // When streamData arrives, pick user's saved quality (or 720p in Eco Mode, avoiding Premium-only 1080p Ultra unless explicitly chosen)
+  useEffect(() => {
+    if (visibleQualities.length === 0) return;
+
+    const rawTarget =
+      selectedQuality?.label ||
+      (labs.ecoActive ? "720p" : preferredQualityLabel || "720p");
+    const targetLabel =
+      hidePremium && isPremiumQuality(rawTarget) ? "" : rawTarget;
 
     const preferred =
-      streamData.qualities.find((q) => q.label === targetLabel) ||
-      streamData.qualities.find((q) => q.label === "720p") ||
-      streamData.qualities.find((q) => q.label === "1080p") ||
-      streamData.qualities.find((q) => q.label === "480p") ||
-      streamData.qualities.find(
+      (targetLabel ? visibleQualities.find((q) => q.label === targetLabel) : undefined) ||
+      (!labs.ecoActive ? visibleQualities.find((q) => q.label === "1080p") : undefined) ||
+      visibleQualities.find((q) => q.label === "720p") ||
+      visibleQualities.find((q) => q.label === "480p") ||
+      visibleQualities.find(
         (q) =>
-          q.label === streamData.default_quality &&
-          !q.label.toLowerCase().includes("ultra")
+          q.label === streamData?.default_quality &&
+          !isPremiumQuality(q.label)
       ) ||
-      streamData.qualities.find((q) => !q.label.toLowerCase().includes("ultra")) ||
-      streamData.qualities[0];
+      visibleQualities.find((q) => !isPremiumQuality(q.label)) ||
+      visibleQualities[0];
 
     setSelectedQuality(preferred);
-  }, [streamData, preferredQualityLabel]);
+  }, [visibleQualities, streamData?.default_quality, preferredQualityLabel, hidePremium]);
 
   // Attach stream to video
   useEffect(() => {
@@ -1188,7 +1650,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (
       isStreamFetching ||
       loadedStreamKey !== currentStreamTargetKey ||
-      !streamData?.qualities.some((q) => q.label === selectedQuality.label)
+      !visibleQualities.some((q) => q.label === selectedQuality.label)
     ) {
       return;
     }
@@ -1199,6 +1661,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const isEpisodeChange = currentEpisodeKey !== lastEpisodeKeyRef.current;
     if (isEpisodeChange) {
       lastEpisodeKeyRef.current = currentEpisodeKey;
+      savedTimeBeforeReloadRef.current = 0;
+      hasAppliedInitialPositionRef.current = false;
       hlsDurationRef.current = 0;
       setDuration(0);
       setCurrentTime(initialPositionSec || 0);
@@ -1210,15 +1674,87 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       ? initialPositionSec
       : video.currentTime > 0
       ? video.currentTime
-      : initialPositionSec;
+      : savedTimeBeforeReloadRef.current > 0
+      ? savedTimeBeforeReloadRef.current
+      : !hasAppliedInitialPositionRef.current
+      ? initialPositionSec
+      : 0;
 
-    const startMp4 = (mp4Url: string) => {
+    let isEffectCleanedUp = false;
+    let hlsFailedForQuality = false;
+    let mp4FailedForQuality = false;
+    let activeWatchdog: ReturnType<typeof setTimeout> | null = null;
+
+    const clearWatchdog = () => {
+      if (activeWatchdog) {
+        clearTimeout(activeWatchdog);
+        activeWatchdog = null;
+      }
+    };
+
+    const parseRes = (label: string) => {
+      const m = label.match(/\d+/);
+      return m ? parseInt(m[0], 10) : 0;
+    };
+
+    const stepDownQuality = () => {
+      if (isEffectCleanedUp || !visibleQualities.length) return;
+      const curRes = parseRes(selectedQuality.label);
+      const lower = [...visibleQualities]
+        .filter((q) => q.label !== selectedQuality.label && parseRes(q.label) < curRes)
+        .sort((a, b) => parseRes(b.label) - parseRes(a.label));
+      const nextQuality = lower[0];
+      if (!nextQuality) return;
+      console.warn(`Quality ${selectedQuality.label} unavailable, stepping down to ${nextQuality.label}`);
+      setSelectedQuality(nextQuality);
+      setResumeNotice(`Автоматично перемкнуто на ${nextQuality.label}`);
+      setTimeout(() => setResumeNotice(null), 3500);
+    };
+
+    const failMp4 = () => {
+      if (isEffectCleanedUp) return;
+      clearWatchdog();
+      mp4FailedForQuality = true;
+      if (selectedQuality.hls_url && !hlsFailedForQuality) {
+        startHls(selectedQuality.hls_url);
+      } else {
+        stepDownQuality();
+      }
+    };
+
+    const failHls = () => {
+      if (isEffectCleanedUp) return;
+      clearWatchdog();
+      hlsFailedForQuality = true;
+      if (selectedQuality.mp4_url && !mp4FailedForQuality) {
+        startMp4(selectedQuality.mp4_url);
+      } else {
+        stepDownQuality();
+      }
+    };
+
+    const startMp4 = (mp4Url: string, allowCors = !details.is_offline) => {
+      clearWatchdog();
       if (hlsRef.current) {
+        hlsRef.current.stopLoad();
+        hlsRef.current.detachMedia();
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      if (allowCors) {
+        video.crossOrigin = "anonymous";
+      } else {
+        video.removeAttribute("crossorigin");
+      }
       video.src = mp4Url;
+      activeWatchdog = setTimeout(() => {
+        if (!isEffectCleanedUp && video.readyState < 2) {
+          console.warn(`MP4 stream (${selectedQuality.label}) timed out after 7s`);
+          failMp4();
+        }
+      }, 7000);
       const onMetadata = () => {
+        clearWatchdog();
         const vidDur = video.duration;
         if (Number.isFinite(vidDur) && vidDur > 0) {
           hlsDurationRef.current = vidDur;
@@ -1227,55 +1763,83 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         if (prevTime > 0 && (!Number.isFinite(vidDur) || vidDur <= 0 || prevTime < vidDur - 5)) {
           video.currentTime = prevTime;
           setCurrentTime(prevTime);
-          if (initialPositionSec > 0 && prevTime === initialPositionSec) {
+          if (!hasAppliedInitialPositionRef.current && initialPositionSec > 0 && prevTime === initialPositionSec) {
             setResumeNotice(`Відновлено з ${formatTime(initialPositionSec)}`);
             setTimeout(() => setResumeNotice(null), 3500);
           }
         }
-        video.playbackRate = playbackSpeed;
+        hasAppliedInitialPositionRef.current = true;
+        video.playbackRate = playbackSpeedRef.current;
         video.play().catch(() => {});
       };
       const onError = () => {
-        if (selectedQuality.hls_url && video.src !== selectedQuality.hls_url) {
-          console.warn("Direct MP4 stream error, falling back to HLS stream:", selectedQuality.hls_url);
-          startHls(selectedQuality.hls_url);
+        video.removeEventListener("loadedmetadata", onMetadata);
+        if (allowCors && !isEffectCleanedUp) {
+          // Rare CDN without CORS headers on MP4: seamlessly retry without crossorigin
+          startMp4(mp4Url, false);
+          return;
         }
+        console.warn(`Direct MP4 stream (${selectedQuality.label}) error`);
+        failMp4();
       };
       video.addEventListener("loadedmetadata", onMetadata, { once: true });
       video.addEventListener("error", onError, { once: true });
-      video.playbackRate = playbackSpeed;
+      video.playbackRate = playbackSpeedRef.current;
       video.play().catch(() => {});
     };
 
     // Helper to start HLS playback with native startPosition and LEVEL_LOADED duration capture
     const startHls = (hlsUrl: string) => {
+      clearWatchdog();
       if (hlsRef.current) {
+        hlsRef.current.stopLoad();
+        hlsRef.current.detachMedia();
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      if (video.hasAttribute("src")) {
+        try {
+          video.pause();
+          video.removeAttribute("src");
+          video.load();
+        } catch {}
+      }
+
+      if (!details.is_offline) {
+        video.crossOrigin = "anonymous";
+      } else {
+        video.removeAttribute("crossorigin");
+      }
 
       if (Hls.isSupported()) {
-        let mediaErrorRecovered = false;
+        let mediaErrorRecoveryCount = 0;
         let networkErrorRetries = 0;
-        let hlsWatchdogTimer: NodeJS.Timeout | null = setTimeout(() => {
-          if (hlsRef.current && (!hlsDurationRef.current || hlsDurationRef.current <= 0) && selectedQuality.mp4_url) {
-            console.warn("HLS manifest/level timed out after 6s, falling back to direct MP4");
+        let hasFragLoaded = false;
+        activeWatchdog = setTimeout(() => {
+          if (
+            hlsRef.current &&
+            !hasFragLoaded &&
+            video.readyState < 2
+          ) {
+            console.warn(`HLS startup (${selectedQuality.label}) timed out after 8s`);
             hls.destroy();
             hlsRef.current = null;
-            startMp4(selectedQuality.mp4_url);
+            failHls();
           }
-        }, 6000);
+        }, 8000);
 
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
           startPosition: prevTime > 0 ? prevTime : -1,
-          maxBufferLength: turboBufferEnabled ? 300 : 60,
-          maxMaxBufferLength: turboBufferEnabled ? 600 : 120,
-          backBufferLength: turboBufferEnabled ? 120 : 60,
-          progressive: true,
+          maxBufferLength: labs.ecoActive ? 150 : turboBufferEnabled ? 90 : 45,
+          maxMaxBufferLength: labs.ecoActive ? 240 : turboBufferEnabled ? 180 : 90,
+          backBufferLength: 30,
+          // Keep progressive=false on WebKitGTK MSE so rapid timeline seeks never feed truncated
+          // mid-download MPEG-TS packets into GStreamer SourceBuffer (which caused MEDIA_ERROR -> 0:00 reset).
+          progressive: false,
           maxBufferHole: 1.2,
-          highBufferWatchdogPeriod: 1,
+          highBufferWatchdogPeriod: 2,
           nudgeOffset: 0.2,
           nudgeMaxRetry: 10,
         });
@@ -1284,10 +1848,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hls.attachMedia(video);
 
         hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
-          if (hlsWatchdogTimer) {
-            clearTimeout(hlsWatchdogTimer);
-            hlsWatchdogTimer = null;
-          }
           const totalDur = data.details?.totalduration;
           if (totalDur && Number.isFinite(totalDur) && totalDur > 0) {
             hlsDurationRef.current = totalDur;
@@ -1301,62 +1861,133 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         });
 
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          if (hlsWatchdogTimer) {
-            clearTimeout(hlsWatchdogTimer);
-            hlsWatchdogTimer = null;
-          }
           if (prevTime > 0) {
             setCurrentTime(prevTime);
-            if (initialPositionSec > 0 && prevTime === initialPositionSec) {
+            if (!hasAppliedInitialPositionRef.current && initialPositionSec > 0 && prevTime === initialPositionSec) {
               setResumeNotice(`Відновлено з ${formatTime(initialPositionSec)}`);
               setTimeout(() => setResumeNotice(null), 3500);
             }
           }
-          video.playbackRate = playbackSpeed;
+          hasAppliedInitialPositionRef.current = true;
+          video.playbackRate = playbackSpeedRef.current;
           video.play().catch(() => {});
+        });
+
+        userHasSeekedRef.current = false;
+        let didSnapToInitialBuffer = prevTime <= 1;
+
+        const snapIntoHlsBuffer = () => {
+          if (
+            isEffectCleanedUp ||
+            didSnapToInitialBuffer ||
+            userHasSeekedRef.current ||
+            prevTime <= 1 ||
+            video.readyState < 1 ||
+            !video.buffered ||
+            video.buffered.length === 0
+          ) {
+            return;
+          }
+          const bufStart = video.buffered.start(0);
+          const bufEnd = video.buffered.end(0);
+          if (video.currentTime >= bufStart - 0.5 && video.currentTime <= bufEnd + 0.5) {
+            didSnapToInitialBuffer = true;
+            return;
+          }
+          if (bufStart > 1 && video.currentTime < bufStart - 0.5) {
+            const snapTarget =
+              prevTime >= bufStart && prevTime < bufEnd - 0.5
+                ? prevTime
+                : bufStart + 0.05;
+            try {
+              video.currentTime = snapTarget;
+              if (video.currentTime >= bufStart - 1.0) {
+                didSnapToInitialBuffer = true;
+                setCurrentTime(snapTarget);
+              }
+            } catch {}
+            video.play().catch(() => {});
+          }
+        };
+
+        const onPlayingResetRecovery = () => {
+          // Only reset mediaError recovery budget once frames actually decode & play,
+          // preventing an infinite FRAG_LOADED -> MEDIA_ERR_DECODE -> recoverMediaError loop.
+          mediaErrorRecoveryCount = 0;
+        };
+
+        video.addEventListener("loadedmetadata", snapIntoHlsBuffer);
+        video.addEventListener("waiting", snapIntoHlsBuffer);
+        video.addEventListener("playing", onPlayingResetRecovery);
+
+        hls.on(Hls.Events.FRAG_LOADED, () => {
+          // Clear startup watchdog & reset transient network error counter once fragments flow
+          hasFragLoaded = true;
+          clearWatchdog();
+          networkErrorRetries = 0;
+        });
+
+        hls.on(Hls.Events.FRAG_BUFFERED, snapIntoHlsBuffer);
+        hls.on(Hls.Events.BUFFER_APPENDED, snapIntoHlsBuffer);
+        hls.on(Hls.Events.DESTROYING, () => {
+          video.removeEventListener("loadedmetadata", snapIntoHlsBuffer);
+          video.removeEventListener("waiting", snapIntoHlsBuffer);
+          video.removeEventListener("playing", onPlayingResetRecovery);
         });
 
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (data.fatal) {
             console.warn("HLS fatal error:", data.type, data.details);
             switch (data.type) {
-              case Hls.ErrorTypes.NETWORK_ERROR:
+              case Hls.ErrorTypes.NETWORK_ERROR: {
+                const maxRetries = hasFragLoaded ? 4 : 1;
                 if (
-                  networkErrorRetries < 1 &&
-                  data.details !== Hls.ErrorDetails.MANIFEST_LOAD_ERROR &&
-                  data.details !== Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT &&
-                  data.details !== Hls.ErrorDetails.LEVEL_LOAD_ERROR &&
-                  data.details !== Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT
+                  networkErrorRetries < maxRetries &&
+                  (hasFragLoaded ||
+                    (data.details !== Hls.ErrorDetails.MANIFEST_LOAD_ERROR &&
+                      data.details !== Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT &&
+                      data.details !== Hls.ErrorDetails.LEVEL_LOAD_ERROR &&
+                      data.details !== Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT))
                 ) {
                   networkErrorRetries++;
                   hls.startLoad();
-                } else if (selectedQuality.mp4_url) {
-                  console.info("HLS network error, falling back to MP4 stream");
-                  hls.destroy();
-                  hlsRef.current = null;
-                  startMp4(selectedQuality.mp4_url);
-                }
-                break;
-              case Hls.ErrorTypes.MEDIA_ERROR:
-                if (!mediaErrorRecovered) {
-                  mediaErrorRecovered = true;
-                  hls.recoverMediaError();
                 } else {
                   hls.destroy();
                   hlsRef.current = null;
-                  if (selectedQuality.mp4_url) {
-                    console.info("HLS media error, falling back to MP4 stream");
-                    startMp4(selectedQuality.mp4_url);
+                  failHls();
+                }
+                break;
+              }
+              case Hls.ErrorTypes.MEDIA_ERROR:
+                if (mediaErrorRecoveryCount < 2) {
+                  mediaErrorRecoveryCount++;
+                  const resumePos =
+                    video.currentTime > 1
+                      ? video.currentTime
+                      : lastCommittedSeekSecRef.current > 0
+                      ? lastCommittedSeekSecRef.current
+                      : prevTime;
+                  hls.recoverMediaError();
+                  if (resumePos > 1) {
+                    setTimeout(() => {
+                      if (!isEffectCleanedUp && video.readyState >= 1 && video.currentTime < 1) {
+                        try {
+                          video.currentTime = resumePos;
+                          setCurrentTime(resumePos);
+                        } catch {}
+                      }
+                    }, 300);
                   }
+                } else {
+                  hls.destroy();
+                  hlsRef.current = null;
+                  failHls();
                 }
                 break;
               default:
                 hls.destroy();
                 hlsRef.current = null;
-                if (selectedQuality.mp4_url) {
-                  console.info("HLS fatal error, falling back to MP4 stream");
-                  startMp4(selectedQuality.mp4_url);
-                }
+                failHls();
                 break;
             }
           }
@@ -1380,10 +2011,27 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
 
     return () => {
+      isEffectCleanedUp = true;
+      clearWatchdog();
+      // Preserve playback position BEFORE hls.destroy() detaches media and resets video.currentTime to 0
+      if (Number.isFinite(video.currentTime) && video.currentTime > 0) {
+        savedTimeBeforeReloadRef.current = video.currentTime;
+      } else if (video.readyState >= 2) {
+        savedTimeBeforeReloadRef.current = 0;
+      } else if (prevTime > 0) {
+        savedTimeBeforeReloadRef.current = prevTime;
+      }
       if (hlsRef.current) {
+        hlsRef.current.stopLoad();
+        hlsRef.current.detachMedia();
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch {}
     };
   }, [
     selectedQuality,
@@ -1392,11 +2040,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     currentStreamTargetKey,
     isStreamFetching,
     streamData,
+    visibleQualities,
     initialPositionSec,
-    playbackSpeed,
   ]);
 
   // Auto-save watch progress every 5 seconds & on unmount
+  const lastSavedProgressKeyRef = useRef<string>("");
   const saveCurrentProgress = useCallback(() => {
     if (!videoRef.current) return;
     const time = videoRef.current.currentTime;
@@ -1405,12 +2054,21 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     const posSec = Math.floor(time);
     const durSec = Math.floor(dur);
+    const saveKey = `${details.id}|${currentTranslator?.id || ""}|${activeSeason || 0}|${activeEpisode || 0}|${posSec}`;
+    if (lastSavedProgressKeyRef.current === saveKey) {
+      return;
+    }
+    lastSavedProgressKeyRef.current = saveKey;
 
     if (isSeries && activeSeason && activeEpisode) {
+      const epKey = `${activeSeason}-${activeEpisode}`;
       setEpisodeProgressMap((prev) => {
+        if (prev[epKey]?.position_sec === posSec && prev[epKey]?.duration_sec === durSec) {
+          return prev;
+        }
         const next = {
           ...prev,
-          [`${activeSeason}-${activeEpisode}`]: {
+          [epKey]: {
             position_sec: posSec,
             duration_sec: durSec,
           },
@@ -1505,6 +2163,36 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           isPlaying: playing,
         })
         .catch(() => {});
+
+      const subtitleText = isSeries
+        ? `S${activeSeason || 1}E${activeEpisode || 1}${currentTranslator?.name ? ` • ${currentTranslator.name}` : ""}`
+        : currentTranslator?.name || details.orig_title || "UDX Cinema";
+
+      api
+        .updateDiscordPresence({
+          title: details.title,
+          subtitle: subtitleText,
+          poster_url: details.poster || null,
+          is_playing: playing,
+          position_sec: currentPos >= 0 ? currentPos : 0,
+          duration_sec: effDur > 0 ? effDur : 0,
+        })
+        .catch(() => {});
+
+      api
+        .updateRemoteState({
+          active: true,
+          title: details.title,
+          subtitle: subtitleText,
+          is_series: isSeries,
+          is_playing: playing,
+          position_sec: currentPos >= 0 ? currentPos : 0,
+          duration_sec: effDur > 0 ? effDur : 0,
+          volume: videoRef.current?.volume ?? volume,
+          muted: videoRef.current?.muted ?? isMuted,
+          audio_preset: effectiveAudioPreset,
+        })
+        .catch(() => {});
     },
     [
       details.title,
@@ -1515,6 +2203,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       activeEpisode,
       currentTranslator?.name,
       isPlaying,
+      volume,
+      isMuted,
+      effectiveAudioPreset,
       getEffectiveDuration,
     ]
   );
@@ -1562,8 +2253,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       } catch {}
     }
 
-    // Instantly remove player card from Linux / OS system shade
+    // Instantly remove player card from Linux / OS system shade, Discord RPC & Wi-Fi Remote
     api.clearMprisState().catch(() => {});
+    api.clearDiscordPresence().catch(() => {});
+    api.clearRemoteState().catch(() => {});
 
     // 1. Auto-save current watch progress
     saveCurrentProgress();
@@ -1639,6 +2332,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Controls activity timer
   const triggerActivity = () => {
     setShowControls(true);
+    if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+      const t = videoRef.current.currentTime;
+      setCurrentTime((prev) => (Math.abs(t - prev) >= 0.25 ? t : prev));
+    }
     if (hideControlsTimer.current) {
       clearTimeout(hideControlsTimer.current);
     }
@@ -1839,6 +2536,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setContextMenu(null);
   };
 
+  const preClickPausedRef = useRef<boolean | null>(null);
+
   const handleVideoClick = (e: React.MouseEvent) => {
     if (hasOpenMenu) {
       if (clickTimerRef.current) {
@@ -1848,16 +2547,30 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       closeAllMenus();
       return;
     }
-    if (clickTimerRef.current) {
-      clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-      handleVideoDoubleClick(e);
+
+    // In mini-player (OS PiP / Docked), keep 200ms window so double-tap ±5s doesn't toggle pause
+    if (mode === "os_pip" || mode === "docked") {
+      if (clickTimerRef.current) {
+        clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
+        handleVideoDoubleClick(e);
+        return;
+      }
+      clickTimerRef.current = setTimeout(() => {
+        togglePlay();
+        clickTimerRef.current = null;
+      }, 200);
       return;
     }
-    clickTimerRef.current = setTimeout(() => {
-      togglePlay();
-      clickTimerRef.current = null;
-    }, 230);
+
+    // In full cinema mode: YouTube-style 0ms instant Play/Pause!
+    // Ignore the 2nd click of a double-click (`e.detail >= 2`) and let `handleVideoDoubleClick`
+    // seamlessly restore pre-click playback state while toggling Fullscreen.
+    if (e.detail >= 2) {
+      return;
+    }
+    preClickPausedRef.current = videoRef.current ? videoRef.current.paused : !isPlaying;
+    togglePlay();
   };
 
   const handleVideoDoubleClick = (e: React.MouseEvent) => {
@@ -1882,12 +2595,25 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       }
       return;
     }
+
+    // Restore playback state that was toggled on click #1 of this double-click
+    if (preClickPausedRef.current !== null && videoRef.current) {
+      const wasPaused = preClickPausedRef.current;
+      preClickPausedRef.current = null;
+      if (!wasPaused && videoRef.current.paused) {
+        videoRef.current.play().catch(() => {});
+        setIsPlaying(true);
+        syncMprisState(true, true);
+      } else if (wasPaused && !videoRef.current.paused) {
+        videoRef.current.pause();
+        setIsPlaying(false);
+        syncMprisState(true, false);
+      }
+    }
+
     if (mode === "full") {
       toggleFullscreen();
     } else {
-      if (mode === "os_pip") {
-        handleSetOsPip(false);
-      }
       onModeChange("full");
     }
   };
@@ -2129,18 +2855,25 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   handlePrevEpisodeRef.current = handlePrevEpisode;
   const isSeriesRef = useRef(isSeries);
   isSeriesRef.current = isSeries;
+  const toggleFullscreenRef = useRef(toggleFullscreen);
+  toggleFullscreenRef.current = toggleFullscreen;
+  const handleSelectAudioPresetRef = useRef(handleSelectAudioPreset);
+  handleSelectAudioPresetRef.current = handleSelectAudioPreset;
 
-  // MPRIS Remote Actions from OS (keyboard media keys, system shade, lockscreen)
+  // MPRIS & Wi-Fi Phone Remote Actions
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
       return;
     }
 
+    let disposed = false;
     let unlistenAction: (() => void) | undefined;
     let unlistenSeek: (() => void) | undefined;
     let unlistenPosition: (() => void) | undefined;
+    let unlistenRemote: (() => void) | undefined;
 
     listen<string>("mpris-action", (event) => {
+      if (disposed) return;
       const video = videoRef.current;
       if (!video) return;
 
@@ -2174,29 +2907,124 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           break;
       }
     }).then((un) => {
-      unlistenAction = un;
+      if (disposed) {
+        un();
+      } else {
+        unlistenAction = un;
+      }
     });
 
     listen<number>("mpris-seek", (event) => {
+      if (disposed) return;
       seekDeltaRef.current(event.payload);
     }).then((un) => {
-      unlistenSeek = un;
+      if (disposed) {
+        un();
+      } else {
+        unlistenSeek = un;
+      }
     });
 
     listen<number>("mpris-set-position", (event) => {
+      if (disposed) return;
       const targetTime = event.payload;
       if (Number.isFinite(targetTime) && targetTime >= 0) {
         commitSeekRef.current(targetTime);
         syncMprisRef.current(true, undefined, targetTime);
       }
     }).then((un) => {
-      unlistenPosition = un;
+      if (disposed) {
+        un();
+      } else {
+        unlistenPosition = un;
+      }
+    });
+
+    listen<RemoteCommandEvent>("remote://command", (event) => {
+      if (disposed) return;
+      const video = videoRef.current;
+      const cmd = event.payload;
+      if (!video || !cmd) return;
+
+      switch (cmd.action) {
+        case "toggle_play":
+          if (video.paused) {
+            video.play().catch(() => {});
+            setIsPlaying(true);
+            syncMprisRef.current(true, true);
+          } else {
+            video.pause();
+            setIsPlaying(false);
+            syncMprisRef.current(true, false);
+          }
+          break;
+        case "seek_delta":
+          if (typeof cmd.value === "number" && Number.isFinite(cmd.value)) {
+            seekDeltaRef.current(cmd.value);
+          }
+          break;
+        case "seek_to":
+          if (typeof cmd.value === "number" && Number.isFinite(cmd.value) && cmd.value >= 0) {
+            commitSeekRef.current(cmd.value);
+            syncMprisRef.current(true, undefined, cmd.value);
+          }
+          break;
+        case "set_volume":
+          if (typeof cmd.value === "number" && Number.isFinite(cmd.value)) {
+            const clamped = Math.max(0, Math.min(1, cmd.value));
+            video.volume = clamped;
+            video.muted = clamped === 0;
+            setVolume(clamped);
+            setIsMuted(clamped === 0);
+            syncMprisRef.current(true);
+          }
+          break;
+        case "toggle_mute": {
+          const nextMuted = !video.muted;
+          video.muted = nextMuted;
+          setIsMuted(nextMuted);
+          syncMprisRef.current(true);
+          break;
+        }
+        case "next_episode":
+          if (isSeriesRef.current) handleNextEpisodeRef.current();
+          break;
+        case "prev_episode":
+          if (isSeriesRef.current) handlePrevEpisodeRef.current();
+          break;
+        case "toggle_fullscreen":
+          toggleFullscreenRef.current();
+          break;
+        case "set_audio_preset": {
+          const p = cmd.str_value;
+          if (
+            p === "off" ||
+            p === "dialogue" ||
+            p === "cinema" ||
+            p === "night" ||
+            p === "headphones"
+          ) {
+            handleSelectAudioPresetRef.current(p);
+          }
+          break;
+        }
+      }
+    }).then((un) => {
+      if (disposed) {
+        un();
+      } else {
+        unlistenRemote = un;
+      }
     });
 
     return () => {
+      disposed = true;
       unlistenAction?.();
       unlistenSeek?.();
       unlistenPosition?.();
+      unlistenRemote?.();
+      api.clearDiscordPresence().catch(() => {});
+      api.clearRemoteState().catch(() => {});
     };
   }, []);
 
@@ -2215,6 +3043,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [isSeries, seasons, drawerSeason, drawerSeasonEpisodes.length]);
 
   // ==================== RENDERING (UNIFIED SINGLE VIDEO TREE) ====================
+  const isTimeUiVisible =
+    (isMiniMode ? miniControlsVisible : showControls) ||
+    !isPlaying ||
+    Boolean(resumeNotice);
+
   return (
     <motion.div
       ref={containerRef}
@@ -2222,7 +3055,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       drag={mode === "docked"}
       dragMomentum={false}
       dragElastic={0.08}
-      animate={mode !== "docked" ? { x: 0, y: 0 } : undefined}
+      animate={mode !== "docked" ? STATIC_PLAYER_ANIMATE : undefined}
       onMouseMove={(e) => {
         if (mode === "full") {
           triggerActivity();
@@ -2297,31 +3130,53 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         <video
           ref={videoRef}
           title=""
+          crossOrigin={details.is_offline ? undefined : "anonymous"}
           controls={false}
           disablePictureInPicture={false}
           controlsList="nodownload nofullscreen noremoteplayback"
           onContextMenu={handleContextMenu}
           className={cn(
-            "w-full h-full cursor-pointer relative z-0",
-            getVideoObjectFitClass()
+            "w-full h-full cursor-pointer relative z-[2]",
+            getVideoObjectFitClass(),
+            isShaderPipelineActive && shaderReady ? "opacity-0" : "opacity-100"
           )}
           style={getVideoStyle()}
-          onWaiting={() => setIsBuffering(true)}
+          onWaiting={() => {
+            if (!videoRef.current?.paused) scheduleBufferingIndicator();
+          }}
           onPlaying={() => {
-            setIsBuffering(false);
+            clearBufferingIndicator();
             if (!isSeekingRef.current) setIsPlaying(true);
+            syncDialogueBoost();
           }}
           onCanPlay={() => {
             syncDurationFromVideo();
-            setIsBuffering(false);
+            clearBufferingIndicator();
+            syncDialogueBoost();
           }}
           onTimeUpdate={() => {
             if (!videoRef.current) return;
+            clearBufferingIndicator();
             const time = videoRef.current.currentTime;
-            if (!isDraggingSeek && Number.isFinite(time)) {
-              const minUiDelta = showControls || showMediaInfo ? 0.25 : 0.9;
+            if (Number.isFinite(time) && introSegment && labs.introSkip !== "off") {
+              const insideIntro =
+                time >= introSegment.start && time < introSegment.end - 1.5;
+              setIsInIntroWindow((prev) => (prev === insideIntro ? prev : insideIntro));
+              if (
+                insideIntro &&
+                labs.introSkip === "auto" &&
+                !autoSkippedIntroRef.current &&
+                !isDraggingSeek
+              ) {
+                autoSkippedIntroRef.current = true;
+                setCurrentTime(introSegment.end);
+                commitSeekToVideo(introSegment.end);
+                showHud("⏭ Заставку пропущено автоматично");
+              }
+            }
+            if (!isDraggingSeek && isTimeUiVisible && Number.isFinite(time)) {
               setCurrentTime((prev) =>
-                Math.abs(time - prev) >= minUiDelta ? time : prev
+                Math.abs(time - prev) >= 0.5 ? time : prev
               );
             }
             if (effectiveDur <= 0) {
@@ -2346,6 +3201,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             setIsSeeking(false);
             if (videoRef.current && !videoRef.current.paused) {
               setIsPlaying(true);
+              clearBufferingIndicator();
             }
             syncMprisState(true);
           }}
@@ -2359,6 +3215,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             if (isSeekingRef.current || videoRef.current?.seeking) {
               return;
             }
+            if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+              setCurrentTime(videoRef.current.currentTime);
+            }
             setIsPlaying(false);
             syncMprisState(true, false);
           }}
@@ -2367,22 +3226,37 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           onDoubleClick={handleVideoDoubleClick}
         />
 
-        {/* Real-time WebGL Deband + AMD CAS Canvas (Layered at z-10) */}
-        <canvas
-          ref={shaderCanvasRef}
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-0 m-auto w-full h-full pointer-events-none z-10 transition-opacity duration-150",
-            getVideoObjectFitClass(),
-            videoEnhanceMode !== "off" && shaderReady ? "opacity-100" : "opacity-0"
-          )}
-          style={getVideoStyle()}
-        />
+        {/* Real-time WebGL Deband + CAS + UDX Labs (Frame Boost, Smart Upscaler & GPU Ambilight) Canvas */}
+        {isShaderPipelineActive && (
+          <canvas
+            key={`shader-v16-${details.id}-${activeSeason ?? 0}-${activeEpisode ?? 0}`}
+            ref={shaderCanvasRef}
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-0 m-auto w-full h-full pointer-events-none z-10 transition-opacity duration-150",
+              effectiveAmbilight ? "object-fill" : getVideoObjectFitClass(),
+              shaderReady ? "opacity-100" : "opacity-0"
+            )}
+            style={effectiveAmbilight ? undefined : getVideoStyle()}
+          />
+        )}
+
+        {/* Split-Screen 50/50 Live Comparison Labels */}
+        {labsSplitCompare && labs.isActive && isShaderPipelineActive && shaderReady && mode === "full" && (
+          <div className="absolute top-24 inset-x-0 z-20 flex items-center justify-center gap-8 pointer-events-none select-none">
+            <span className="px-3 py-1 rounded-full bg-black/80 border border-white/15 text-[11px] font-bold font-mono text-zinc-300 shadow-xl">
+              ◀ ОРИГІНАЛ (24 FPS)
+            </span>
+            <span className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-500/50 text-[11px] font-bold font-mono text-emerald-300 shadow-xl">
+              UDX LABS (BOOST ⚡) ▶
+            </span>
+          </div>
+        )}
 
         {/* ================= DOUBLE-TAP SEEK RIPPLE INDICATORS ================= */}
         {isMiniMode && miniSeekRipple === "left" && (
           <div className="absolute inset-y-0 left-0 w-1/3 flex items-center justify-center pointer-events-none z-30 animate-pulse">
-            <div className="w-14 h-14 rounded-full bg-white/20 backdrop-blur-md flex flex-col items-center justify-center text-white text-xs font-bold shadow-2xl">
+            <div className="w-14 h-14 rounded-full bg-black/85 border border-white/15 flex flex-col items-center justify-center text-white text-xs font-bold shadow-2xl">
               <Rewind className="w-5 h-5 fill-current" />
               <span>-5с</span>
             </div>
@@ -2390,7 +3264,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         )}
         {isMiniMode && miniSeekRipple === "right" && (
           <div className="absolute inset-y-0 right-0 w-1/3 flex items-center justify-center pointer-events-none z-30 animate-pulse">
-            <div className="w-14 h-14 rounded-full bg-white/20 backdrop-blur-md flex flex-col items-center justify-center text-white text-xs font-bold shadow-2xl">
+            <div className="w-14 h-14 rounded-full bg-black/85 border border-white/15 flex flex-col items-center justify-center text-white text-xs font-bold shadow-2xl">
               <FastForward className="w-5 h-5 fill-current" />
               <span>+5с</span>
             </div>
@@ -2412,7 +3286,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             <div className="relative z-10 flex items-center justify-between p-3">
               {/* Left Capsule: Speaker + Volume Slider + Series/Movie Tag */}
               <div
-                className="pointer-events-auto flex items-center gap-2 bg-black/60 backdrop-blur-md rounded-full px-2.5 py-1.5 border border-white/15 shadow-lg"
+                className="pointer-events-auto flex items-center gap-2 bg-zinc-950/90 rounded-full px-2.5 py-1.5 border border-white/15 shadow-lg"
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 <button
@@ -2470,7 +3344,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <button
                     onClick={() => handleSetOsPip(true)}
                     title="Поверх усіх вікон (Always-on-Top)"
-                    className="w-8 h-8 rounded-full bg-black/60 hover:bg-black/90 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
+                    className="w-8 h-8 rounded-full bg-zinc-950/90 hover:bg-black/95 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
                   >
                     <PictureInPicture2 className="w-3.5 h-3.5" />
                   </button>
@@ -2481,7 +3355,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     onModeChange("full");
                   }}
                   title="Розгорнути на весь екран"
-                  className="w-8 h-8 rounded-full bg-black/60 hover:bg-black/90 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
+                  className="w-8 h-8 rounded-full bg-zinc-950/90 hover:bg-black/95 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                 </button>
@@ -2491,7 +3365,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     handleTeardownAndClose();
                   }}
                   title="Закрити плеєр"
-                  className="w-8 h-8 rounded-full bg-black/60 hover:bg-rose-600 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
+                  className="w-8 h-8 rounded-full bg-zinc-950/90 hover:bg-rose-600 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-md"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2507,7 +3381,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   triggerMiniSeekRipple("left");
                 }}
                 title="Назад на 5 сек"
-                className="pointer-events-auto w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
+                className="pointer-events-auto w-10 h-10 rounded-full bg-black/85 hover:bg-zinc-900/95 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
               >
                 <Rewind className="w-4 h-4 fill-current/30" />
               </button>
@@ -2534,7 +3408,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   triggerMiniSeekRipple("right");
                 }}
                 title="Вперед на 5 сек"
-                className="pointer-events-auto w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
+                className="pointer-events-auto w-10 h-10 rounded-full bg-black/85 hover:bg-zinc-900/95 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
               >
                 <FastForward className="w-4 h-4 fill-current/30" />
               </button>
@@ -2546,7 +3420,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     handleNextEpisode();
                   }}
                   title="Наступна серія"
-                  className="pointer-events-auto w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
+                  className="pointer-events-auto w-9 h-9 rounded-full bg-black/85 hover:bg-zinc-900/95 border border-white/15 text-white flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer shadow-lg"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                 </button>
@@ -2713,6 +3587,40 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </div>
             )}
 
+            {/* UDX Labs: Smart Skip Intro Floating Action Pill */}
+            {mode === "full" &&
+              isSeries &&
+              labs.introSkip === "button" &&
+              introSegment !== null &&
+              isInIntroWindow &&
+              !introDismissed &&
+              !loadingStream && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute bottom-28 right-6 sm:right-10 z-40 flex items-center gap-1.5 rounded-2xl bg-zinc-950/90 backdrop-blur-xl border border-rose-500/40 p-1.5 pl-4 shadow-2xl shadow-black/80 pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200"
+                >
+                  <button
+                    onClick={() => {
+                      setCurrentTime(introSegment.end);
+                      commitSeekToVideo(introSegment.end);
+                      setIsInIntroWindow(false);
+                      showHud(`⏭ Пропущено заставку (${formatTime(introSegment.end)})`);
+                    }}
+                    className="flex items-center gap-2 text-xs font-bold text-white hover:text-rose-300 py-1.5 pr-2 cursor-pointer transition-colors"
+                  >
+                    <SkipForward className="w-4 h-4 text-rose-400 fill-rose-400/25" />
+                    <span>Пропустити заставку</span>
+                  </button>
+                  <button
+                    onClick={() => setIntroDismissed(true)}
+                    title="Приховати для цієї серії"
+                    className="w-7 h-7 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
             {/* Next Episode Countdown Overlay Card */}
             {mode === "full" &&
               isSeries &&
@@ -2726,7 +3634,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 <div
                   data-testid="next-episode-card"
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute bottom-28 right-6 sm:right-10 z-40 w-80 rounded-2xl bg-zinc-950/95 border border-white/15 p-4 shadow-2xl backdrop-blur-xl pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-200"
+                  className="absolute bottom-28 right-6 sm:right-10 z-40 w-80 rounded-2xl bg-zinc-950/95 border border-white/15 p-4 shadow-2xl pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-200"
                 >
                   <div className="flex items-center justify-between mb-2">
                     {nextEpTarget.isNewSeason ? (
@@ -2832,9 +3740,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     </div>
 
                     {(currentTranslator?.is_premium || streamData?.is_premium) && (
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-950/80 border border-amber-500/40 text-amber-200 text-xs shadow-xl backdrop-blur-md mt-1">
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-950/95 border border-amber-500/40 text-amber-200 text-xs shadow-xl mt-1">
                         <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>Ця озвучка доступна лише з HDRezka Premium (сайт транслює промо-ролик із QR-кодом)</span>
+                        <span>Ця озвучка доступна лише з Premium (сайт транслює промо-ролик із QR-кодом)</span>
                       </div>
                     )}
                   </div>
@@ -2879,7 +3787,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               {/* Center Quick Pause/Play Indicator or Loading Spinner */}
               <div className="self-center pointer-events-none">
                 {loadingStream || isBuffering ? (
-                  <div className="w-16 h-16 rounded-full bg-black/75 border border-white/20 flex flex-col items-center justify-center text-rose-500 shadow-2xl backdrop-blur-md gap-1">
+                  <div className="w-16 h-16 rounded-full bg-black/85 border border-white/20 flex flex-col items-center justify-center text-rose-500 shadow-2xl gap-1">
                     <Loader2 className="w-8 h-8 animate-spin" />
                   </div>
                 ) : !isPlaying && !isSeeking ? (
@@ -2890,7 +3798,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </div>
 
               {/* Bottom OSD Controls */}
-              <div className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/60 to-transparent -mx-6 -mb-6 p-6 sm:-mx-10 sm:-mb-10 sm:p-10 space-y-4">
+              <div
+                className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/60 to-transparent -mx-6 -mb-6 p-6 sm:-mx-10 sm:-mb-10 sm:p-10 space-y-4"
+                onClickCapture={(e) => {
+                  const btn = (e.target as HTMLElement | null)?.closest("button");
+                  if (btn) {
+                    requestAnimationFrame(() => btn.blur());
+                  }
+                }}
+              >
                 {/* Custom Smooth SeekBar with Buffered bar, Played bar, A-B Loop Markers, and Hover Time Tooltip */}
                 <div
                   className="space-y-1.5"
@@ -2963,6 +3879,23 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         className="absolute top-0 bottom-0 left-0 bg-rose-600 rounded-full shadow-lg shadow-rose-600/50 pointer-events-none"
                         style={{ width: `${playedPct}%` }}
                       />
+
+                      {/* UDX Labs: Intro Segment Highlight Bar */}
+                      {effectiveDur > 0 && introSegment !== null && labs.introSkip !== "off" && (
+                        <div
+                          className="absolute top-0 bottom-0 bg-emerald-400/45 rounded-full pointer-events-none"
+                          style={{
+                            left: `${Math.min(100, (introSegment.start / effectiveDur) * 100)}%`,
+                            width: `${Math.max(
+                              0.5,
+                              Math.min(
+                                100,
+                                ((introSegment.end - introSegment.start) / effectiveDur) * 100
+                              )
+                            )}%`,
+                          }}
+                        />
+                      )}
                     </div>
 
                     {/* A Marker Tick */}
@@ -3149,7 +4082,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     )}
 
                     {/* Compact Audio Track (Озвучка) Selector */}
-                    {details.translators.length > 1 && (
+                    {visibleTranslators.length > 1 && (
                       <div className="relative">
                         <button
                           onClick={() => {
@@ -3178,40 +4111,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                             <div className="text-[11px] font-bold text-zinc-400 px-2 py-1 uppercase">
                               Вибір озвучення
                             </div>
-                            {details.translators.map((t) => {
-                              const isSelected = t.id === currentTranslator?.id;
-                              const isUkr =
-                                t.language?.toLowerCase().includes("украин") ||
-                                t.language?.toLowerCase().includes("україн");
-
-                              return (
-                                <button
-                                  key={t.id}
-                                  onClick={() => {
-                                    if (onTranslatorChange) onTranslatorChange(t.id);
-                                    setShowTranslatorMenu(false);
-                                  }}
-                                  className={cn(
-                                    "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer",
-                                    isSelected
-                                      ? "bg-rose-600 text-white"
-                                      : "text-zinc-300 hover:bg-white/10"
-                                  )}
-                                >
-                                  <span className="truncate flex items-center gap-1.5">
-                                    {isUkr && <UaFlag />}
-                                    <span>{t.name}</span>
-                                    {t.is_premium && (
-                                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-0.5 shrink-0">
-                                        <Crown className="w-2.5 h-2.5 text-amber-400" />
-                                        PREM
-                                      </span>
-                                    )}
-                                  </span>
-                                  {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
-                                </button>
-                              );
-                            })}
+                            {visibleTranslators.map((t) => renderTranslatorOption(t))}
                           </div>
                         )}
                       </div>
@@ -3283,7 +4183,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           <div className="text-[11px] font-bold text-zinc-400 px-2 py-1 uppercase">
                             Якість відео
                           </div>
-                          {streamData.qualities.map((q) => {
+                          {visibleQualities.map((q) => {
                             const isPrem = isPremiumQuality(q.label);
                             return (
                               <button
@@ -3299,7 +4199,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                                 <span className="flex items-center gap-1.5">
                                   <span>{q.label}</span>
                                   {isPrem && (
-                                    <span title="HDRezka Premium якість" className="inline-flex">
+                                    <span title="Premium якість" className="inline-flex">
                                       <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400/25 flex-shrink-0" />
                                     </span>
                                   )}
@@ -3476,128 +4376,32 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </div>
           </>
         )}
-        {/* ================= VAYOU-STYLE MEDIA INFO OVERLAY ================= */}
+        {/* ================= ISOLATED ZERO-RERENDER MEDIA INFO OVERLAY ================= */}
         {showMediaInfo && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-16 left-6 z-50 w-[380px] max-w-[calc(100vw-3rem)] bg-zinc-950/80 backdrop-blur-xl border border-white/10 rounded-2xl p-4.5 text-xs font-mono text-zinc-300 shadow-2xl shadow-black/80 space-y-2.5 select-none animate-in fade-in duration-150"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <div className="flex items-center gap-2 text-white font-bold text-xs">
-                <Info className="w-4 h-4 text-rose-500" />
-                <span>Статистика потоку</span>
-              </div>
-              <button
-                onClick={() => setShowMediaInfo(false)}
-                className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="space-y-2 text-[11px]">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Назва:</span>
-                <span className="text-right truncate ml-2 max-w-[220px] text-white font-sans">{details.title}</span>
-              </div>
-              {isSeries && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-zinc-500 shrink-0">Серія:</span>
-                  <span className="text-white font-bold font-mono">S{activeSeason}E{activeEpisode}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Роздільність:</span>
-                <span className="text-emerald-400 font-bold font-mono">
-                  {videoRef.current ? `${videoRef.current.videoWidth}×${videoRef.current.videoHeight}` : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Частота кадрів:</span>
-                <span
-                  className={cn(
-                    "font-bold font-mono",
-                    (videoEnhanceMode !== "off" ? renderFps : streamFps) >= 23
-                      ? "text-emerald-400"
-                      : "text-amber-400"
-                  )}
-                >
-                  {videoRef.current && videoRef.current.videoWidth > 0 ? (
-                    isPlaying ? (
-                      `${(videoEnhanceMode !== "off" ? renderFps : streamFps) || 24} FPS`
-                    ) : (
-                      "Пауза"
-                    )
-                  ) : (
-                    "—"
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Покращення:</span>
-                <span
-                  className={cn(
-                    "font-medium text-right truncate max-w-[220px]",
-                    videoEnhanceMode === "off"
-                      ? "text-zinc-400"
-                      : videoEnhanceMode === "max"
-                      ? "text-rose-400"
-                      : "text-amber-400"
-                  )}
-                >
-                  {videoEnhanceMode === "off"
-                    ? "Вимкнено (0% GPU)"
-                    : videoEnhanceMode === "deband"
-                    ? "Deband (згладжування)"
-                    : videoEnhanceMode === "cas"
-                    ? "AMD CAS (чіткість)"
-                    : "Макс (Deband + CAS)"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Якість:</span>
-                <span className="text-white font-mono">{selectedQuality?.label || "Auto"}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Тип потоку:</span>
-                <span className="text-rose-400 truncate ml-2 font-medium">
-                  {selectedQuality?.mp4_url ? "Прямий MP4 (Voidboost)" : "HLS Manifest"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Smart CDN:</span>
-                <span className="text-emerald-400 font-mono font-medium truncate ml-2 max-w-[220px]" title={streamData?.cdn_host || "Voidboost Edge"}>
-                  {streamData?.cdn_host || "Voidboost Edge"} {streamData?.cdn_ping_ms ? `(${streamData.cdn_ping_ms} мс)` : ""}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Turbo-буфер:</span>
-                <span className={cn("font-medium shrink-0", turboBufferEnabled ? "text-amber-400 font-bold" : "text-zinc-400")}>
-                  {turboBufferEnabled ? "⚡ Активний (Multi-segment)" : "Вимкнено"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Буфер:</span>
-                <span className="text-white font-mono">
-                  {videoRef.current ? `${Math.max(0, getBufferedEnd() - currentTime).toFixed(1)} сек` : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Швидкість:</span>
-                <span className="text-white font-mono">{playbackSpeed}x</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Пропорції:</span>
-                <span className="text-white font-mono uppercase">{aspectRatioMode}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Озвучка:</span>
-                <span className="text-right truncate ml-2 max-w-[200px] text-white">
-                  {currentTranslator?.name || "Оригінал"}
-                </span>
-              </div>
-            </div>
-          </div>
+          <StreamStatsOverlay
+            videoRef={videoRef}
+            telemetryRef={telemetryRef}
+            isPlaying={isPlaying}
+            isShaderPipelineActive={isShaderPipelineActive}
+            shaderReady={shaderReady}
+            effectiveEnhanceMode={effectiveEnhanceMode}
+            resolvedUpscaleMode={resolvedUpscaleMode}
+            labs={labs}
+            title={details.title}
+            isSeries={isSeries}
+            activeSeason={activeSeason}
+            activeEpisode={activeEpisode}
+            qualityLabel={selectedQuality?.label || "Auto"}
+            isOffline={details.is_offline}
+            hlsRef={hlsRef}
+            cdnHost={streamData?.cdn_host}
+            cdnPingMs={streamData?.cdn_ping_ms}
+            turboBufferEnabled={turboBufferEnabled}
+            playbackSpeed={playbackSpeed}
+            aspectRatioMode={aspectRatioMode}
+            translatorName={currentTranslator?.name || "Оригінал"}
+            onClose={() => setShowMediaInfo(false)}
+          />
         )}
       </div>
 
@@ -3611,7 +4415,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           {contextMenu.page === "main" && (
             <div className="space-y-0.5">
               {/* Translators / Audio tracks */}
-              {details.translators.length > 0 && (
+              {visibleTranslators.length > 0 && (
                 <button
                   onClick={() => setContextMenu({ ...contextMenu, page: "translators" })}
                   className="w-full flex items-center justify-between px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
@@ -3645,7 +4449,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               )}
 
               {/* Quality Submenu */}
-              {streamData && streamData.qualities.length > 0 && (
+              {visibleQualities.length > 0 && (
                 <button
                   onClick={() => setContextMenu({ ...contextMenu, page: "quality" })}
                   className="w-full flex items-center justify-between px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
@@ -3717,40 +4521,53 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 </div>
               </button>
 
-              {/* Video Enhancement Submenu */}
+              {/* Audio Equalizer Presets Submenu */}
               <button
-                onClick={() => setContextMenu({ ...contextMenu, page: "enhance" })}
+                onClick={() => setContextMenu({ ...contextMenu, page: "audio_eq" })}
                 className="w-full flex items-center justify-between gap-3 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Sparkles
+                  <Volume2
                     className={cn(
                       "w-4 h-4 flex-shrink-0 transition-colors",
-                      videoEnhanceMode !== "off" ? "text-rose-400" : "text-zinc-400 group-hover:text-zinc-300"
+                      effectiveAudioPreset !== "off" ? "text-sky-400" : "text-zinc-400 group-hover:text-zinc-300"
                     )}
                   />
-                  <span className="truncate">Покращення відео</span>
+                  <span className="truncate">Звук / Еквалайзер</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-zinc-400 font-medium">
                   <span
                     className={cn(
-                      "px-1.5 py-0.5 rounded-md text-[10px] font-medium transition-colors",
-                      videoEnhanceMode !== "off"
-                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                      "px-1.5 py-0.5 rounded-md text-[10px] font-medium",
+                      effectiveAudioPreset !== "off"
+                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
                         : "bg-white/5 text-zinc-400"
                     )}
                   >
-                    {videoEnhanceMode === "off"
-                      ? "Вимк"
-                      : videoEnhanceMode === "deband"
-                      ? "Deband"
-                      : videoEnhanceMode === "cas"
-                      ? "CAS"
-                      : "Макс"}
+                    {AUDIO_PRESET_META.find((p) => p.id === effectiveAudioPreset)?.shortLabel || "Станд."}
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
               </button>
+
+              {/* UDX Labs Experimental Submenu (Visible ONLY when Labs Master Switch is ON) */}
+              {labs.isActive && (
+                <button
+                  onClick={() => setContextMenu({ ...contextMenu, page: "labs" })}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FlaskConical className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                    <span className="truncate">Лабораторія (Labs)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-zinc-400 font-medium">
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
+                      {activeLabsCount} акт.
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                  </div>
+                </button>
+              )}
 
               {/* Autoplay Next Series toggle */}
               {isSeries && (
@@ -3923,37 +4740,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </button>
               <div className="h-px bg-white/10 my-1 mx-2" />
               <div className="max-h-64 overflow-y-auto space-y-0.5 pr-1">
-                {details.translators.map((t) => {
-                  const isSelected = t.id === currentTranslator?.id;
-                  const isUkr =
-                    t.language?.toLowerCase().includes("украин") ||
-                    t.language?.toLowerCase().includes("україн");
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        if (onTranslatorChange) onTranslatorChange(t.id);
-                        setContextMenu(null);
-                      }}
-                      className={cn(
-                        "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer",
-                        isSelected ? "bg-rose-600 text-white" : "text-zinc-300 hover:bg-white/10"
-                      )}
-                    >
-                      <span className="truncate flex items-center gap-1.5">
-                        {isUkr && <UaFlag />}
-                        <span>{t.name}</span>
-                        {t.is_premium && (
-                          <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-0.5 shrink-0">
-                            <Crown className="w-2.5 h-2.5 text-amber-400" />
-                            PREM
-                          </span>
-                        )}
-                      </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
-                    </button>
-                  );
-                })}
+                {visibleTranslators.map((t) => renderTranslatorOption(t, true))}
               </div>
             </div>
           )}
@@ -4047,7 +4834,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 <span>Якість відео</span>
               </button>
               <div className="h-px bg-white/10 my-1 mx-2" />
-              {streamData.qualities.map((q) => {
+              {visibleQualities.map((q) => {
                 const isSelected = selectedQuality?.label === q.label;
                 const isPrem = isPremiumQuality(q.label);
                 return (
@@ -4065,7 +4852,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     <span className="flex items-center gap-1.5">
                       <span>{q.label}</span>
                       {isPrem && (
-                        <span title="HDRezka Premium якість" className="inline-flex">
+                        <span title="Premium якість" className="inline-flex">
                           <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400/25 flex-shrink-0" />
                         </span>
                       )}
@@ -4321,45 +5108,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </div>
           )}
 
-          {/* Submenu: Video Enhance */}
-          {contextMenu.page === "enhance" && (
+          {/* Submenu: Audio Equalizer Presets */}
+          {contextMenu.page === "audio_eq" && (
             <div className="space-y-1">
               <button
                 onClick={() => setContextMenu({ ...contextMenu, page: "main" })}
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer font-semibold text-[11px]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Покращення відео</span>
+                <span>Звук / Еквалайзер</span>
               </button>
               <div className="h-px bg-white/10 my-1 mx-2" />
-              {[
-                {
-                  mode: "off",
-                  label: "Вимкнено",
-                  desc: "Нативний потік (0% навантаження)",
-                },
-                {
-                  mode: "deband",
-                  label: "Згладжування (Deband)",
-                  desc: "Прибирає сходинки градієнтів та квадрати",
-                },
-                {
-                  mode: "cas",
-                  label: "Чіткість (AMD CAS)",
-                  desc: "Адаптивна різкість деталей без шуму",
-                },
-                {
-                  mode: "max",
-                  label: "Максимальне (Deband + CAS)",
-                  desc: "Гладкі темні сцени + кришталева чіткість",
-                },
-              ].map((item) => {
-                const isSelected = videoEnhanceMode === item.mode;
+              {AUDIO_PRESET_META.map((item) => {
+                const isSelected = effectiveAudioPreset === item.id;
                 return (
                   <button
-                    key={item.mode}
+                    key={item.id}
                     onClick={() => {
-                      handleSelectEnhanceMode(item.mode as VideoEnhanceMode);
+                      handleSelectAudioPreset(item.id);
                       setContextMenu(null);
                     }}
                     className={cn(
@@ -4384,6 +5150,352 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {/* Submenu: UDX Labs (Experimental Quick Controls) */}
+          {contextMenu.page === "labs" && labs.isActive && (
+            <div className="space-y-2 max-h-[72vh] overflow-y-auto px-1">
+              <button
+                onClick={() => setContextMenu({ ...contextMenu, page: "main" })}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer font-semibold text-[11px]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Лабораторія UDX</span>
+                </span>
+                <FlaskConical className="w-3.5 h-3.5 text-emerald-400" />
+              </button>
+              <div className="h-px bg-white/10 mx-1.5" />
+
+              {/* 0. Video Enhancement (Deband 2.0 / CAS / Cinema Pro 2.0) */}
+              <div className="px-2 space-y-1">
+                <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-rose-400" />
+                    Покращення відео (Deband / CAS / Pro 2.0)
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {(
+                    [
+                      { id: "off", label: "Вимк", hud: "Покращення: Вимкнено" },
+                      { id: "deband", label: "Deband", hud: "Покращення: Blue-Noise Deband 2.0" },
+                      { id: "cas", label: "CAS", hud: "Покращення: Чіткість (CAS)" },
+                      { id: "max", label: "Макс", hud: "Покращення: Макс (Deband 2.0 + CAS)" },
+                      { id: "cinema_hdr", label: "Pro 2.0", hud: "🌑 Cinema Pro 2.0 (Fake-HDR + Vibrance)" },
+                    ] as { id: VideoEnhanceMode; label: string; hud: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        setShaderReady(false);
+                        updateLabsSettings({ videoEnhance: opt.id });
+                        showHud(`✨ ${opt.hud}`);
+                      }}
+                      className={cn(
+                        "py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-colors",
+                        labs.raw.videoEnhance === opt.id
+                          ? "bg-rose-600 text-white"
+                          : "bg-white/5 hover:bg-white/15 text-zinc-300"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 1. Frame Boost */}
+              <div className="px-2 space-y-1">
+                <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <Zap className="w-3 h-3 text-amber-400" />
+                    Frame Boost (24 → 60 FPS)
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: "off", label: "Вимк" },
+                      { id: "smooth", label: "Smooth" },
+                      { id: "flow", label: "Flow 60" },
+                    ] as { id: FrameBoostMode; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        updateLabsSettings({ frameBoost: opt.id });
+                        showHud(
+                          opt.id === "off"
+                            ? "⚡ Frame Boost: Вимкнено"
+                            : opt.id === "smooth"
+                            ? "⚡ Frame Boost: М'який Anti-Judder"
+                            : "⚡ Frame Boost: Motion Flow 60 FPS"
+                        );
+                      }}
+                      className={cn(
+                        "py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors",
+                        labs.raw.frameBoost === opt.id
+                          ? "bg-rose-600 text-white"
+                          : "bg-white/5 hover:bg-white/15 text-zinc-300"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Smart Upscaler */}
+              <div className="px-2 space-y-1">
+                <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-purple-400" />
+                    Smart Upscaler (Intel / NVIDIA / AMD)
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: "off", label: "Вимк" },
+                      { id: "auto", label: "Авто" },
+                      { id: "cinema", label: "Кіно" },
+                      { id: "anime", label: "Anime4K" },
+                    ] as { id: SmartUpscaleMode; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        updateLabsSettings({ smartUpscale: opt.id });
+                        showHud(`✨ Upscaler: ${opt.label}`);
+                      }}
+                      className={cn(
+                        "py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-colors",
+                        labs.raw.smartUpscale === opt.id
+                          ? "bg-rose-600 text-white"
+                          : "bg-white/5 hover:bg-white/15 text-zinc-300"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3. Quick Toggles: Fake-HDR, Vibrance, Ambilight, Dialogue 2.0, Eco Mode */}
+              <div className="px-1 space-y-0.5 pt-0.5">
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.hdrToneMap;
+                    updateLabsSettings({ hdrToneMap: next });
+                    showHud(
+                      next
+                        ? "🌑 HDR Контраст: Увімкнено (глибокий чорний + 3D деталі)"
+                        : "🌑 HDR Контраст: Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Contrast className="w-3.5 h-3.5 text-amber-300" />
+                    <span>HDR Контраст (OLED Black)</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.hdrToneMap ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.hdrToneMap ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.smartVibrance;
+                    updateLabsSettings({ smartVibrance: next });
+                    showHud(
+                      next
+                        ? "🎨 Smart Vibrance: Увімкнено (захист тону шкіри)"
+                        : "🎨 Smart Vibrance: Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Palette className="w-3.5 h-3.5 text-fuchsia-400" />
+                    <span>Smart Vibrance (Skin-Guard)</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.smartVibrance ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.smartVibrance ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.ambilight;
+                    updateLabsSettings({ ambilight: next });
+                    showHud(next ? "🌈 Ambilight: Увімкнено" : "🌈 Ambilight: Вимкнено");
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sun className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Cinema Ambilight</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.ambilight ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.ambilight ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.dialogueBoost;
+                    if (next) unlockSharedAudioContext();
+                    updateLabsSettings({ dialogueBoost: next });
+                    showHud(
+                      next ? "🎙️ Чіткі діалоги 2.0: Увімкнено" : "🎙️ Чіткі діалоги: Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Mic className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Чіткі діалоги 2.0</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.dialogueBoost ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.dialogueBoost ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = labs.raw.ecoMode === "on" ? "off" : "on";
+                    updateLabsSettings({ ecoMode: next });
+                    showHud(
+                      next === "on"
+                        ? "🔋 Еко-режим: Увімкнено (OLED + 720p)"
+                        : "🔋 Еко-режим: Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <BatteryCharging className="w-3.5 h-3.5 text-teal-400" />
+                    <span>Еко-режим ноутбука</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.ecoActive ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.ecoActive ? "Активно" : "Вимк"}
+                  </span>
+                </button>
+
+                {isShaderPipelineActive && (
+                  <button
+                    onClick={() => {
+                      const next = !labsSplitCompare;
+                      setLabsSplitCompare(next);
+                      showHud(
+                        next
+                          ? "🌗 Екран 50/50: Зліва 24 FPS • Справа 60 FPS Labs"
+                          : "🌗 Порівняння 50/50 вимкнено"
+                      );
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Порівняти До/Після (50/50)</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[10px] font-bold font-mono",
+                        labsSplitCompare ? "text-emerald-400" : "text-zinc-500"
+                      )}
+                    >
+                      {labsSplitCompare ? "Увімк" : "Вимк"}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* 4. Series Intro Manual Calibration */}
+              {isSeries && (
+                <div className="px-2 pt-1 pb-1 border-t border-white/10 space-y-1.5">
+                  <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
+                    <span>Заставка сезону (S{activeSeason || 1})</span>
+                    {introSegment && (
+                      <span className="font-mono text-emerald-400">
+                        {formatTime(introSegment.start)}–{formatTime(introSegment.end)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      onClick={() => {
+                        const nowSec = Math.floor(videoRef.current?.currentTime || currentTime || 0);
+                        const seg: IntroSegment =
+                          nowSec >= 25 && nowSec <= 480
+                            ? {
+                                start: Math.max(0, nowSec - 85),
+                                end: nowSec,
+                                source: "manual",
+                              }
+                            : {
+                                start: nowSec,
+                                end: nowSec + 85,
+                                source: "manual",
+                              };
+                        saveSeasonIntro(details.id, activeSeason || 1, seg);
+                        if (labs.raw.introSkip === "off") {
+                          updateLabsSettings({ introSkip: "button" });
+                        }
+                        setIntroSegment(seg);
+                        setIntroDismissed(false);
+                        showHud(
+                          `⏭ Запам'ятали заставку: ${formatTime(seg.start)}–${formatTime(seg.end)}`
+                        );
+                        setContextMenu(null);
+                      }}
+                      className="py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/30 text-emerald-200 cursor-pointer text-center"
+                    >
+                      📌 Позначити інтро
+                    </button>
+                    <button
+                      onClick={() => {
+                        clearSeasonIntro(details.id, activeSeason || 1);
+                        setIntroSegment(null);
+                        setIsInIntroWindow(false);
+                        showHud("Мітку заставки скинуто");
+                        setContextMenu(null);
+                      }}
+                      className="py-1.5 px-2 rounded-lg text-[10px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer text-center"
+                    >
+                      Скинути мітку
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

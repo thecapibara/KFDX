@@ -6,6 +6,53 @@ export interface AppSettings {
   preferred_translator: string;
   startup_sound?: boolean;
   autoplay_next?: boolean;
+  start_fullscreen?: boolean;
+  hide_premium?: boolean;
+  discord_rpc?: boolean;
+  discord_client_id?: string;
+  remote_enabled?: boolean;
+}
+
+export interface DiscordActivityPayload {
+  title: string;
+  subtitle?: string | null;
+  poster_url?: string | null;
+  is_playing: boolean;
+  position_sec: number;
+  duration_sec: number;
+}
+
+export interface DiscordRpcStatus {
+  enabled: boolean;
+  connected: boolean;
+  has_client_id: boolean;
+  message: string;
+}
+
+export interface RemotePlaybackState {
+  active: boolean;
+  title: string;
+  subtitle: string;
+  is_series: boolean;
+  is_playing: boolean;
+  position_sec: number;
+  duration_sec: number;
+  volume: number;
+  muted: boolean;
+  audio_preset: string;
+}
+
+export interface RemoteCommandEvent {
+  action: string;
+  value?: number | null;
+  str_value?: string | null;
+}
+
+export interface RemoteServerInfo {
+  running: boolean;
+  url: string;
+  qr_svg: string;
+  port: number;
 }
 
 export interface EpisodeProgress {
@@ -43,6 +90,7 @@ export interface Bookmark {
   rating: string | null;
   category: string;
   added_at: number;
+  awaiting_release?: boolean;
 }
 
 export interface MirrorStatus {
@@ -126,15 +174,6 @@ export interface StreamData {
   is_premium?: boolean;
   cdn_host?: string;
   cdn_ping_ms?: number;
-}
-
-export interface TurboStats {
-  enabled: boolean;
-  port: number;
-  buffered_mb: number;
-  total_prefetched_mb: number;
-  active_workers: number;
-  cdn_mode: string;
 }
 
 export interface FranchisePart {

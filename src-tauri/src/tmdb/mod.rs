@@ -7,6 +7,14 @@ use tokio::sync::RwLock;
 
 const DEFAULT_TMDB_KEY: &str = "4e44d9029b1270a757cddc766a1bcb63";
 const TMDB_SEARCH_URL: &str = "https://api.themoviedb.org/3/search/multi";
+const MAX_CACHE_ENTRIES: usize = 256;
+
+fn bounded_insert<V>(map: &mut HashMap<String, V>, key: String, value: V) {
+    if !map.contains_key(&key) && map.len() >= MAX_CACHE_ENTRIES {
+        map.clear();
+    }
+    map.insert(key, value);
+}
 
 #[derive(Debug, Deserialize)]
 struct TmdbSearchResponse {
@@ -295,7 +303,7 @@ impl TmdbService {
                                 score += 20_000.0;
                             }
 
-                            let full_url = format!("https://image.tmdb.org/t/p/original{}", path);
+                            let full_url = format!("https://image.tmdb.org/t/p/w1280{}", path);
                             let tmdb_identity = item.id.and_then(|tid| {
                                 let t = if item_type == "movie" || item_type == "tv" {
                                     item_type
@@ -332,11 +340,11 @@ impl TmdbService {
         // Write to cache (even if None, to prevent spamming failed queries)
         {
             let mut cache = self.cache.write().await;
-            cache.insert(cache_key.clone(), found_backdrop.clone());
+            bounded_insert(&mut cache, cache_key.clone(), found_backdrop.clone());
         }
         {
             let mut id_cache = self.id_cache.write().await;
-            id_cache.insert(cache_key, found_identity);
+            bounded_insert(&mut id_cache, cache_key, found_identity);
         }
 
         found_backdrop
@@ -349,7 +357,7 @@ impl TmdbService {
 
     pub async fn cache_recommendations(&self, key: String, items: Vec<crate::parser::MediaCard>) {
         let mut cache = self.rec_cache.write().await;
-        cache.insert(key, items);
+        bounded_insert(&mut cache, key, items);
     }
 
     pub async fn get_recommendations_list(
@@ -431,10 +439,37 @@ impl TmdbService {
 
         let expected_year = year.and_then(|y| y.trim().get(..4)).and_then(|y| y.parse::<i32>().ok());
         let mut queries: Vec<String> = Vec::new();
-        for part in title.split('/') {
-            let trimmed = part.trim();
+        let mut full_clean = title.trim().trim_end_matches('*').trim().to_string();
+        // Strip trailing "(1989)" / "(2004)" so TMDB searches clean title + matches exact_year
+        if let Some(open_idx) = full_clean.rfind('(') {
+            if full_clean.ends_with(')') {
+                let inside = &full_clean[open_idx + 1..full_clean.len() - 1];
+                if inside.len() == 4 && inside.chars().all(|c| c.is_ascii_digit()) {
+                    full_clean = full_clean[..open_idx].trim().to_string();
+                }
+            }
+        }
+        if !full_clean.is_empty() {
+            queries.push(full_clean.clone());
+            if full_clean.contains('/') {
+                let joined = full_clean.replace('/', "");
+                if !queries.iter().any(|q| q.eq_ignore_ascii_case(&joined)) {
+                    queries.push(joined);
+                }
+            }
+        }
+        for part in full_clean.split('/') {
+            let trimmed = part.trim().trim_end_matches('*').trim();
             if !trimmed.is_empty() && !queries.iter().any(|q| q.eq_ignore_ascii_case(trimmed)) {
                 queries.push(trimmed.to_string());
+            }
+        }
+        if expected_year.is_some() {
+            if let Some((prefix, _)) = full_clean.split_once(':') {
+                let p = prefix.trim();
+                if p.len() >= 3 && !queries.iter().any(|q| q.eq_ignore_ascii_case(p)) {
+                    queries.push(p.to_string());
+                }
             }
         }
         if queries.is_empty() {
@@ -442,96 +477,124 @@ impl TmdbService {
         }
 
         let mut best_match: Option<(f64, String)> = None;
+        let mut had_http_success = false;
 
-        for query in &queries {
-            let encoded = urlencoding::encode(query);
-            let url = format!(
-                "{}?api_key={}&query={}&include_adult=false&language=uk-UA",
-                TMDB_SEARCH_URL, self.api_key, encoded
-            );
+        'lang_loop: for lang in ["uk-UA", "ru-RU"] {
+            for query in &queries {
+                let encoded = urlencoding::encode(query);
+                let url = format!(
+                    "{}?api_key={}&query={}&include_adult=false&language={}",
+                    TMDB_SEARCH_URL, self.api_key, encoded, lang
+                );
 
-            if let Ok(resp) = self.client.get(&url).send().await {
-                if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
-                    for item in data.results {
-                        if item.media_type.as_deref() == Some("person") {
-                            continue;
-                        }
-                        let Some(path) = item.poster_path.as_ref() else {
-                            continue;
-                        };
-                        if path.is_empty() {
-                            continue;
-                        }
+                if let Ok(resp) = self.client.get(&url).send().await {
+                    if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
+                        had_http_success = true;
+                        for item in data.results {
+                            if item.media_type.as_deref() == Some("person") {
+                                continue;
+                            }
+                            let Some(path) = item.poster_path.as_ref() else {
+                                continue;
+                            };
+                            if path.is_empty() {
+                                continue;
+                            }
 
-                        let mut year_score = 0.0;
-                        if let Some(exp_y) = expected_year {
-                            let rel = item
-                                .release_date
-                                .as_deref()
-                                .or(item.first_air_date.as_deref())
-                                .unwrap_or("");
-                            if let Some(item_y) = rel.get(..4).and_then(|y| y.parse::<i32>().ok()) {
-                                let diff = (item_y - exp_y).abs();
-                                if diff == 0 {
-                                    year_score = 100_000.0;
-                                } else if diff == 1 {
-                                    year_score = 40_000.0;
-                                } else {
-                                    continue;
+                            let mut year_score = 0.0;
+                            let mut exact_year_match = false;
+                            if let Some(exp_y) = expected_year {
+                                let rel = item
+                                    .release_date
+                                    .as_deref()
+                                    .or(item.first_air_date.as_deref())
+                                    .unwrap_or("");
+                                if let Some(item_y) = rel.get(..4).and_then(|y| y.parse::<i32>().ok()) {
+                                    let diff = (item_y - exp_y).abs();
+                                    if diff == 0 {
+                                        year_score = 100_000.0;
+                                        exact_year_match = true;
+                                    } else if diff == 1 {
+                                        year_score = 40_000.0;
+                                    } else {
+                                        continue;
+                                    }
                                 }
                             }
-                        }
 
-                        let title_score = Self::best_title_match_score(&queries, &item).unwrap_or(1_000.0);
-                        let score = year_score + title_score + (item.popularity * 100.0) + ((item.vote_count as f64) * 10.0);
+                            // Allow TMDB's own alias match (e.g. "Локи" -> "Loki", "Женщина-Халк" -> "She-Hulk")
+                            // when the release year matches exactly.
+                            let title_score = match Self::best_title_match_score(&queries, &item) {
+                                Some(s) => s,
+                                None if exact_year_match => 1_000.0,
+                                None => continue,
+                            };
 
-                        if best_match.as_ref().map_or(true, |(best_s, _)| score > *best_s) {
-                            best_match = Some((score, format!("https://image.tmdb.org/t/p/w500{}", path)));
+                            let score = year_score + title_score + (item.popularity * 100.0) + ((item.vote_count as f64) * 10.0);
+
+                            if best_match.as_ref().map_or(true, |(best_s, _)| score > *best_s) {
+                                best_match = Some((score, format!("https://image.tmdb.org/t/p/w500{}", path)));
+                            }
                         }
                     }
                 }
-            }
 
-            if best_match.as_ref().map_or(false, |(s, _)| *s >= 100_000.0) {
+                if best_match.as_ref().map_or(false, |(s, _)| *s >= 100_000.0) {
+                    break 'lang_loop;
+                }
+            }
+            if best_match.is_some() {
                 break;
             }
         }
 
         let result = best_match.map(|(_, url)| url);
-        self.poster_cache.write().await.insert(cache_key, result.clone());
+        if result.is_some() || had_http_success {
+            let mut cache = self.poster_cache.write().await;
+            bounded_insert(&mut cache, cache_key, result.clone());
+        }
         result
     }
 
-    /// Resolves a Ukrainian/localized search query into top TMDB original titles for searching HDRezka.
+    /// Resolves a Ukrainian/Russian/typo search query into top TMDB titles (shared franchise stems + original/localized titles).
     pub async fn search_original_titles(&self, query: &str) -> Vec<String> {
         let trimmed = query.trim();
         if trimmed.len() < 2 {
             return vec![];
         }
         let encoded = urlencoding::encode(trimmed);
-        let url = format!(
-            "{}?api_key={}&query={}&include_adult=false&language=uk-UA",
-            TMDB_SEARCH_URL, self.api_key, encoded
-        );
-        let Ok(resp) = self.client.get(&url).send().await else {
-            return vec![];
-        };
-        let Ok(data) = resp.json::<TmdbSearchResponse>().await else {
-            return vec![];
-        };
 
-        let raw_titles: Vec<String> = data
-            .results
-            .into_iter()
-            .filter(|item| item.media_type.as_deref() != Some("person"))
-            .filter_map(|item| {
-                item.original_title
-                    .or(item.original_name)
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-            })
-            .take(5)
-            .collect();
+        let mut raw_titles: Vec<String> = Vec::new();
+        for lang in ["uk-UA", "ru-RU"] {
+            let url = format!(
+                "{}?api_key={}&query={}&include_adult=false&language={}",
+                TMDB_SEARCH_URL, self.api_key, encoded, lang
+            );
+            let Ok(resp) = self.client.get(&url).send().await else {
+                continue;
+            };
+            let Ok(data) = resp.json::<TmdbSearchResponse>().await else {
+                continue;
+            };
+
+            for item in data
+                .results
+                .into_iter()
+                .filter(|item| item.media_type.as_deref() != Some("person"))
+                .take(6)
+            {
+                for cand in [item.original_title, item.original_name, item.title, item.name] {
+                    if let Some(t) = cand.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                        if !raw_titles.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+                            raw_titles.push(t);
+                        }
+                    }
+                }
+            }
+            if !raw_titles.is_empty() {
+                break;
+            }
+        }
 
         Self::extract_search_queries(trimmed, &raw_titles)
     }
@@ -548,7 +611,7 @@ impl TmdbService {
             }
         };
 
-        // Extract base franchise prefix before ':' if multiple results share it (e.g. "Star Wars: ..." -> "Star Wars")
+        // 1. Shared prefix before ':' (e.g. "Star Wars: ..." -> "Star Wars")
         for (i, t) in raw_titles.iter().enumerate() {
             if let Some((prefix, _)) = t.split_once(':') {
                 let p = prefix.trim();
@@ -559,6 +622,22 @@ impl TmdbService {
                         .any(|(j, other)| i != j && other.starts_with(p))
                 {
                     push_unique(&mut out, p);
+                }
+            }
+        }
+
+        // 2. Shared 2-word franchise stem (e.g. "Harry Potter and..." + "Harry Potter..." -> "Harry Potter")
+        for (i, t) in raw_titles.iter().enumerate() {
+            let words: Vec<&str> = t.split_whitespace().collect();
+            if words.len() >= 3 {
+                let stem2 = format!("{} {}", words[0], words[1]);
+                if stem2.len() >= 5
+                    && raw_titles
+                        .iter()
+                        .enumerate()
+                        .any(|(j, other)| i != j && other.starts_with(&stem2))
+                {
+                    push_unique(&mut out, &stem2);
                 }
             }
         }
