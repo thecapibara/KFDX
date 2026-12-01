@@ -1,6 +1,6 @@
 [package]
 name = "udx"
-version = "1.0.0"
+version = "1.1.0"
 description = "UDX Ukrainian Cinema Streaming Desktop Client"
 authors = ["justgl"]
 edition = "2021"

@@ -15,6 +15,8 @@ export interface UpdateInfo {
   allAssets: ReleaseAsset[];
 }
 
+export const APP_VERSION = "1.1.0";
+
 const GITHUB_REPO = "thecapibara/UDX";
 const DISMISSED_KEY = "udx_dismissed_update";
 const POSTPONED_KEY = "udx_postponed_until";
@@ -49,6 +51,7 @@ function detectPlatformAsset(assets: any[]): ReleaseAsset | undefined {
   if (isLinux) {
     match = assets.find((a) => a.name.endsWith(".AppImage")) ||
             assets.find((a) => a.name.endsWith(".deb")) ||
+            assets.find((a) => a.name.endsWith(".rpm")) ||
             assets.find((a) => a.name.endsWith(".tar.gz"));
   } else if (isWin) {
     match = assets.find((a) => a.name.endsWith(".exe") || a.name.endsWith(".msi"));
@@ -71,7 +74,7 @@ function detectPlatformAsset(assets: any[]): ReleaseAsset | undefined {
 }
 
 export async function checkForUpdates(
-  currentVersion: string = "1.0.0",
+  currentVersion: string = APP_VERSION,
   force: boolean = false
 ): Promise<UpdateInfo | null> {
   try {

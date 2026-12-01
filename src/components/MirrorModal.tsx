@@ -3,7 +3,6 @@ import {
   X,
   Server,
   RefreshCw,
-  ExternalLink,
   Check,
   Loader2,
   Shield,
@@ -25,11 +24,11 @@ import {
 } from "lucide-react";
 import type {
   AppSettings,
-  DiscordRpcStatus,
   MirrorStatus,
   RemoteServerInfo,
 } from "../types";
 import { api } from "../services/api";
+import { APP_VERSION } from "../services/updater";
 import { cn } from "../lib/utils";
 import type { WindowControlsMode } from "./WindowControls";
 import { LabsSettingsPanel } from "./LabsSettingsPanel";
@@ -108,7 +107,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         if (found) {
           setUpdateCheckResult("Знайдено оновлення! Відкрито вікно встановлення.");
         } else {
-          setUpdateCheckResult("У вас встановлено найновішу версію (v1.0.0)");
+          setUpdateCheckResult(`У вас встановлено найновішу версію (v${APP_VERSION})`);
         }
       }
     } catch {
@@ -135,9 +134,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       return false;
     }
   });
-  const [discordRpc, setDiscordRpc] = useState<boolean>(false);
-  const [discordClientId, setDiscordClientId] = useState<string>("");
-  const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus | null>(null);
   const [remoteEnabled, setRemoteEnabled] = useState<boolean>(false);
   const [remoteInfo, setRemoteInfo] = useState<RemoteServerInfo | null>(null);
   const [remoteCopied, setRemoteCopied] = useState<boolean>(false);
@@ -215,10 +211,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       setAutoplayNext(isAutoNext);
       const isStartFs = Boolean(s.start_fullscreen);
       setStartFullscreen(isStartFs);
-      setDiscordRpc(Boolean(s.discord_rpc));
-      setDiscordClientId(s.discord_client_id || "");
       setRemoteEnabled(Boolean(s.remote_enabled));
-      api.getDiscordRpcStatus().then(setDiscordStatus).catch(() => {});
       api.getRemoteInfo().then(setRemoteInfo).catch(() => {});
       try {
         localStorage.setItem("rdx_autoplay_next", String(isAutoNext));
@@ -398,7 +391,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   Налаштування UDX<span className="text-rose-500 text-lg leading-none">.</span>
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/5 border border-white/10 text-zinc-400">
-                  v1.0.0
+                  v{APP_VERSION}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -879,118 +872,41 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   </div>
                 </div>
 
-                {/* Discord Rich Presence Card (Default OFF) */}
-                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3.5 transition-colors duration-250">
+                {/* Discord Rich Presence Card (WIP) */}
+                <div className="p-4.5 rounded-2xl bg-zinc-900/35 border border-white/5 opacity-60 select-none transition-colors duration-250">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-indigo-400 flex-shrink-0 mt-0.5">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-800/80 border border-white/10 flex items-center justify-center text-zinc-400 flex-shrink-0 mt-0.5">
                         <Gamepad2 className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-sm font-bold text-white">Discord Rich Presence</h4>
-                          {discordRpc && discordStatus && (
-                            <span
-                              className={cn(
-                                "px-1.5 py-0.5 rounded text-[10px] font-bold border",
-                                discordStatus.connected
-                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                              )}
-                            >
-                              {discordStatus.connected ? "Підключено" : "Очікування"}
-                            </span>
-                          )}
+                          <h4 className="text-sm font-bold text-zinc-300">Discord Rich Presence</h4>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-300 border border-white/15">
+                            В процесі
+                          </span>
                         </div>
                         <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                          Показує у статусі Discord поточний фільм/серію, логотип UDX та прогрес перегляду (за замовчуванням вимкнено)
+                          Показує у статусі Discord поточний фільм/серію, логотип UDX та прогрес перегляду
                         </p>
                       </div>
                     </div>
 
                     <label
                       role="switch"
-                      aria-checked={discordRpc}
-                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                      aria-checked={false}
+                      aria-disabled="true"
+                      className="relative inline-flex items-center cursor-not-allowed flex-shrink-0"
                     >
                       <input
                         type="checkbox"
-                        checked={discordRpc}
-                        onChange={async (e) => {
-                          const enabled = e.target.checked;
-                          setDiscordRpc(enabled);
-                          playHoverSound();
-                          if (settings) {
-                            const updated: AppSettings = {
-                              ...settings,
-                              discord_rpc: enabled,
-                              discord_client_id: discordClientId.trim(),
-                            };
-                            setSettings(updated);
-                            await api.updateSettings(updated).catch(() => {});
-                            if (!enabled) {
-                              await api.clearDiscordPresence();
-                            }
-                            const st = await api.getDiscordRpcStatus();
-                            setDiscordStatus(st);
-                          }
-                        }}
+                        checked={false}
+                        disabled
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                      <div className="w-11 h-6 bg-zinc-800 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-500 after:border-zinc-400 after:border after:rounded-full after:h-5 after:w-5"></div>
                     </label>
                   </div>
-
-                  {discordRpc && (
-                    <div className="pt-2 border-t border-white/10 space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <img
-                          src="/logo.png"
-                          alt="UDX"
-                          className="w-7 h-7 rounded-lg object-cover border border-white/15 flex-shrink-0"
-                        />
-                        <input
-                          type="text"
-                          value={discordClientId}
-                          onChange={(e) => setDiscordClientId(e.target.value)}
-                          placeholder="Вбудований ID (необов'язково)"
-                          className="flex-1 bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!settings) return;
-                            const updated: AppSettings = {
-                              ...settings,
-                              discord_rpc: discordRpc,
-                              discord_client_id: discordClientId.trim(),
-                            };
-                            setSettings(updated);
-                            await api.updateSettings(updated).catch(() => {});
-                            const st = await api.getDiscordRpcStatus();
-                            setDiscordStatus(st);
-                            playHoverSound();
-                          }}
-                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors flex-shrink-0"
-                        >
-                          Зберегти
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                        <span className="truncate">
-                          {discordStatus?.message || "Лого UDX підтягується автоматично з репозиторію"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => api.openUrl("https://discord.com/developers/applications")}
-                          className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-semibold flex-shrink-0 cursor-pointer"
-                        >
-                          <span>Отримати ID</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Wi-Fi Phone Remote Control via QR Code (Default OFF) */}
@@ -1439,7 +1355,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-baseline">
                         UDX<span className="text-rose-500">.</span>
                         <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full ml-2.5">
-                          v1.0.0
+                          v{APP_VERSION}
                         </span>
                       </h3>
                       <p className="text-xs text-zinc-300 mt-1 max-w-lg leading-relaxed">
