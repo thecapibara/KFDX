@@ -41,7 +41,7 @@ pub fn run() {
 
     let mpris = Arc::new(MprisState::new());
     let downloader = Arc::new(downloader::DownloadManager::new(storage.clone()));
-    let tmdb = Arc::new(tmdb::TmdbService::new());
+    let tmdb = Arc::new(tmdb::TmdbService::with_storage(storage.clone()));
     let discord = Arc::new(discord_rpc::DiscordRpcState::new());
     let remote = Arc::new(remote::RemoteControlState::new());
 

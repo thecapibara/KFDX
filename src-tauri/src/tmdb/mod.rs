@@ -8,6 +8,8 @@ use tokio::sync::RwLock;
 const DEFAULT_TMDB_KEY: &str = "4e44d9029b1270a757cddc766a1bcb63";
 const TMDB_SEARCH_URL: &str = "https://api.themoviedb.org/3/search/multi";
 const MAX_CACHE_ENTRIES: usize = 256;
+const SQLITE_HIT_TTL_SECS: i64 = 14 * 24 * 3600; // 14 days for positive TMDB matches
+const SQLITE_MISS_TTL_SECS: i64 = 24 * 3600;     // 24 hours for negative (None) lookups
 
 fn bounded_insert<V>(map: &mut HashMap<String, V>, key: String, value: V) {
     if !map.contains_key(&key) && map.len() >= MAX_CACHE_ENTRIES {
@@ -55,11 +57,20 @@ pub struct TmdbService {
     poster_cache: Arc<RwLock<HashMap<String, Option<String>>>>,
     id_cache: Arc<RwLock<HashMap<String, Option<(String, u64)>>>>,
     rec_cache: Arc<RwLock<HashMap<String, Vec<crate::parser::MediaCard>>>>,
+    storage: Option<Arc<crate::storage::Storage>>,
     api_key: String,
 }
 
 impl TmdbService {
     pub fn new() -> Self {
+        Self::create(None)
+    }
+
+    pub fn with_storage(storage: Arc<crate::storage::Storage>) -> Self {
+        Self::create(Some(storage))
+    }
+
+    fn create(storage: Option<Arc<crate::storage::Storage>>) -> Self {
         let client = Client::builder()
             .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
             .timeout(Duration::from_secs(5))
@@ -73,7 +84,21 @@ impl TmdbService {
             poster_cache: Arc::new(RwLock::new(HashMap::new())),
             id_cache: Arc::new(RwLock::new(HashMap::new())),
             rec_cache: Arc::new(RwLock::new(HashMap::new())),
+            storage,
             api_key: DEFAULT_TMDB_KEY.to_string(),
+        }
+    }
+
+    fn load_persistent<T: serde::de::DeserializeOwned>(&self, ns: &str, key: &str, ttl: i64) -> Option<T> {
+        let storage = self.storage.as_ref()?;
+        let raw = storage.get_tmdb_cache(ns, key, ttl)?;
+        serde_json::from_str::<T>(&raw).ok()
+    }
+
+    fn save_persistent<T: serde::Serialize>(&self, ns: &str, key: &str, value: &T) {
+        let Some(storage) = self.storage.as_ref() else { return };
+        if let Ok(json) = serde_json::to_string(value) {
+            storage.set_tmdb_cache(ns, key, &json);
         }
     }
 
@@ -201,6 +226,23 @@ impl TmdbService {
             let cache = self.cache.read().await;
             if let Some(cached) = cache.get(&cache_key) {
                 return cached.clone();
+            }
+        }
+
+        // Persistent SQLite cache lookup (survives restarts)
+        if let Some(persisted) = self.load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_HIT_TTL_SECS) {
+            let valid = persisted.is_some()
+                || self.load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_MISS_TTL_SECS).is_some();
+            if valid {
+                let mut cache = self.cache.write().await;
+                bounded_insert(&mut cache, cache_key.clone(), persisted.clone());
+                if let Some(persisted_id) =
+                    self.load_persistent::<Option<(String, u64)>>("id", &cache_key, SQLITE_HIT_TTL_SECS)
+                {
+                    let mut id_cache = self.id_cache.write().await;
+                    bounded_insert(&mut id_cache, cache_key, persisted_id);
+                }
+                return persisted;
             }
         }
 
@@ -338,6 +380,8 @@ impl TmdbService {
         let found_backdrop = best_match.map(|(_, url, _)| url);
 
         // Write to cache (even if None, to prevent spamming failed queries)
+        self.save_persistent("backdrop", &cache_key, &found_backdrop);
+        self.save_persistent("id", &cache_key, &found_identity);
         {
             let mut cache = self.cache.write().await;
             bounded_insert(&mut cache, cache_key.clone(), found_backdrop.clone());
@@ -351,11 +395,24 @@ impl TmdbService {
     }
 
     pub async fn get_cached_recommendations(&self, key: &str) -> Option<Vec<crate::parser::MediaCard>> {
-        let cache = self.rec_cache.read().await;
-        cache.get(key).cloned()
+        {
+            let cache = self.rec_cache.read().await;
+            if let Some(items) = cache.get(key) {
+                return Some(items.clone());
+            }
+        }
+        if let Some(persisted) =
+            self.load_persistent::<Vec<crate::parser::MediaCard>>("rec", key, SQLITE_HIT_TTL_SECS)
+        {
+            let mut cache = self.rec_cache.write().await;
+            bounded_insert(&mut cache, key.to_string(), persisted.clone());
+            return Some(persisted);
+        }
+        None
     }
 
     pub async fn cache_recommendations(&self, key: String, items: Vec<crate::parser::MediaCard>) {
+        self.save_persistent("rec", &key, &items);
         let mut cache = self.rec_cache.write().await;
         bounded_insert(&mut cache, key, items);
     }
@@ -435,6 +492,15 @@ impl TmdbService {
         let cache_key = format!("{}|{}", title.trim().to_lowercase(), year.unwrap_or(""));
         if let Some(cached) = self.poster_cache.read().await.get(&cache_key).cloned() {
             return cached;
+        }
+        if let Some(persisted) = self.load_persistent::<Option<String>>("poster", &cache_key, SQLITE_HIT_TTL_SECS) {
+            let valid = persisted.is_some()
+                || self.load_persistent::<Option<String>>("poster", &cache_key, SQLITE_MISS_TTL_SECS).is_some();
+            if valid {
+                let mut cache = self.poster_cache.write().await;
+                bounded_insert(&mut cache, cache_key, persisted.clone());
+                return persisted;
+            }
         }
 
         let expected_year = year.and_then(|y| y.trim().get(..4)).and_then(|y| y.parse::<i32>().ok());
@@ -550,6 +616,7 @@ impl TmdbService {
 
         let result = best_match.map(|(_, url)| url);
         if result.is_some() || had_http_success {
+            self.save_persistent("poster", &cache_key, &result);
             let mut cache = self.poster_cache.write().await;
             bounded_insert(&mut cache, cache_key, result.clone());
         }

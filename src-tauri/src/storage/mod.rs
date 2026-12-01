@@ -229,11 +229,20 @@ impl Storage {
                 completed_at INTEGER
             );
 
+            CREATE TABLE IF NOT EXISTS tmdb_cache (
+                namespace TEXT NOT NULL,
+                cache_key TEXT NOT NULL,
+                value_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (namespace, cache_key)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_watch_progress_updated_at ON watch_progress (updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_bookmarks_category ON bookmarks (category);
             CREATE INDEX IF NOT EXISTS idx_episode_progress_media ON episode_progress (media_id);
             CREATE INDEX IF NOT EXISTS idx_downloads_created_at ON downloads (created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_downloads_media_id ON downloads (media_id);
+            CREATE INDEX IF NOT EXISTS idx_tmdb_cache_updated_at ON tmdb_cache (updated_at);
             "#,
         )?;
 
@@ -1029,6 +1038,48 @@ impl Storage {
         )?;
         Ok(())
     }
+
+    /// Reads a cached TMDB JSON payload if present and fresher than `max_age_secs`.
+    pub fn get_tmdb_cache(&self, namespace: &str, key: &str, max_age_secs: i64) -> Option<String> {
+        let conn = self.conn.lock().ok()?;
+        let now = chrono::Utc::now().timestamp();
+        let cutoff = now - max_age_secs;
+        let res: Result<(String, i64), _> = conn.query_row(
+            "SELECT value_json, updated_at FROM tmdb_cache WHERE namespace = ?1 AND cache_key = ?2",
+            params![namespace, key],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        );
+        match res {
+            Ok((val, updated_at)) if updated_at >= cutoff => Some(val),
+            _ => None,
+        }
+    }
+
+    /// Upserts a TMDB JSON payload into persistent SQLite cache and bounds table size to 2500 rows.
+    pub fn set_tmdb_cache(&self, namespace: &str, key: &str, value_json: &str) {
+        let Ok(conn) = self.conn.lock() else { return };
+        let now = chrono::Utc::now().timestamp();
+        let _ = conn.execute(
+            "INSERT INTO tmdb_cache (namespace, cache_key, value_json, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(namespace, cache_key) DO UPDATE SET
+                value_json = excluded.value_json,
+                updated_at = excluded.updated_at",
+            params![namespace, key, value_json, now],
+        );
+        // Keep persistent cache compact (prune oldest rows if > 2500 entries)
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tmdb_cache", [], |row| row.get(0))
+            .unwrap_or(0);
+        if count > 2500 {
+            let _ = conn.execute(
+                "DELETE FROM tmdb_cache WHERE rowid IN (
+                    SELECT rowid FROM tmdb_cache ORDER BY updated_at ASC LIMIT 500
+                )",
+                [],
+            );
+        }
+    }
 }
 
 pub fn default_db_path() -> PathBuf {
@@ -1246,5 +1297,25 @@ mod tests {
         storage.delete_watch_progress("series_1").expect("delete");
         let empty_list = storage.get_episode_progress("series_1").expect("get ep progress");
         assert!(empty_list.is_empty());
+    }
+
+    #[test]
+    fn test_tmdb_persistent_cache_ttl() {
+        let storage = Storage::in_memory().expect("in memory db");
+        assert_eq!(storage.get_tmdb_cache("backdrop", "k1", 3600), None);
+
+        storage.set_tmdb_cache("backdrop", "k1", "\"https://image.tmdb.org/t/p/w1280/abc.jpg\"");
+        let hit = storage.get_tmdb_cache("backdrop", "k1", 3600);
+        assert_eq!(
+            hit.as_deref(),
+            Some("\"https://image.tmdb.org/t/p/w1280/abc.jpg\"")
+        );
+
+        // Expired when max_age_secs is negative (cutoff in the future)
+        assert_eq!(storage.get_tmdb_cache("backdrop", "k1", -10), None);
+
+        // Overwrite works cleanly
+        storage.set_tmdb_cache("backdrop", "k1", "null");
+        assert_eq!(storage.get_tmdb_cache("backdrop", "k1", 3600).as_deref(), Some("null"));
     }
 }
