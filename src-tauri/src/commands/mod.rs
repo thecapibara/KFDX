@@ -653,6 +653,8 @@ pub async fn get_media_details(
         }
     }
 
+    crate::parser::dedup::disambiguate_translator_names(&mut details.translators);
+
     {
         let mut cache = state.stream_cache.write().await;
         if cache.len() > 2000 {

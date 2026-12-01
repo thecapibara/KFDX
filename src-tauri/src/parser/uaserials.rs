@@ -726,7 +726,7 @@ impl UaserialsParser {
                             let is_active = translators.is_empty();
                             translators.push(Translator {
                                 id: new_id.clone(),
-                                name: format!("{} (UASerials)", raw_dub),
+                                name: raw_dub.to_string(),
                                 language: Some("Українська".to_string()),
                                 is_active,
                                 is_premium: false,
@@ -760,7 +760,7 @@ impl UaserialsParser {
                             let is_active = translators.is_empty();
                             translators.push(Translator {
                                 id: new_id.clone(),
-                                name: format!("{} (UASerials)", raw_dub),
+                                name: raw_dub.to_string(),
                                 language: Some("Українська".to_string()),
                                 is_active,
                                 is_premium: false,
@@ -824,7 +824,7 @@ impl UaserialsParser {
             let is_active = translators.is_empty();
             translators.push(Translator {
                 id: tid.clone(),
-                name: format!("{} (UASerials)", raw_dub),
+                name: raw_dub.to_string(),
                 language: Some("Українська".to_string()),
                 is_active,
                 is_premium: false,
@@ -850,8 +850,8 @@ impl UaserialsParser {
         if !matched_any && trimmed.starts_with("http") {
             let dub_name = fallback_dub
                 .filter(|s| !s.trim().is_empty())
-                .map(|s| format!("{} (UASerials)", s.trim()))
-                .unwrap_or_else(|| "UASerials (Українська)".to_string());
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|| "Українська".to_string());
             let tid = "uas:0".to_string();
             translators.push(Translator {
                 id: tid.clone(),
@@ -1197,8 +1197,8 @@ mod tests {
         let (trs, seas, eps, map, def) =
             UaserialsParser::parse_tortuga_embed(&html, None).expect("parse tortuga");
         assert_eq!(trs.len(), 2);
-        assert_eq!(trs[0].name, "ТакТребаПродакшн (UASerials)");
-        assert_eq!(trs[1].name, "Струґачка (UASerials)");
+        assert_eq!(trs[0].name, "ТакТребаПродакшн");
+        assert_eq!(trs[1].name, "Струґачка");
         assert_eq!(seas.len(), 1);
         assert_eq!(eps.len(), 1);
         let s0 = map.get("uas:0|1|1").expect("first dub stream");

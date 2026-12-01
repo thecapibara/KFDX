@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use regex::Regex;
 
-use crate::parser::models::{MediaCard, SearchItem};
+use crate::parser::models::{MediaCard, SearchItem, Translator};
 
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
 static PURE_YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(19|20)\d{2}$").unwrap());
@@ -282,6 +282,34 @@ pub fn interleave_tandem(a: Vec<MediaCard>, b: Vec<MediaCard>) -> Vec<MediaCard>
     deduplicate_cards(mixed)
 }
 
+/// Appends ` • Eneyida` / ` • UASerials` ONLY when two or more translators share the same normalized name.
+pub fn disambiguate_translator_names(translators: &mut [Translator]) {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for tr in translators.iter() {
+        let key = normalize_key_part(&tr.name);
+        if !key.is_empty() {
+            *counts.entry(key).or_insert(0) += 1;
+        }
+    }
+    for tr in translators.iter_mut() {
+        let key = normalize_key_part(&tr.name);
+        if counts.get(&key).copied().unwrap_or(0) > 1 {
+            let tag = if tr.id.starts_with("uas:") {
+                Some("UASerials")
+            } else if tr.id.starts_with("eneyida:") {
+                Some("Eneyida")
+            } else {
+                None
+            };
+            if let Some(provider) = tag {
+                if !tr.name.contains(provider) {
+                    tr.name = format!("{} • {}", tr.name, provider);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,5 +484,37 @@ mod tests {
         assert_eq!(merged[0].url, "https://eneyida.tv/100.html");
         assert_eq!(merged[1].url, "https://eneyida.tv/101.html");
         assert_eq!(merged[2].url, "https://uaserials.com/201.html");
+    }
+
+    #[test]
+    fn test_disambiguate_translator_names_only_labels_collisions() {
+        let mut translators = vec![
+            Translator {
+                id: "eneyida:0".to_string(),
+                name: "Дубляж".to_string(),
+                language: Some("uk".to_string()),
+                is_active: true,
+                is_premium: false,
+            },
+            Translator {
+                id: "uas:0".to_string(),
+                name: "Дубляж".to_string(),
+                language: Some("Українська".to_string()),
+                is_active: false,
+                is_premium: false,
+            },
+            Translator {
+                id: "uas:1".to_string(),
+                name: "Цікава Ідея".to_string(),
+                language: Some("Українська".to_string()),
+                is_active: false,
+                is_premium: false,
+            },
+        ];
+
+        disambiguate_translator_names(&mut translators);
+        assert_eq!(translators[0].name, "Дубляж • Eneyida");
+        assert_eq!(translators[1].name, "Дубляж • UASerials");
+        assert_eq!(translators[2].name, "Цікава Ідея");
     }
 }

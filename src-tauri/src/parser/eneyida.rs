@@ -342,7 +342,7 @@ impl EneyidaParser {
 
         if let Some(p_url) = player_url {
             if let Ok(p_html) = client.get_html(&p_url, Some(item_url)).await {
-                if let Some(parsed) = parse_playerjs_html(&p_html, "eneyida", "Eneyida (Українська)") {
+                if let Some(parsed) = parse_playerjs_html(&p_html, "eneyida", "Українська") {
                     translators = parsed.translators;
                     seasons = parsed.seasons;
                     episodes = parsed.episodes;
