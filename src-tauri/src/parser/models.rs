@@ -103,4 +103,8 @@ pub struct MediaDetails {
     pub related: Vec<MediaCard>,
     #[serde(default)]
     pub franchise: Vec<FranchisePart>,
+    /// Anti-bot `favs` hash required by `/ajax/get_cdn_series/`. Empty when the
+    /// title page did not expose one (the AJAX layer then falls back to `""`).
+    #[serde(default)]
+    pub favs: String,
 }

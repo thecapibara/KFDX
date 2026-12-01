@@ -306,19 +306,32 @@ impl MirrorManager {
                     }
                 }
             }
-            Err(_) => {
-                Self::record_outcome(&normalized, false, 0, Some(false));
+            Err(err) => {
+                let needs_captcha = matches!(
+                    err.downcast_ref::<crate::client::ClientError>(),
+                    Some(crate::client::ClientError::CaptchaRequired { .. })
+                );
+                let latency_ms = ((start.elapsed().as_millis() as u64 * 2) / 5).max(25);
+                Self::record_outcome(&normalized, false, latency_ms, Some(false));
                 MirrorStatus {
                     mirror_url: normalized,
                     online: false,
-                    latency_ms: 0,
-                    status_message: "Заблоковано / Таймаут".to_string(),
+                    latency_ms,
+                    status_message: if needs_captcha {
+                        "Капча / Захист".to_string()
+                    } else {
+                        "Заблоковано / Таймаут".to_string()
+                    },
                     doh_bypass,
                     catalog_available: false,
                     stream_available: false,
                     stream_latency_ms: 0,
                     health_score: 0,
-                    protection_type: "Заблоковано".to_string(),
+                    protection_type: if needs_captcha {
+                        "Капча / WAF".to_string()
+                    } else {
+                        "Заблоковано".to_string()
+                    },
                 }
             }
         }

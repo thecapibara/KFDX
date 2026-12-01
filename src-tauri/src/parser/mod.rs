@@ -48,6 +48,8 @@ static PART_YEAR_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".ye
 static PART_RATING_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".rating").unwrap());
 static PART_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a[href]").unwrap());
 static INIT_CDN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"sof\.tv\.initCDN(?:Movies|Series)Events\(\s*(\d+)\s*,\s*(\d+)").unwrap());
+static FAVS_JS_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""favs"\s*:\s*"([^"]*)""#).unwrap());
+static FAVS_INPUT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#favs").unwrap());
 static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-[^/]+\.html").unwrap());
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
 
@@ -525,6 +527,8 @@ impl RezkaParser {
 
         let franchise = Self::parse_franchise(&document, page_url, base_url);
 
+        let favs = Self::parse_favs_hash(&document, html);
+
         Ok(MediaDetails {
             id: media_id,
             url: page_url.to_string(),
@@ -542,7 +546,32 @@ impl RezkaParser {
             initial_streams,
             related,
             franchise,
+            favs,
         })
+    }
+
+    /// Extracts the `favs` hash that HDRezka expects in `/ajax/get_cdn_series/`.
+    ///
+    /// It appears either as a hidden input (`<input id="favs" value="...">`) or
+    /// inside the inline `ctl`/`sof` init script as `"favs":"..."`. Missing hash
+    /// yields an empty string (the AJAX request then sends `favs=""`, as before).
+    pub fn parse_favs_hash(document: &Html, html: &str) -> String {
+        if let Some(value) = document
+            .select(&FAVS_INPUT_SEL)
+            .next()
+            .and_then(|el| el.value().attr("value"))
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            return value;
+        }
+
+        FAVS_JS_RE
+            .captures(html)
+            .and_then(|cap| cap.get(1))
+            .map(|m| m.as_str().trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_default()
     }
 
     /// Lightweight fallback to extract just the cover poster from an HDRezka page when TMDB has no match.
@@ -732,6 +761,9 @@ impl RezkaParser {
     }
 
     /// Fetches stream URL for movie or series episode via /ajax/get_cdn_series/
+    ///
+    /// Kept for backwards compatibility (no `favs` hash available) — delegates to
+    /// [`Self::get_stream_with_favs`] with an empty hash.
     pub async fn get_stream(
         client: &HttpClient,
         base_url: &str,
@@ -742,6 +774,35 @@ impl RezkaParser {
         is_series: bool,
         referer_url: &str,
     ) -> Result<StreamData, Box<dyn std::error::Error + Send + Sync>> {
+        Self::get_stream_with_favs(
+            client,
+            base_url,
+            media_id,
+            translator_id,
+            season,
+            episode,
+            is_series,
+            referer_url,
+            "",
+        )
+        .await
+    }
+
+    /// Fetches stream URL for movie or series episode via /ajax/get_cdn_series/,
+    /// sending the `favs` hash parsed from the title page (see
+    /// [`Self::parse_favs_hash`]) instead of the previously hardcoded `""`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn get_stream_with_favs(
+        client: &HttpClient,
+        base_url: &str,
+        media_id: &str,
+        translator_id: Option<&str>,
+        season: Option<i32>,
+        episode: Option<i32>,
+        is_series: bool,
+        referer_url: &str,
+        favs: &str,
+    ) -> Result<StreamData, Box<dyn std::error::Error + Send + Sync>> {
         let base = base_url.trim_end_matches('/');
         let active_referer = Self::rewrite_to_mirror(referer_url, base_url);
         let timestamp = Utc::now().timestamp_millis();
@@ -750,6 +811,7 @@ impl RezkaParser {
         let trans_id = translator_id.unwrap_or("");
         let season_str = season.map(|s| s.to_string()).unwrap_or_default();
         let episode_str = episode.map(|e| e.to_string()).unwrap_or_default();
+        let favs = favs.trim();
 
         let form_params: Vec<(&str, &str)> = if is_series {
             vec![
@@ -758,7 +820,7 @@ impl RezkaParser {
                 ("season", &season_str),
                 ("episode", &episode_str),
                 ("action", "get_stream"),
-                ("favs", ""),
+                ("favs", favs),
             ]
         } else {
             vec![
@@ -768,7 +830,7 @@ impl RezkaParser {
                 ("is_ads", "0"),
                 ("is_director", "0"),
                 ("action", "get_movie"),
-                ("favs", ""),
+                ("favs", favs),
             ]
         };
 
@@ -834,7 +896,10 @@ impl RezkaParser {
         Ok(stream_data)
     }
 
-    /// Fetches series episodes matrix when switching translators
+    /// Fetches series episodes matrix when switching translators.
+    ///
+    /// Kept for backwards compatibility — delegates to
+    /// [`Self::get_episodes_with_favs`] with an empty `favs` hash.
     pub async fn get_episodes(
         client: &HttpClient,
         base_url: &str,
@@ -842,16 +907,30 @@ impl RezkaParser {
         translator_id: &str,
         referer_url: &str,
     ) -> Result<(Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>), Box<dyn std::error::Error + Send + Sync>> {
+        Self::get_episodes_with_favs(client, base_url, media_id, translator_id, referer_url, "").await
+    }
+
+    /// Fetches series episodes matrix when switching translators, sending the
+    /// `favs` hash parsed from the title page.
+    pub async fn get_episodes_with_favs(
+        client: &HttpClient,
+        base_url: &str,
+        media_id: &str,
+        translator_id: &str,
+        referer_url: &str,
+        favs: &str,
+    ) -> Result<(Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>), Box<dyn std::error::Error + Send + Sync>> {
         let base = base_url.trim_end_matches('/');
         let active_referer = Self::rewrite_to_mirror(referer_url, base_url);
         let timestamp = Utc::now().timestamp_millis();
         let ajax_url = format!("{}/ajax/get_cdn_series/?t={}", base, timestamp);
+        let favs = favs.trim();
 
         let form_params = [
             ("id", media_id),
             ("translator_id", translator_id),
             ("action", "get_episodes"),
-            ("favs", ""),
+            ("favs", favs),
         ];
 
         let response_text = client.post_ajax(&ajax_url, &form_params, Some(&active_referer)).await?;
@@ -1085,6 +1164,38 @@ mod tests {
                 .unwrap_or(false);
 
         assert!(is_premium);
+    }
+
+    #[test]
+    fn test_parse_favs_hash_from_input() {
+        let html = r#"
+        <div class="b-post__title"><h1>Фільм</h1></div>
+        <input type="hidden" id="favs" value="a1b2c3d4e5f6" />
+        "#;
+        let document = Html::parse_document(html);
+        assert_eq!(RezkaParser::parse_favs_hash(&document, html), "a1b2c3d4e5f6");
+
+        let details = RezkaParser::parse_media_details(
+            html,
+            "https://rezka-tv.org/films/777-film.html",
+            "https://rezka-tv.org",
+        )
+        .expect("parse details");
+        assert_eq!(details.favs, "a1b2c3d4e5f6");
+    }
+
+    #[test]
+    fn test_parse_favs_hash_from_js_and_missing() {
+        let js_html = r#"
+        <div class="b-post__title"><h1>Серіал</h1></div>
+        <script>sof.tv.initCDN = {"id":"1","favs":"deadbeefcafe","translator_id":"2"};</script>
+        "#;
+        let document = Html::parse_document(js_html);
+        assert_eq!(RezkaParser::parse_favs_hash(&document, js_html), "deadbeefcafe");
+
+        let plain_html = r#"<div class="b-post__title"><h1>Без хеша</h1></div>"#;
+        let plain_doc = Html::parse_document(plain_html);
+        assert_eq!(RezkaParser::parse_favs_hash(&plain_doc, plain_html), "");
     }
 
     #[test]

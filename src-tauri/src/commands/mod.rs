@@ -489,23 +489,135 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
 
 #[tauri::command]
 pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppState>, mirror_url: Option<String>) -> Result<(), String> {
-    let target_url = if let Some(url) = mirror_url {
-        url
-    } else {
-        state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let raw_url = match mirror_url {
+        Some(url) => url,
+        None => state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror,
     };
+    let target_url = MirrorManager::normalize_url(&raw_url);
+
+    // A second click focuses the existing bridge instead of erroring out.
+    if let Some(existing) = app_handle.get_webview_window(CAPTCHA_WINDOW_LABEL) {
+        let _ = existing.set_focus();
+        return Ok(());
+    }
 
     let parsed_url: url::Url = target_url.parse().map_err(|e: url::ParseError| e.to_string())?;
     let window_url = WebviewUrl::External(parsed_url);
 
-    WebviewWindowBuilder::new(&app_handle, "captcha_bridge", window_url)
+    let window = WebviewWindowBuilder::new(&app_handle, CAPTCHA_WINDOW_LABEL, window_url)
         .title("RDX — Перевірка захисту")
         .inner_size(860.0, 680.0)
         .resizable(true)
+        // The WebView MUST present the same User-Agent as our reqwest client,
+        // otherwise the cf_clearance solved here is bound to a different UA and
+        // every subsequent Rust request gets 403.
+        .user_agent(crate::client::DEFAULT_USER_AGENT)
         .build()
         .map_err(|e| format!("Failed to open captcha window: {}", e))?;
 
+    let client = state.client.clone();
+    let mirror = target_url;
+    let handled = std::sync::Arc::new(AtomicBool::new(false));
+
+    let app_for_event = app_handle.clone();
+    let client_for_event = client.clone();
+    let mirror_for_event = mirror.clone();
+    let window_for_event = window.clone();
+    let handled_for_event = handled.clone();
+
+    window.on_window_event(move |event| match event {
+        // CloseRequested fires *before* the WebView is torn down, so cookies are
+        // still readable. We hold the window open until extraction completes.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if handled_for_event.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            api.prevent_close();
+
+            let app = app_for_event.clone();
+            let client = client_for_event.clone();
+            let mirror = mirror_for_event.clone();
+            let window = window_for_event.clone();
+            tauri::async_runtime::spawn(async move {
+                finalize_captcha_bridge(&app, &client, &mirror, Some(&window)).await;
+                let _ = window.destroy();
+            });
+        }
+        // Fallback: destroyed by other means (e.g. OS close, destroy from JS).
+        tauri::WindowEvent::Destroyed => {
+            if handled_for_event.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let app = app_for_event.clone();
+            let client = client_for_event.clone();
+            let mirror = mirror_for_event.clone();
+            tauri::async_runtime::spawn(async move {
+                finalize_captcha_bridge(&app, &client, &mirror, None).await;
+            });
+        }
+        _ => {}
+    });
+
     Ok(())
+}
+
+const CAPTCHA_WINDOW_LABEL: &str = "captcha_bridge";
+
+/// Harvests the anti-bot cookies from the Captcha Bridge WebView, persists them,
+/// notifies the UI and re-checks the mirror.
+///
+/// `window` is `None` when the bridge was already destroyed (nothing to read);
+/// the mirror is still re-checked so the UI gets a fresh status.
+async fn finalize_captcha_bridge(
+    app: &AppHandle,
+    client: &HttpClient,
+    mirror: &str,
+    window: Option<&tauri::WebviewWindow>,
+) {
+    use tauri::Emitter;
+
+    let parsed = url::Url::parse(mirror).ok();
+    let domain = parsed
+        .as_ref()
+        .and_then(|u| u.host_str())
+        .unwrap_or_default()
+        .to_string();
+
+    let mut cookies_count = 0usize;
+    if let (Some(window), Some(url)) = (window, parsed) {
+        // `cookies_for_url` is a blocking (and on Windows potentially deadlocking
+        // inside sync handlers) call — keep it off the async worker thread.
+        let window = window.clone();
+        match tokio::task::spawn_blocking(move || window.cookies_for_url(url)).await {
+            Ok(Ok(cookies)) => {
+                for cookie in cookies {
+                    if crate::client::is_session_cookie(cookie.name()) {
+                        client
+                            .cookie_store()
+                            .set_cookie(&domain, cookie.name(), cookie.value());
+                        cookies_count += 1;
+                    }
+                }
+            }
+            Ok(Err(e)) => eprintln!("[RDX Captcha] cookie extraction failed: {}", e),
+            Err(e) => eprintln!("[RDX Captcha] cookie extraction task failed: {}", e),
+        }
+    }
+
+    let _ = app.emit(
+        "captcha-solved",
+        serde_json::json!({
+            "mirror": mirror,
+            "cookies_count": cookies_count,
+        }),
+    );
+
+    // Re-check the mirror with the freshly merged cookies so the UI can drop the
+    // "captcha required" banner immediately.
+    let status = MirrorManager::check_mirror_status(client, mirror).await;
+    let _ = app.emit("mirror-status-updated", &status);
 }
 
 // ==================== Parser & Streaming Commands ====================
@@ -779,8 +891,12 @@ pub async fn get_stream(
     } else {
         // Step A (Session Warmup on current mirror)
         let warmup_details = RezkaParser::get_media_details(&state.client, &mirror, &referer_url).await.ok();
+        let warmup_favs = warmup_details
+            .as_ref()
+            .map(|d| d.favs.clone())
+            .unwrap_or_default();
         let retry_start = std::time::Instant::now();
-        let step_a_res = RezkaParser::get_stream(
+        let step_a_res = RezkaParser::get_stream_with_favs(
             &state.client,
             &mirror,
             &media_id,
@@ -789,6 +905,7 @@ pub async fn get_stream(
             episode,
             is_series,
             &referer_url,
+            &warmup_favs,
         )
         .await;
 
@@ -808,8 +925,12 @@ pub async fn get_stream(
             MirrorManager::record_outcome(&mirror, false, 0, Some(false));
             if let Some(new_mirror) = failover_to_best_mirror(&state, &mirror).await {
                 let new_warmup_details = RezkaParser::get_media_details(&state.client, &new_mirror, &referer_url).await.ok();
+                let new_warmup_favs = new_warmup_details
+                    .as_ref()
+                    .map(|d| d.favs.clone())
+                    .unwrap_or_default();
                 let step_b_start = std::time::Instant::now();
-                let step_b_res = RezkaParser::get_stream(
+                let step_b_res = RezkaParser::get_stream_with_favs(
                     &state.client,
                     &new_mirror,
                     &media_id,
@@ -818,6 +939,7 @@ pub async fn get_stream(
                     episode,
                     is_series,
                     &referer_url,
+                    &new_warmup_favs,
                 )
                 .await;
 
@@ -874,12 +996,19 @@ pub async fn get_episodes(
             MirrorManager::record_outcome(&mirror, false, 0, None);
             if let Some(new_mirror) = failover_to_best_mirror(&state, &mirror).await {
                 let retry_start = std::time::Instant::now();
-                match RezkaParser::get_episodes(
+                // Pull the title-page `favs` hash, which HDRezka requires for
+                // `/ajax/get_cdn_series/` on some mirrors.
+                let favs = RezkaParser::get_media_details(&state.client, &new_mirror, &referer_url)
+                    .await
+                    .map(|d| d.favs)
+                    .unwrap_or_default();
+                match RezkaParser::get_episodes_with_favs(
                     &state.client,
                     &new_mirror,
                     &media_id,
                     &translator_id,
                     &referer_url,
+                    &favs,
                 )
                 .await
                 {

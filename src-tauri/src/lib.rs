@@ -68,6 +68,19 @@ pub fn run() {
             let state: tauri::State<AppState> = app.state();
             state.mpris.init(&app.handle());
 
+            // 1b. Bridge the anti-bot layer to the UI: emit `captcha-required`
+            // whenever a Cloudflare managed challenge blocks a request.
+            {
+                use tauri::Emitter;
+                let handle = app.handle().clone();
+                state.client.set_captcha_notifier(move |mirror| {
+                    let _ = handle.emit(
+                        "captcha-required",
+                        serde_json::json!({ "mirror": mirror }),
+                    );
+                });
+            }
+
             // 2. Play instant boot chime if enabled (native PipeWire/PulseAudio/ALSA)
             let startup_sound_enabled = state
                 .storage
