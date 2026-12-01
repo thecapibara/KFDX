@@ -6,7 +6,7 @@ use crate::client::HttpClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
 use crate::mirror::{MirrorManager, MirrorStatus};
 use crate::parser::{
-    EpisodeTab, MediaCard, MediaDetails, RezkaParser, SearchItem, SeasonTab, StreamData,
+    EpisodeTab, MediaCard, MediaDetails, SearchItem, SeasonTab, StreamData,
 };
 use crate::storage::{AppSettings, Bookmark, DownloadItem, EpisodeProgress, Storage, WatchProgress};
 
@@ -418,30 +418,6 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
 
 // ==================== Parser & Streaming Commands ====================
 
-fn is_uaserials_active(state: &AppState) -> bool {
-    state
-        .storage
-        .get_settings()
-        .map(|s| s.active_mirror.contains("uaserials."))
-        .unwrap_or(false)
-}
-
-fn interleave_and_dedup(
-    en_cards: Vec<MediaCard>,
-    uas_cards: Vec<MediaCard>,
-    uaserials_first: bool,
-) -> Vec<MediaCard> {
-    use crate::parser::dedup::deduplicate_cards;
-
-    let (mut first, second) = if uaserials_first {
-        (uas_cards, en_cards)
-    } else {
-        (en_cards, uas_cards)
-    };
-    first.extend(second);
-    deduplicate_cards(first)
-}
-
 #[tauri::command]
 pub async fn get_home_catalog(
     state: State<'_, AppState>,
@@ -452,7 +428,6 @@ pub async fn get_home_catalog(
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uaserials_first = is_uaserials_active(&state);
     let (en_res, uas_films, uas_series, uas_cartoons, uas_anime) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
@@ -521,10 +496,9 @@ pub async fn get_home_catalog(
         }
     }
 
-    let combined = interleave_and_dedup(
+    let combined = crate::parser::dedup::interleave_tandem(
         en_res.unwrap_or_default(),
         uas_cards,
-        uaserials_first,
     );
 
     if combined.is_empty() {
@@ -545,7 +519,6 @@ pub async fn get_category_catalog(
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uaserials_first = is_uaserials_active(&state);
     let (en_res, uas_res) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
@@ -572,10 +545,9 @@ pub async fn get_category_catalog(
         eprintln!("[UDX] UASerials category '{}' error: {}", category, e);
     }
 
-    Ok(interleave_and_dedup(
+    Ok(crate::parser::dedup::interleave_tandem(
         en_res.unwrap_or_default(),
         uas_res.unwrap_or_default(),
-        uaserials_first,
     ))
 }
 
@@ -587,7 +559,6 @@ pub async fn search_media(
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uaserials_first = is_uaserials_active(&state);
     let (en_res, uas_res) = tokio::join!(
         EneyidaParser::search_media(&state.client, ENEYIDA_BASE, &query),
         UaserialsParser::search_media(&state.client, UASERIALS_BASE, &query)
@@ -600,10 +571,9 @@ pub async fn search_media(
         eprintln!("[UDX] UASerials search '{}' error: {}", query, e);
     }
 
-    Ok(interleave_and_dedup(
+    Ok(crate::parser::dedup::interleave_tandem(
         en_res.unwrap_or_default(),
         uas_res.unwrap_or_default(),
-        uaserials_first,
     ))
 }
 
@@ -620,23 +590,35 @@ pub async fn search_autocomplete(
         UaserialsParser::search_autocomplete(&state.client, UASERIALS_BASE, &query)
     );
 
-    let mut combined = en_res.unwrap_or_default();
-    let mut seen_titles: std::collections::HashSet<String> = combined
-        .iter()
-        .map(|s| s.title.to_lowercase())
-        .collect();
-
-    if let Ok(uas_items) = uas_res {
-        for item in uas_items {
-            if seen_titles.insert(item.title.to_lowercase()) {
-                combined.push(item);
-            }
-        }
-    } else if let Err(ref e) = uas_res {
+    if let Err(ref e) = en_res {
+        eprintln!("[UDX] Eneyida autocomplete '{}' error: {}", query, e);
+    }
+    if let Err(ref e) = uas_res {
         eprintln!("[UDX] UASerials autocomplete '{}' error: {}", query, e);
     }
 
-    Ok(combined.into_iter().take(10).collect())
+    let mut it_en = en_res.unwrap_or_default().into_iter();
+    let mut it_uas = uas_res.unwrap_or_default().into_iter();
+    let mut combined = Vec::with_capacity(10);
+    let mut seen_titles = std::collections::HashSet::new();
+
+    while combined.len() < 10 {
+        let next_en = it_en.next();
+        let next_uas = it_uas.next();
+        if next_en.is_none() && next_uas.is_none() {
+            break;
+        }
+        for candidate in [next_en, next_uas].into_iter().flatten() {
+            if combined.len() >= 10 {
+                break;
+            }
+            if seen_titles.insert(candidate.title.to_lowercase()) {
+                combined.push(candidate);
+            }
+        }
+    }
+
+    Ok(combined)
 }
 
 async fn fetch_provider_details(
@@ -1023,35 +1005,17 @@ pub async fn get_franchise_posters(
     items: Vec<FranchisePosterQuery>,
     state: State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, String>, String> {
-    let mirror = state
-        .storage
-        .get_settings()
-        .map(|s| s.active_mirror)
-        .unwrap_or_default();
-
     let tmdb_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
-    let rezka_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
     let mut set = tokio::task::JoinSet::new();
 
     for item in items.into_iter().take(60) {
         let tmdb = state.tmdb.clone();
-        let client = state.client.clone();
-        let mirror_clone = mirror.clone();
         let tmdb_permit_sem = tmdb_sem.clone();
-        let rezka_permit_sem = rezka_sem.clone();
         set.spawn(async move {
-            let mut poster = {
+            let poster = {
                 let _permit = tmdb_permit_sem.acquire_owned().await.ok();
                 tmdb.get_poster(&item.title, item.year.as_deref()).await
             };
-            if poster.is_none() {
-                if let Some(ref item_url) = item.url {
-                    if !mirror_clone.is_empty() && !item_url.is_empty() {
-                        let _permit = rezka_permit_sem.acquire_owned().await.ok();
-                        poster = RezkaParser::get_poster_from_page(&client, &mirror_clone, item_url).await;
-                    }
-                }
-            }
             (item.id, poster)
         });
     }
@@ -1074,15 +1038,8 @@ pub async fn get_tmdb_recommendations(
     exclude_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<MediaCard>, String> {
-    let mirror = state
-        .storage
-        .get_settings()
-        .map_err(|e| e.to_string())?
-        .active_mirror;
-
     let cache_key = format!(
-        "{}:{}:{}:{}:{}",
-        mirror,
+        "tandem:{}:{}:{}:{}",
         title.trim(),
         orig_title.as_deref().unwrap_or("").trim(),
         year.as_deref().unwrap_or("").trim(),
@@ -1112,19 +1069,31 @@ pub async fn get_tmdb_recommendations(
 
     for (idx, rec) in recs.into_iter().enumerate() {
         let client = state.client.clone();
-        let mirror_clone = mirror.clone();
         let exclude_clone = exclude.clone();
         let expected_type = media_type.clone();
 
         join_set.spawn(async move {
-            let mut results = RezkaParser::search_media(&client, &mirror_clone, &rec.title)
-                .await
-                .unwrap_or_default();
+            use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+            use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
+
+            let (en_res, uas_res) = tokio::join!(
+                EneyidaParser::search_media(&client, ENEYIDA_BASE, &rec.title),
+                UaserialsParser::search_media(&client, UASERIALS_BASE, &rec.title)
+            );
+            let mut results = crate::parser::dedup::interleave_tandem(
+                en_res.unwrap_or_default(),
+                uas_res.unwrap_or_default(),
+            );
             if results.is_empty() {
                 if let Some(ref orig) = rec.orig_title {
-                    results = RezkaParser::search_media(&client, &mirror_clone, orig)
-                        .await
-                        .unwrap_or_default();
+                    let (en_orig, uas_orig) = tokio::join!(
+                        EneyidaParser::search_media(&client, ENEYIDA_BASE, orig),
+                        UaserialsParser::search_media(&client, UASERIALS_BASE, orig)
+                    );
+                    results = crate::parser::dedup::interleave_tandem(
+                        en_orig.unwrap_or_default(),
+                        uas_orig.unwrap_or_default(),
+                    );
                 }
             }
 
@@ -1133,9 +1102,13 @@ pub async fn get_tmdb_recommendations(
                     return false;
                 }
                 if let Some(ref exp_t) = expected_type {
-                    let is_card_series = card.entity_type.to_lowercase().contains("сериал")
-                        || card.entity_type.to_lowercase().contains("серіал")
-                        || card.url.contains("/series/");
+                    let et_low = card.entity_type.to_lowercase();
+                    let is_card_series = et_low.contains("серіал")
+                        || et_low.contains("сериал")
+                        || card.series_info.is_some()
+                        || card.url.contains("/series/")
+                        || (card.url.ends_with(".html")
+                            && (card.url.contains("-s20") || card.url.contains("-s19")));
                     if exp_t == "tv" && !is_card_series {
                         return false;
                     }

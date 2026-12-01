@@ -30,7 +30,6 @@ import {
   Maximize,
   ChevronRight,
   ArrowLeft,
-  Crown,
   Sparkles,
   Zap,
   AlertCircle,
@@ -113,20 +112,6 @@ interface VideoPlayerProps {
     translatorId: string
   ) => Promise<{ ok: boolean; shortBadge?: string; detailText?: string } | void> | void;
   startFullscreen?: boolean;
-  hidePremium?: boolean;
-}
-
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
 }
 
 function formatTime(seconds: number): string {
@@ -233,7 +218,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   onEpisodeChange,
   onTranslatorChange,
   startFullscreen = false,
-  hidePremium = false,
 }) => {
   const isMiniMode = mode === "os_pip" || mode === "docked";
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -297,7 +281,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [preferredQualityLabel, setPreferredQualityLabel] = useState<string>(() => {
     try {
       const saved = localStorage.getItem("rdx_preferred_quality");
-      if (saved && saved.trim()) return saved;
+      if (saved && saved.trim()) {
+        return saved.toLowerCase().includes("ultra") ? "1080p" : saved;
+      }
     } catch {}
     return "720p";
   });
@@ -312,12 +298,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     api
       .getSettings()
       .then((s) => {
-        if (
-          s.preferred_quality &&
-          s.preferred_quality.trim() &&
-          !s.preferred_quality.toLowerCase().includes("ultra")
-        ) {
-          setPreferredQualityLabel(s.preferred_quality);
+        if (s.preferred_quality && s.preferred_quality.trim()) {
+          setPreferredQualityLabel(
+            s.preferred_quality.toLowerCase().includes("ultra") ? "1080p" : s.preferred_quality
+          );
         }
       })
       .catch(() => {});
@@ -359,12 +343,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [activeSeason]);
 
-  const visibleTranslators = useMemo(() => {
-    const all = details.translators || [];
-    if (!hidePremium) return all;
-    const nonPrem = all.filter((t) => !t.is_premium);
-    return nonPrem.length > 0 ? nonPrem : all;
-  }, [details.translators, hidePremium]);
+  const visibleTranslators = useMemo(
+    () => details.translators || [],
+    [details.translators]
+  );
 
   // Active Translator
   const currentTranslator =
@@ -502,12 +484,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         <span className="truncate flex items-center gap-1.5 min-w-0">
           {isUkr && <UaFlag />}
           <span className="truncate">{t.name}</span>
-          {t.is_premium && (
-            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-0.5 shrink-0">
-              <Crown className="w-2.5 h-2.5 text-amber-400" />
-              PREM
-            </span>
-          )}
         </span>
         {isChecking ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400 shrink-0" />
@@ -1609,38 +1585,29 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     initialStreams,
   ]);
 
-  const visibleQualities = useMemo(() => {
-    const all = streamData?.qualities || [];
-    if (!hidePremium) return all;
-    const nonPrem = all.filter((q) => !isPremiumQuality(q.label));
-    return nonPrem.length > 0 ? nonPrem : all;
-  }, [streamData?.qualities, hidePremium]);
+  const visibleQualities = useMemo(
+    () => streamData?.qualities || [],
+    [streamData?.qualities]
+  );
 
-  // When streamData arrives, pick user's saved quality (or 720p in Eco Mode, avoiding Premium-only 1080p Ultra unless explicitly chosen)
+  // When streamData arrives, pick user's saved quality (or 720p in Eco Mode)
   useEffect(() => {
     if (visibleQualities.length === 0) return;
 
-    const rawTarget =
+    const targetLabel =
       selectedQuality?.label ||
       (labs.ecoActive ? "720p" : preferredQualityLabel || "720p");
-    const targetLabel =
-      hidePremium && isPremiumQuality(rawTarget) ? "" : rawTarget;
 
     const preferred =
       (targetLabel ? visibleQualities.find((q) => q.label === targetLabel) : undefined) ||
       (!labs.ecoActive ? visibleQualities.find((q) => q.label === "1080p") : undefined) ||
       visibleQualities.find((q) => q.label === "720p") ||
       visibleQualities.find((q) => q.label === "480p") ||
-      visibleQualities.find(
-        (q) =>
-          q.label === streamData?.default_quality &&
-          !isPremiumQuality(q.label)
-      ) ||
-      visibleQualities.find((q) => !isPremiumQuality(q.label)) ||
+      visibleQualities.find((q) => q.label === streamData?.default_quality) ||
       visibleQualities[0];
 
     setSelectedQuality(preferred);
-  }, [visibleQualities, streamData?.default_quality, preferredQualityLabel, hidePremium]);
+  }, [visibleQualities, streamData?.default_quality, preferredQualityLabel]);
 
   // Attach stream to video
   useEffect(() => {
@@ -3719,32 +3686,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                       <span>•</span>
                       <span className="inline-flex items-center gap-1.5">
                         <span>{currentTranslator?.name}</span>
-                        {currentTranslator?.is_premium && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider">
-                            <Crown className="w-2.5 h-2.5 text-amber-400" />
-                            PREMIUM
-                          </span>
-                        )}
                       </span>
                       {selectedQuality && (
                         <>
                           <span>•</span>
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 font-mono text-[11px]">
-                            {isPremiumQuality(selectedQuality.label) && (
-                              <Crown className="w-3 h-3 text-amber-400 fill-amber-400/25 flex-shrink-0" />
-                            )}
                             <span>{selectedQuality.label}</span>
                           </span>
                         </>
                       )}
                     </div>
-
-                    {(currentTranslator?.is_premium || streamData?.is_premium) && (
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-950/95 border border-amber-500/40 text-amber-200 text-xs shadow-xl mt-1">
-                        <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>Ця озвучка доступна лише з Premium (сайт транслює промо-ролик із QR-кодом)</span>
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -4100,9 +4051,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           <strong className="text-zinc-100 max-w-[80px] sm:max-w-[120px] truncate inline-block align-bottom font-medium">
                             {currentTranslator?.name}
                           </strong>
-                          {currentTranslator?.is_premium && (
-                            <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          )}
                           <ChevronDown className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
                         </button>
 
@@ -4170,11 +4118,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         }}
                         className="h-10 flex items-center gap-1.5 px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-white text-xs font-semibold border border-white/15 cursor-pointer flex-shrink-0"
                       >
-                        {isPremiumQuality(selectedQuality?.label) ? (
-                          <Crown className="w-4 h-4 text-amber-400 fill-amber-400/25" />
-                        ) : (
-                          <Settings className="w-4 h-4" />
-                        )}
+                        <Settings className="w-4 h-4" />
                         <span>{selectedQuality?.label || "Якість"}</span>
                       </button>
 
@@ -4184,7 +4128,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                             Якість відео
                           </div>
                           {visibleQualities.map((q) => {
-                            const isPrem = isPremiumQuality(q.label);
                             return (
                               <button
                                 key={q.label}
@@ -4198,11 +4141,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                               >
                                 <span className="flex items-center gap-1.5">
                                   <span>{q.label}</span>
-                                  {isPrem && (
-                                    <span title="Premium якість" className="inline-flex">
-                                      <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400/25 flex-shrink-0" />
-                                    </span>
-                                  )}
                                 </span>
                                 {selectedQuality?.label === q.label && (
                                   <Check className="w-3.5 h-3.5 flex-shrink-0" />
@@ -4459,9 +4397,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     <span className="truncate">Якість відео</span>
                   </div>
                   <div className="flex items-center gap-1 text-[11px] text-zinc-400 font-medium font-mono">
-                    {isPremiumQuality(selectedQuality?.label) && (
-                      <Crown className="w-3 h-3 text-amber-400 fill-amber-400/25 flex-shrink-0" />
-                    )}
                     <span>{selectedQuality?.label || "Auto"}</span>
                     <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
                   </div>
@@ -4836,7 +4771,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               <div className="h-px bg-white/10 my-1 mx-2" />
               {visibleQualities.map((q) => {
                 const isSelected = selectedQuality?.label === q.label;
-                const isPrem = isPremiumQuality(q.label);
                 return (
                   <button
                     key={q.label}
@@ -4851,11 +4785,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   >
                     <span className="flex items-center gap-1.5">
                       <span>{q.label}</span>
-                      {isPrem && (
-                        <span title="Premium якість" className="inline-flex">
-                          <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400/25 flex-shrink-0" />
-                        </span>
-                      )}
                     </span>
                     {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
                   </button>

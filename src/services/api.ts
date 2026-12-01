@@ -22,11 +22,6 @@ const isTauri =
 const MOCK_STREAM_DATA: StreamData = {
   qualities: [
     {
-      label: "1080p Ultra",
-      hls_url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      mp4_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-    },
-    {
       label: "1080p",
       hls_url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
       mp4_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
@@ -46,7 +41,7 @@ const MOCK_STREAM_DATA: StreamData = {
   subtitles: [
     {
       label: "Українські (Оригінал)",
-      url: "data:text/vtt;charset=utf-8,WEBVTT%0A%0A1%0A00%3A00%3A01.000%20--%3E%2000%3A00%3A05.000%0A%D0%9F%D1%80%D0%B8%D1%94%D0%BC%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B3%D0%BB%D1%8F%D0%B4%D1%83%20%D0%B2%20RDX!",
+      url: "data:text/vtt;charset=utf-8,WEBVTT%0A%0A1%0A00%3A00%3A01.000%20--%3E%2000%3A00%3A05.000%0A%D0%9F%D1%80%D0%B8%D1%94%D0%BC%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B3%D0%BB%D1%8F%D0%B4%D1%83%20%D0%B2%20UDX!",
     },
   ],
   thumbnails: null,
@@ -55,7 +50,7 @@ const MOCK_STREAM_DATA: StreamData = {
 const MOCK_CATALOG: MediaCard[] = [
   {
     id: "68352",
-    url: "https://rezka-tv.org/films/fiction/68352-dyuna-chastina-druga-2024.html",
+    url: "https://eneyida.tv/films/68352-dyuna-chastina-druga-2024.html",
     title: "Дюна: Частина друга",
     poster: "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg",
     entity_type: "movie",
@@ -65,7 +60,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "54231",
-    url: "https://rezka-tv.org/series/drama/54231-ostanni-z-nas-2023.html",
+    url: "https://uaserials.com/54231-ostanni-z-nas-s2023.html",
     title: "Останні з нас",
     poster: "https://image.tmdb.org/t/p/w500/uKvVjHNqB5VmOrdxqAt2V7JMrRI.jpg",
     entity_type: "series",
@@ -75,7 +70,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "72140",
-    url: "https://rezka-tv.org/films/action/72140-dedpul-i-rosomaha-2024.html",
+    url: "https://eneyida.tv/films/72140-dedpul-i-rosomaha-2024.html",
     title: "Дедпул і Росомаха",
     poster: "https://image.tmdb.org/t/p/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg",
     entity_type: "movie",
@@ -85,7 +80,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "47231",
-    url: "https://rezka-tv.org/series/fiction/47231-dim-drakona-2022.html",
+    url: "https://uaserials.com/47231-dim-drakona-s2022.html",
     title: "Дім Дракона",
     poster: "https://image.tmdb.org/t/p/w500/7QMsOTMUswlwxJP0rTTZfmz2tX2.jpg",
     entity_type: "series",
@@ -95,7 +90,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "61245",
-    url: "https://rezka-tv.org/cartoons/comedy/61245-dumkami-navivorit-2-2024.html",
+    url: "https://eneyida.tv/cartoons/61245-dumkami-navivorit-2-2024.html",
     title: "Думками навиворіт 2",
     poster: "https://image.tmdb.org/t/p/w500/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg",
     entity_type: "cartoon",
@@ -105,7 +100,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "52119",
-    url: "https://rezka-tv.org/animation/action/52119-solo-leveling-2024.html",
+    url: "https://uaserials.com/52119-solo-leveling-s2024.html",
     title: "Підняття рівня поодинці",
     poster: "https://image.tmdb.org/t/p/w500/geCRueV3ElhRTr0xtJuPxJ8ZXq5.jpg",
     entity_type: "anime",
@@ -115,7 +110,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "59124",
-    url: "https://rezka-tv.org/films/action/59124-gladiator-2-2024.html",
+    url: "https://eneyida.tv/films/59124-gladiator-2-2024.html",
     title: "Гладіатор 2",
     poster: "https://image.tmdb.org/t/p/w500/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg",
     entity_type: "movie",
@@ -125,7 +120,7 @@ const MOCK_CATALOG: MediaCard[] = [
   },
   {
     id: "44120",
-    url: "https://rezka-tv.org/series/comedy/44120-vedmid-the-bear-2022.html",
+    url: "https://uaserials.com/44120-vedmid-the-bear-s2022.html",
     title: "Ведмідь (The Bear)",
     poster: "https://image.tmdb.org/t/p/w500/53PecQn75727h6k1q3lU7P2m3pG.jpg",
     entity_type: "series",
@@ -143,7 +138,7 @@ function getStoredProgress(): WatchProgress[] {
   return [
     {
       media_id: "68352",
-      media_url: "https://rezka-tv.org/films/fiction/68352-dyuna-chastina-druga-2024.html",
+      media_url: "https://eneyida.tv/films/68352-dyuna-chastina-druga-2024.html",
       title: "Дюна: Частина друга",
       orig_title: "Dune: Part Two",
       poster_url: "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg",
@@ -158,7 +153,7 @@ function getStoredProgress(): WatchProgress[] {
     },
     {
       media_id: "54231",
-      media_url: "https://rezka-tv.org/series/drama/54231-ostanni-z-nas-2023.html",
+      media_url: "https://uaserials.com/54231-ostanni-z-nas-s2023.html",
       title: "Останні з нас",
       orig_title: "The Last of Us",
       poster_url: "https://image.tmdb.org/t/p/w500/uKvVjHNqB5VmOrdxqAt2V7JMrRI.jpg",
@@ -466,12 +461,12 @@ export const api = {
       imdb_rating: found.rating || "8.5",
       kp_rating: "8.3",
       description:
-        "Захоплююча кіноісторія з неймовірними візуальними ефектами, глибоким сюжетом та бездоганним українським дубляжем. Доступна у якості до 1080p Ultra та 4K з багатоканальним звуком.",
+        "Захоплююча кіноісторія з неймовірними візуальними ефектами, глибоким сюжетом та бездоганним українським дубляжем. Доступна у якості до 1080p з багатоканальним звуком.",
       info_table: [
         ["Рік випуску", "2024"],
         ["Країна", "США, Канада"],
         ["Жанр", found.misc_info],
-        ["Якість", "1080p Ultra / 4K"],
+        ["Якість", "1080p / Full HD"],
         ["Тривалість", isSeries ? "55 хв." : "166 хв."],
       ],
       translators: [
@@ -489,8 +484,8 @@ export const api = {
         },
         {
           id: "3",
-          name: "HDRezka Studio",
-          language: "Русский",
+          name: "Український дубляж",
+          language: "Українська",
           is_active: false,
         },
         {

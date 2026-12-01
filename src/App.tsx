@@ -586,19 +586,12 @@ export default function App() {
       const isSeries = Boolean(
         (details.seasons && details.seasons.length > 0) || saved?.season
       );
-      const hidePrem = Boolean(settings?.hide_premium);
-      const nonPremium = hidePrem
-        ? details.translators.filter((t) => !t.is_premium)
-        : details.translators;
-      const pool = nonPremium.length > 0 ? nonPremium : details.translators;
-      const savedTranslatorObj = saved?.translator_id
-        ? details.translators.find((t) => t.id === saved.translator_id)
-        : undefined;
-      const useSaved =
-        saved?.translator_id &&
-        (!hidePrem || nonPremium.length === 0 || !savedTranslatorObj?.is_premium);
+      const pool = details.translators;
       const translatorId =
-        (useSaved ? saved?.translator_id : undefined) ||
+        (saved?.translator_id &&
+        pool.some((t) => t.id === saved.translator_id)
+          ? saved.translator_id
+          : undefined) ||
         pool.find((t) => t.is_active)?.id ||
         pool[0]?.id;
 
@@ -627,7 +620,7 @@ export default function App() {
       console.error("Direct play error:", e);
       handleOpenDetails(card);
     }
-  }, [handleStartPlayback, handleOpenDetails, settings?.hide_premium]);
+  }, [handleStartPlayback, handleOpenDetails]);
 
   // Resume from Continue Watching Card
   const handleResumeContinueWatching = useCallback(async (item: WatchProgress) => {
@@ -637,19 +630,12 @@ export default function App() {
       const isSeries = Boolean(
         (details.seasons && details.seasons.length > 0) || item.season
       );
-      const hidePrem = Boolean(settings?.hide_premium);
-      const nonPremium = hidePrem
-        ? details.translators.filter((t) => !t.is_premium)
-        : details.translators;
-      const pool = nonPremium.length > 0 ? nonPremium : details.translators;
-      const itemTranslatorObj = item.translator_id
-        ? details.translators.find((t) => t.id === item.translator_id)
-        : undefined;
-      const useItemTranslator =
-        item.translator_id &&
-        (!hidePrem || nonPremium.length === 0 || !itemTranslatorObj?.is_premium);
+      const pool = details.translators;
       const targetTranslator =
-        (useItemTranslator ? item.translator_id : undefined) ||
+        (item.translator_id &&
+        pool.some((t) => t.id === item.translator_id)
+          ? item.translator_id
+          : undefined) ||
         pool.find((t) => t.is_active)?.id ||
         pool[0]?.id;
 
@@ -679,7 +665,7 @@ export default function App() {
     } catch (e) {
       console.error("Resume error:", e);
     }
-  }, [handleStartPlayback, settings?.hide_premium]);
+  }, [handleStartPlayback]);
 
   // Remove from Continue Watching
   const handleRemoveContinueWatching = useCallback(async (mediaId: string) => {
@@ -1046,7 +1032,6 @@ export default function App() {
             onSelectMedia={handleOpenDetails}
             isBookmarked={isCurrentBookmarked}
             onToggleBookmark={handleToggleBookmark}
-            hidePremium={Boolean(settings?.hide_premium)}
           />
         )}
 
@@ -1059,15 +1044,11 @@ export default function App() {
           />
         )}
 
-        {/* Mirror Manager & Network Settings Modal */}
+        {/* Sources & Network Settings Modal */}
         {isMirrorModalOpen && (
           <MirrorModal
             isOpen={isMirrorModalOpen}
             onClose={() => setIsMirrorModalOpen(false)}
-            onMirrorChanged={(newMirror) => {
-              setSettings((prev) => (prev ? { ...prev, active_mirror: newMirror } : null));
-              loadCatalog();
-            }}
             onSettingsChanged={(updated) => setSettings(updated)}
             onCheckUpdates={() => handleCheckUpdates(true)}
           />
@@ -1160,7 +1141,6 @@ export default function App() {
             }}
             onTranslatorChange={handlePlayerTranslatorChange}
             startFullscreen={Boolean(settings?.start_fullscreen)}
-            hidePremium={Boolean(settings?.hide_premium)}
           />
         </Suspense>
       )}

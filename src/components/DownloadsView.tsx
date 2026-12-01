@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   FolderOpen,
   X,
-  Crown,
   Clock,
   Layers,
   Grid,
@@ -20,19 +19,6 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "../services/api";
 import { cn } from "../lib/utils";
 import type { DownloadItem, DownloadProgressEvent } from "../types";
-
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
-}
 
 interface SeriesGroup {
   mediaId: string;
@@ -930,8 +916,6 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                   )
                 : 0;
 
-            const isPrem = isPremiumQuality(item.quality);
-
             const entityType = (item.media_type || "").toLowerCase();
             let typeLabel = "Фільм";
             let typeBadgeClass = "bg-indigo-600 text-white";
@@ -971,14 +955,14 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       (e.currentTarget as HTMLImageElement).src =
-                        "data:image/svg+xml;charset=UTF-8,%3Csvg%20width%3D%22200%22%20height%3D%22300%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20fill%3D%22%2318181b%22%20width%3D%22200%22%20height%3D%22300%22%20%2F%3E%3Ctext%20fill%3D%22%2371717a%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3ERDX%3C%2Ftext%3E%3C%2Fsvg%3E";
+                        "data:image/svg+xml;charset=UTF-8,%3Csvg%20width%3D%22200%22%20height%3D%22300%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20fill%3D%22%2318181b%22%20width%3D%22200%22%20height%3D%22300%22%20%2F%3E%3Ctext%20fill%3D%22%2371717a%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3EUDX%3C%2Ftext%3E%3C%2Fsvg%3E";
                     }}
                   />
 
                   {/* Gradient overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/20 to-transparent pointer-events-none" />
 
-                  {/* Top-Left Badges: Entity Type & Quality with Crown */}
+                  {/* Top-Left Badges: Entity Type & Quality */}
                   <div className="absolute top-2.5 left-2.5 z-10 flex flex-col gap-1 items-start pointer-events-none">
                     <span
                       className={cn(
@@ -990,7 +974,6 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                     </span>
                     <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black tracking-wide uppercase bg-black/85 text-zinc-200 border border-white/10 shadow-sm">
                       <span>{item.quality}</span>
-                      {isPrem && <Crown className="w-3 h-3 text-amber-400 fill-amber-400/25 flex-shrink-0" />}
                     </span>
                   </div>
 

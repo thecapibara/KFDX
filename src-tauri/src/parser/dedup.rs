@@ -112,6 +112,9 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             if existing.series_info.is_none() && card.series_info.is_some() {
                 existing.series_info = card.series_info;
             }
+            if card.misc_info.len() > existing.misc_info.len() {
+                existing.misc_info = card.misc_info;
+            }
             by_url.insert(card.url, idx);
         } else {
             let idx = result.len();
@@ -128,6 +131,35 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
     }
 
     result
+}
+
+/// Interleaves two provider lists 1:1 round-robin (equal tandem) and deduplicates shared titles.
+pub fn interleave_tandem(a: Vec<MediaCard>, b: Vec<MediaCard>) -> Vec<MediaCard> {
+    let mut mixed = Vec::with_capacity(a.len() + b.len());
+    let mut it_a = a.into_iter();
+    let mut it_b = b.into_iter();
+
+    loop {
+        match (it_a.next(), it_b.next()) {
+            (Some(ca), Some(cb)) => {
+                mixed.push(ca);
+                mixed.push(cb);
+            }
+            (Some(ca), None) => {
+                mixed.push(ca);
+                mixed.extend(it_a);
+                break;
+            }
+            (None, Some(cb)) => {
+                mixed.push(cb);
+                mixed.extend(it_b);
+                break;
+            }
+            (None, None) => break,
+        }
+    }
+
+    deduplicate_cards(mixed)
 }
 
 #[cfg(test)]
@@ -182,5 +214,34 @@ mod tests {
 
         let deduped = deduplicate_cards(vec![c1, c2]);
         assert_eq!(deduped.len(), 2);
+    }
+
+    #[test]
+    fn test_interleave_tandem_alternates_equally_and_deduplicates() {
+        let a = vec![
+            make_card("en-1", "https://eneyida.tv/1-alpha.html", "Альфа", "2024", None),
+            make_card("en-2", "https://eneyida.tv/2-shared.html", "Спільний фільм", "2025", None),
+            make_card("en-3", "https://eneyida.tv/3-gamma.html", "Гамма", "2023", None),
+        ];
+        let b = vec![
+            make_card("uas_1", "https://uaserials.com/1-beta.html", "Бета", "2024", None),
+            make_card(
+                "uas_2",
+                "https://uaserials.com/2-shared.html",
+                "Спільний фільм",
+                "2025 • США • Бойовик",
+                None,
+            ),
+            make_card("uas_3", "https://uaserials.com/3-delta.html", "Дельта", "2022", None),
+        ];
+
+        let merged = interleave_tandem(a, b);
+        let titles: Vec<&str> = merged.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titles, vec!["Альфа", "Бета", "Спільний фільм", "Гамма", "Дельта"]);
+        assert_eq!(
+            merged[2].alt_urls,
+            vec!["https://uaserials.com/2-shared.html"]
+        );
+        assert_eq!(merged[2].misc_info, "2025 • США • Бойовик");
     }
 }

@@ -9,7 +9,6 @@ import {
   Shield,
   Film,
   Info,
-  Crown,
   Sparkles,
   Volume2,
   Sliders,
@@ -18,7 +17,6 @@ import {
   Moon,
   Globe,
   Maximize2,
-  EyeOff,
   Tv,
   FlaskConical,
   Smartphone,
@@ -60,7 +58,6 @@ import {
 interface MirrorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onMirrorChanged: (newMirror: string) => void;
   onCheckUpdates?: () => Promise<boolean> | boolean | void;
   onSettingsChanged?: (settings: AppSettings) => void;
 }
@@ -83,7 +80,6 @@ const PROVIDERS = [
 export const MirrorModal: React.FC<MirrorModalProps> = ({
   isOpen,
   onClose,
-  onMirrorChanged,
   onCheckUpdates,
   onSettingsChanged,
 }) => {
@@ -133,13 +129,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const [startFullscreen, setStartFullscreen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("rdx_start_fullscreen") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const [hidePremium, setHidePremium] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("rdx_hide_premium") === "true";
     } catch {
       return false;
     }
@@ -207,7 +196,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       const s = await api.getSettings();
       setSettings(s);
       setProxyInput(s.proxy_url || "");
-      setPreferredQuality(s.preferred_quality || "720p");
+      const rawQ = s.preferred_quality || "720p";
+      setPreferredQuality(rawQ.toLowerCase().includes("ultra") ? "1080p" : rawQ);
       setPreferredTranslator(s.preferred_translator || "");
       if (s.startup_sound !== undefined) {
         setStartupSound(s.startup_sound);
@@ -216,8 +206,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       setAutoplayNext(isAutoNext);
       const isStartFs = Boolean(s.start_fullscreen);
       setStartFullscreen(isStartFs);
-      const isHidePrem = Boolean(s.hide_premium);
-      setHidePremium(isHidePrem);
       setDiscordRpc(Boolean(s.discord_rpc));
       setDiscordClientId(s.discord_client_id || "");
       setRemoteEnabled(Boolean(s.remote_enabled));
@@ -226,7 +214,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       try {
         localStorage.setItem("rdx_autoplay_next", String(isAutoNext));
         localStorage.setItem("rdx_start_fullscreen", String(isStartFs));
-        localStorage.setItem("rdx_hide_premium", String(isHidePrem));
       } catch {}
 
       const urls = PROVIDERS.map((p) => p.url);
@@ -270,16 +257,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       console.error("Parallel source check failed:", err);
     } finally {
       setTesting(false);
-    }
-  };
-
-  const handleSelectMirror = async (mirrorUrl: string) => {
-    try {
-      await api.setActiveMirror(mirrorUrl);
-      setSettings((prev) => (prev ? { ...prev, active_mirror: mirrorUrl } : null));
-      onMirrorChanged(mirrorUrl);
-    } catch (err) {
-      console.error("Failed to set primary source:", err);
     }
   };
 
@@ -354,38 +331,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     } catch {}
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, start_fullscreen: enabled };
-      setSettings(updatedSettings);
-      onSettingsChanged?.(updatedSettings);
-      await api.updateSettings(updatedSettings).catch(console.warn);
-    }
-  };
-
-  const handleToggleHidePremium = async (enabled: boolean) => {
-    setHidePremium(enabled);
-    try {
-      localStorage.setItem("rdx_hide_premium", String(enabled));
-    } catch {}
-    const lowerQ = preferredQuality.toLowerCase();
-    const isPremQ =
-      lowerQ.includes("ultra") ||
-      lowerQ.includes("2k") ||
-      lowerQ.includes("4k") ||
-      lowerQ.includes("prem") ||
-      lowerQ.includes("2160") ||
-      lowerQ.includes("1440");
-    const nextQuality = enabled && isPremQ ? "1080p" : preferredQuality;
-    if (enabled && isPremQ) {
-      setPreferredQuality("1080p");
-      try {
-        localStorage.setItem("rdx_preferred_quality", "1080p");
-      } catch {}
-    }
-    if (settings) {
-      const updatedSettings: AppSettings = {
-        ...settings,
-        hide_premium: enabled,
-        preferred_quality: nextQuality,
-      };
       setSettings(updatedSettings);
       onSettingsChanged?.(updatedSettings);
       await api.updateSettings(updatedSettings).catch(console.warn);
@@ -636,7 +581,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                         Активні джерела контенту
                       </h3>
                       <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                        Обидва джерела працюють одночасно — каталоги, пошук і озвучки об'єднуються автоматично
+                        Обидва джерела працюють на рівних у тандемі — каталоги, пошук і озвучки об'єднуються автоматично без дублів
                       </p>
                     </div>
                     <button
@@ -651,20 +596,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {PROVIDERS.map((provider) => {
-                      const normalizedActive = (settings?.active_mirror || "https://uaserials.com").replace(/\/+$/, "");
-                      const isPrimary = normalizedActive === provider.url;
                       const status = testingStatus[provider.url];
 
                       return (
                         <div
                           key={provider.url}
-                          onClick={() => handleSelectMirror(provider.url)}
-                          className={cn(
-                            "p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3.5",
-                            isPrimary
-                              ? "border-rose-500/45 bg-rose-600/10 shadow-lg shadow-rose-950/20"
-                              : "border-white/8 bg-zinc-900/50 hover:border-white/15 hover:bg-zinc-900/75"
-                          )}
+                          className="p-4 rounded-2xl border border-white/10 bg-zinc-900/55 transition-all flex flex-col justify-between gap-3.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -699,10 +636,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                             </div>
 
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                testMirror(provider.url);
-                              }}
+                              onClick={() => testMirror(provider.url)}
                               className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                               title="Оновити пінґ"
                             >
@@ -739,24 +673,21 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                               )}
                             </div>
 
-                            {isPrimary ? (
-                              <span className="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/35 text-[10px] font-bold">
-                                Пріоритетний у видачі
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-semibold text-zinc-400 hover:text-white transition-colors">
-                                Зробити пріоритетним
-                              </span>
-                            )}
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-md border text-[10px] font-bold",
+                                status?.online
+                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                  : "bg-white/5 text-zinc-400 border-white/10"
+                              )}
+                            >
+                              Активний в тандемі
+                            </span>
                           </div>
                         </div>
                       );
                     })}
                   </div>
-
-                  <p className="text-[11px] text-zinc-500 leading-relaxed">
-                    Вибір пріоритетного джерела лише визначає, чиї картки йдуть першими при об'єднанні однакових тайтлів — обидва сайти залишаються активними.
-                  </p>
                 </div>
 
                 {/* Proxy Settings Card */}
@@ -814,16 +745,13 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                     {[
-                      { key: "1080p Ultra", label: "1080p Ultra", vip: true },
                       { key: "1080p", label: "1080p" },
                       { key: "720p", label: "720p" },
                       { key: "480p", label: "480p" },
                       { key: "360p", label: "360p" },
-                    ]
-                      .filter((q) => !hidePremium || !q.vip)
-                      .map((q) => {
+                    ].map((q) => {
                       const isSelected = preferredQuality === q.key;
                       return (
                         <button
@@ -836,7 +764,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                               : "bg-zinc-950/80 border-white/5 text-zinc-300 hover:bg-zinc-900 hover:border-white/15"
                           )}
                         >
-                          {q.vip && <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
                           <span>{q.label}</span>
                         </button>
                       );
@@ -944,38 +871,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                         type="checkbox"
                         checked={startFullscreen}
                         onChange={(e) => handleToggleStartFullscreen(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Hide Premium Qualities & Voiceovers */}
-                <div className="p-4.5 rounded-2xl bg-zinc-900/50 border border-white/8 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0">
-                        <EyeOff className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-white">Приховувати преміум-якість та озвучки</h4>
-                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                          Не показувати платні озвучки Premium та VIP-якості (1080p Ultra, 2K, 4K) у списках і автовиборі
-                        </p>
-                      </div>
-                    </div>
-
-                    <label
-                      role="switch"
-                      aria-checked={hidePremium}
-                      data-testid="hide-premium-toggle"
-                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={hidePremium}
-                        onChange={(e) => handleToggleHidePremium(e.target.checked)}
                         className="sr-only peer"
                       />
                       <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>

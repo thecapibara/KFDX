@@ -10,7 +10,6 @@ import {
   Search,
   Info,
   Clock,
-  Crown,
   Download,
   X,
   Mic,
@@ -43,20 +42,6 @@ interface MediaDetailsModalProps {
   onSelectMedia?: (media: MediaCard) => void;
   isBookmarked: boolean;
   onToggleBookmark: (bookmark: Bookmark) => void;
-  hidePremium?: boolean;
-}
-
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
 }
 
 export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
@@ -67,7 +52,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
   onSelectMedia,
   isBookmarked,
   onToggleBookmark,
-  hidePremium = false,
 }) => {
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -346,10 +330,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
         // Determine default translator
         let defaultT: Translator | null = null;
         if (det.translators && det.translators.length > 0) {
-          const nonPrem = hidePremium
-            ? det.translators.filter((t) => !t.is_premium)
-            : det.translators;
-          const pool = nonPrem.length > 0 ? nonPrem : det.translators;
+          const pool = det.translators;
 
           const savedT = progress?.translator_id
             ? pool.find((t) => t.id === progress.translator_id)
@@ -428,7 +409,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       } catch (err) {
         console.error("Failed to load media details:", err);
         if (isMounted) {
-          setFetchError("Не вдалося завантажити інформацію про цей фільм. Перевірте дзеркало в налаштуваннях.");
+          setFetchError("Не вдалося завантажити інформацію про цей тайтл. Перевірте з'єднання в розділі «Джерела та мережа».");
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -480,35 +461,12 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     }
   };
 
-  const visibleTranslators = useMemo(() => {
-    const all = details?.translators || [];
-    if (!hidePremium) return all;
-    const nonPrem = all.filter((t) => !t.is_premium);
-    return nonPrem.length > 0 ? nonPrem : all;
-  }, [details?.translators, hidePremium]);
-
-  const filterVisibleQualities = (qualities: StreamQuality[]) => {
-    if (!hidePremium) return qualities;
-    const nonPrem = qualities.filter((q) => !isPremiumQuality(q.label));
-    return nonPrem.length > 0 ? nonPrem : qualities;
-  };
-
-  const visibleDownloadQualities = useMemo(
-    () => filterVisibleQualities(downloadQualities),
-    [downloadQualities, hidePremium]
+  const visibleTranslators = useMemo(
+    () => details?.translators || [],
+    [details?.translators]
   );
 
-  useEffect(() => {
-    if (
-      hidePremium &&
-      selectedTranslator?.is_premium &&
-      visibleTranslators.length > 0 &&
-      visibleTranslators.some((t) => !t.is_premium)
-    ) {
-      const nextT = visibleTranslators.find((t) => !t.is_premium) || visibleTranslators[0];
-      setSelectedTranslator(nextT);
-    }
-  }, [hidePremium, selectedTranslator, visibleTranslators]);
+  const visibleDownloadQualities = downloadQualities;
 
   if (!isOpen || !media) return null;
 
@@ -590,7 +548,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
         isSeries ? selectedEpisode : undefined
       );
       if (stream && stream.qualities.length > 0) {
-        const availQualities = filterVisibleQualities(stream.qualities);
+        const availQualities = stream.qualities;
         setDownloadQualities(availQualities);
         const preferred =
           availQualities.find((q) => q.label === "1080p") ||
@@ -644,7 +602,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
         );
 
         if (stream && stream.qualities.length > 0) {
-          const availQualities = filterVisibleQualities(stream.qualities);
+          const availQualities = stream.qualities;
           setDownloadQualities(availQualities);
           const exists = availQualities.some((q) => q.label === selectedDownloadQuality);
           if (!exists) {
@@ -919,11 +877,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
               <span className="truncate max-w-[130px] sm:max-w-[170px]">
                 {selectedTranslator?.name || "Озвучення"}
               </span>
-              {selectedTranslator?.is_premium && (
-                <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 shrink-0">
-                  <Crown className="w-3 h-3 text-amber-400" />
-                </span>
-              )}
               <ChevronDown
                 className={cn(
                   "w-3.5 h-3.5 text-zinc-400 transition-transform shrink-0",
@@ -1002,12 +955,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                         <div className="flex items-center gap-2 truncate">
                           {isUkr && <UaFlag />}
                           <span className="truncate">{t.name}</span>
-                          {t.is_premium && (
-                            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-0.5 shrink-0">
-                              <Crown className="w-2.5 h-2.5 text-amber-400" />
-                              PREMIUM
-                            </span>
-                          )}
                         </div>
                         {isSelected && <Check className="w-4 h-4 flex-shrink-0" />}
                       </button>
@@ -1071,21 +1018,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
           </button>
         )}
       </div>
-
-      {/* Premium Translator Warning Notice */}
-      {selectedTranslator?.is_premium && (
-        <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-950/40 border border-amber-500/30 text-amber-200 text-xs">
-          <Crown className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold text-amber-300">
-              Озвучення доступне лише для передплатників Premium.
-            </span>
-            <p className="text-[11px] text-amber-200/80 mt-0.5 leading-relaxed">
-              Без підписки замість фільму транслюється 1-хвилинне промо-відео сайту із QR-кодом.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Informational banner if title has no streams yet ("В очікуванні") */}
       {!hasAvailableStream && (
@@ -1290,11 +1222,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                     <span className="flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
                       <Star className="w-3.5 h-3.5 fill-amber-400" />
                       IMDb {details?.imdb_rating || media.rating}
-                    </span>
-                  )}
-                  {details?.kp_rating && (
-                    <span className="flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold bg-orange-500/20 text-orange-400 border border-orange-500/30">
-                      Кинопоиск {details.kp_rating}
                     </span>
                   )}
                   <span className="px-3 py-1 rounded-xl text-xs font-bold uppercase bg-rose-600/90 text-white border border-rose-400/30">
@@ -2033,7 +1960,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                   <div className="grid grid-cols-3 gap-2">
                     {visibleDownloadQualities.map((q) => {
                       const isSelected = selectedDownloadQuality === q.label;
-                      const isPrem = isPremiumQuality(q.label);
                       return (
                         <button
                           key={q.label}
@@ -2046,9 +1972,6 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                           )}
                         >
                           <span>{q.label}</span>
-                          {isPrem && (
-                            <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400/25 flex-shrink-0" />
-                          )}
                         </button>
                       );
                     })}
