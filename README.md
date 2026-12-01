@@ -1,7 +1,7 @@
 # RDX. — HDRezka Desktop Cinema & Smart TV Client
 
 <p align="center">
-  <img src="assets/banner.jpg" width="100%" alt="RDX Hero Banner" />
+  <img src="assets/banner.jpg" width="100%" alt="UDX Hero Banner" />
 </p>
 
 <p align="center">
