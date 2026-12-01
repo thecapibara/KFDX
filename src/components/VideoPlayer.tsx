@@ -811,6 +811,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const labs = useLabsSettings();
   const activeLabsCount = countActiveLabsFeatures(labs);
   const [labsSplitCompare, setLabsSplitCompare] = useState(false);
+  const [labsSplitPos, setLabsSplitPos] = useState(0.5);
+  const labsSplitPosRef = useRef(0.5);
+  const splitHandleRef = useRef<HTMLDivElement | null>(null);
+  const splitDraggingRef = useRef(false);
 
   useEffect(() => {
     if (!labs.isActive) setLabsSplitCompare(false);
@@ -901,6 +905,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       upscale: resolvedUpscaleMode,
       frameBoost: labs.frameBoost,
       splitCompare: labsSplitCompare && labs.isActive,
+      splitComparePos: labsSplitPosRef.current,
       ambilight: effectiveAmbilight,
       hdrToneMap: labs.hdrToneMap,
       smartVibrance: labs.smartVibrance,
@@ -3292,16 +3297,72 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           />
         )}
 
-        {/* Split-Screen 50/50 Live Comparison Labels */}
+        {/* Interactive Split-Screen Live Comparison Labels & Draggable Handle */}
         {labsSplitCompare && labs.isActive && isShaderPipelineActive && shaderReady && mode === "full" && (
-          <div className="absolute top-24 inset-x-0 z-20 flex items-center justify-center gap-8 pointer-events-none select-none">
-            <span className="px-3 py-1 rounded-full bg-black/80 border border-white/15 text-[11px] font-bold font-mono text-zinc-300 shadow-xl">
-              ◀ ОРИГІНАЛ (24 FPS)
-            </span>
-            <span className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-500/50 text-[11px] font-bold font-mono text-emerald-300 shadow-xl">
-              RDX LABS (BOOST ⚡) ▶
-            </span>
-          </div>
+          <>
+            <div className="absolute top-24 inset-x-0 z-20 flex items-center justify-center gap-8 pointer-events-none select-none">
+              <span className="px-3 py-1 rounded-full bg-black/80 border border-white/15 text-[11px] font-bold font-mono text-zinc-300 shadow-xl">
+                ◀ ОРИГІНАЛ (24 FPS)
+              </span>
+              <span className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-500/50 text-[11px] font-bold font-mono text-emerald-300 shadow-xl">
+                RDX LABS (BOOST ⚡) ▶
+              </span>
+            </div>
+
+            <div
+              ref={splitHandleRef}
+              style={{ left: `${labsSplitPos * 100}%` }}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                labsSplitPosRef.current = 0.5;
+                setLabsSplitPos(0.5);
+                if (splitHandleRef.current) {
+                  splitHandleRef.current.style.left = "50%";
+                }
+                shaderRendererRef.current?.setSplitComparePos(0.5);
+                showHud("Порівняння: 50 / 50");
+              }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                splitDraggingRef.current = true;
+                (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!splitDraggingRef.current) return;
+                e.stopPropagation();
+                const canvas = shaderCanvasRef.current;
+                const rect = canvas?.getBoundingClientRect();
+                if (!rect || rect.width <= 0) return;
+                const nextPos = Math.min(0.96, Math.max(0.04, (e.clientX - rect.left) / rect.width));
+                labsSplitPosRef.current = nextPos;
+                if (splitHandleRef.current) {
+                  splitHandleRef.current.style.left = `${nextPos * 100}%`;
+                }
+                shaderRendererRef.current?.setSplitComparePos(nextPos);
+              }}
+              onPointerUp={(e) => {
+                if (!splitDraggingRef.current) return;
+                e.stopPropagation();
+                splitDraggingRef.current = false;
+                try {
+                  (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+                } catch {}
+                setLabsSplitPos(labsSplitPosRef.current);
+              }}
+              onPointerCancel={() => {
+                splitDraggingRef.current = false;
+                setLabsSplitPos(labsSplitPosRef.current);
+              }}
+              title="Потягніть вліво/вправо для порівняння (подвійний клік — 50/50)"
+              className="absolute inset-y-0 z-30 w-9 -ml-4.5 flex items-center justify-center cursor-ew-resize select-none group"
+            >
+              <div className="w-8 h-8 rounded-full bg-rose-600/90 group-hover:bg-rose-500 border-2 border-white/90 shadow-xl shadow-black/70 flex items-center justify-center text-[10px] font-black text-white transition-transform group-hover:scale-110">
+                ◀▶
+              </div>
+            </div>
+          </>
         )}
 
         {/* ================= DOUBLE-TAP SEEK RIPPLE INDICATORS ================= */}

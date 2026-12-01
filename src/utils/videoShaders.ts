@@ -22,6 +22,7 @@ export interface ShaderPipelineConfig {
   upscale: ResolvedUpscaleMode;
   frameBoost: FrameBoostMode;
   splitCompare?: boolean;
+  splitComparePos?: number;
   ambilight?: boolean;
   hdrToneMap?: boolean;
   smartVibrance?: boolean;
@@ -314,6 +315,7 @@ uniform int u_enhanceMode;    // 0: off, 1: deband, 2: cas, 3: max, 4: cinema_hd
 uniform int u_upscaleMode;    // 0: off, 1: cinema (Edge-HD), 2: anime (Anime4K-Fast)
 uniform int u_boostMode;      // 0: off, 1: smooth, 2: flow
 uniform int u_splitCompare;   // 0: full screen, 1: left=raw 24fps, right=enhanced
+uniform float u_splitPos;     // 0.04..0.96 draggable split divider position in screen UV X
 uniform int u_ambilight;      // 0: off, 1: GPU ambient glow in letterbox/pillarbox bars
 uniform int u_hdrToneMap;     // 0: off, 1: OLED HDR Local Contrast
 uniform int u_smartVibrance;  // 0: off, 1: Smart Vibrance with Skin-Tone Guard
@@ -547,11 +549,12 @@ void main() {
     }
 
     if (u_splitCompare == 1) {
-        if (vidUV.x < 0.4988) {
+        float splitX = clamp(u_splitPos, 0.04, 0.96);
+        if (v_uv.x < splitX - 0.0012) {
             gl_FragColor = vec4(texture2D(u_currTex, vidUV).rgb, 1.0);
             return;
         }
-        if (vidUV.x <= 0.5012) {
+        if (v_uv.x <= splitX + 0.0012) {
             gl_FragColor = vec4(0.95, 0.24, 0.42, 1.0);
             return;
         }
@@ -710,6 +713,7 @@ export class VideoShaderRenderer {
   private uUpscaleModeLoc: WebGLUniformLocation | null = null;
   private uBoostModeLoc: WebGLUniformLocation | null = null;
   private uSplitCompareLoc: WebGLUniformLocation | null = null;
+  private uSplitPosLoc: WebGLUniformLocation | null = null;
   private uAmbilightLoc: WebGLUniformLocation | null = null;
   private uHdrToneMapLoc: WebGLUniformLocation | null = null;
   private uSmartVibranceLoc: WebGLUniformLocation | null = null;
@@ -739,6 +743,7 @@ export class VideoShaderRenderer {
   private frameBoostMode: FrameBoostMode = "off";
   private runtimeDowngradedFlow = false;
   private splitCompare = false;
+  private splitComparePos = 0.5;
   private ambilight = false;
   private hdrToneMap = false;
   private smartVibrance = false;
@@ -922,6 +927,7 @@ export class VideoShaderRenderer {
     this.uUpscaleModeLoc = gl.getUniformLocation(mp, "u_upscaleMode");
     this.uBoostModeLoc = gl.getUniformLocation(mp, "u_boostMode");
     this.uSplitCompareLoc = gl.getUniformLocation(mp, "u_splitCompare");
+    this.uSplitPosLoc = gl.getUniformLocation(mp, "u_splitPos");
     this.uAmbilightLoc = gl.getUniformLocation(mp, "u_ambilight");
     this.uHdrToneMapLoc = gl.getUniformLocation(mp, "u_hdrToneMap");
     this.uSmartVibranceLoc = gl.getUniformLocation(mp, "u_smartVibrance");
@@ -1109,6 +1115,10 @@ export class VideoShaderRenderer {
 
   public setConfig(config: ShaderPipelineConfig) {
     const nextSplit = Boolean(config.splitCompare);
+    const nextSplitPos =
+      typeof config.splitComparePos === "number" && Number.isFinite(config.splitComparePos)
+        ? Math.min(0.96, Math.max(0.04, config.splitComparePos))
+        : this.splitComparePos;
     const nextAmbi = Boolean(config.ambilight);
     const nextHdr = Boolean(config.hdrToneMap);
     const nextVibrance = Boolean(config.smartVibrance);
@@ -1120,6 +1130,7 @@ export class VideoShaderRenderer {
       this.upscaleMode !== config.upscale ||
       boostExplicitlyChanged ||
       this.splitCompare !== nextSplit ||
+      Math.abs(this.splitComparePos - nextSplitPos) > 0.0005 ||
       this.ambilight !== nextAmbi ||
       this.hdrToneMap !== nextHdr ||
       this.smartVibrance !== nextVibrance ||
@@ -1132,6 +1143,7 @@ export class VideoShaderRenderer {
       this.runtimeDowngradedFlow = false;
     }
     this.splitCompare = nextSplit;
+    this.splitComparePos = nextSplitPos;
     this.ambilight = nextAmbi;
     this.hdrToneMap = nextHdr;
     this.smartVibrance = nextVibrance;
@@ -1147,6 +1159,15 @@ export class VideoShaderRenderer {
       this.stop();
     } else {
       this.start();
+      this.renderFrame(true);
+    }
+  }
+
+  public setSplitComparePos(pos: number) {
+    const clamped = Math.min(0.96, Math.max(0.04, pos));
+    if (Math.abs(this.splitComparePos - clamped) <= 0.0003) return;
+    this.splitComparePos = clamped;
+    if (this.splitCompare && this.isPipelineActive) {
       this.renderFrame(true);
     }
   }
@@ -1996,6 +2017,7 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uUpscaleModeLoc, upscaleInt);
     gl.uniform1i(this.uBoostModeLoc, boostInt);
     gl.uniform1i(this.uSplitCompareLoc, this.splitCompare ? 1 : 0);
+    gl.uniform1f(this.uSplitPosLoc, this.splitComparePos);
     gl.uniform1i(this.uAmbilightLoc, this.ambilight && this.ambiPrimed ? 1 : 0);
     gl.uniform1i(this.uHdrToneMapLoc, this.hdrToneMap ? 1 : 0);
     gl.uniform1i(this.uSmartVibranceLoc, this.smartVibrance ? 1 : 0);
