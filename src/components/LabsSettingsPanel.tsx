@@ -7,6 +7,7 @@ import {
   SkipForward,
   Mic,
   Volume2,
+  Headphones,
   BatteryCharging,
   RotateCcw,
   ShieldCheck,
@@ -580,29 +581,25 @@ export const LabsSettingsPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* CARD 3b: Auto-Loudness Normalizer (RMS Leveler) */}
-        <div className="p-4.5 rounded-2xl bg-zinc-900/60 border border-white/10">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+        {/* CARD 3b: Auto-Loudness Normalizer & Headphone Crossfeed (BS2B) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/10 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 flex-shrink-0 mt-0.5">
                 <Volume2 className="w-4 h-4" />
               </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold text-white">
-                    Авто-вирівнювання гучності (Auto-Loudness)
-                  </h4>
-                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px] font-bold">
-                    RMS Leveler
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-xs font-bold text-white">Авто-гучність (Auto-Loudness)</h4>
+                  <span className="px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300 text-[9px] font-bold">
+                    RMS
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                  Повільно вирівнює гучність між тихими та гучними озвучками/серіями із захистом
-                  від підсилення тиші. Працює як окремо, так і разом із пресетами EQ.
+                <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
+                  Вирівнює гучність між тихими й гучними озвучками/серіями із захистом тиші
                 </p>
               </div>
             </div>
-
             <button
               type="button"
               role="switch"
@@ -622,6 +619,47 @@ export const LabsSettingsPanel: React.FC = () => {
                 className={cn(
                   "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200",
                   raw.autoLoudness ? "translate-x-5" : "translate-x-0"
+                )}
+              />
+            </button>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/10 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300 flex-shrink-0 mt-0.5">
+                <Headphones className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-xs font-bold text-white">Crossfeed для навушників</h4>
+                  <span className="px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-300 text-[9px] font-bold">
+                    BS2B
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
+                  Природна кіносцена перед вами (0.26 мс + 700 Гц) без втоми від жорсткого стерео
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={raw.headphoneCrossfeed}
+              onClick={() => {
+                const next = !raw.headphoneCrossfeed;
+                if (next) unlockSharedAudioContext();
+                updateLabsSettings({ headphoneCrossfeed: next });
+                playHoverSound();
+              }}
+              className={cn(
+                "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 mt-0.5",
+                raw.headphoneCrossfeed ? "bg-rose-600" : "bg-zinc-700"
+              )}
+            >
+              <span
+                className={cn(
+                  "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200",
+                  raw.headphoneCrossfeed ? "translate-x-5" : "translate-x-0"
                 )}
               />
             </button>

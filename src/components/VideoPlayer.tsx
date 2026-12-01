@@ -958,8 +958,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const syncDialogueBoost = useCallback(() => {
     if (!videoRef.current) return;
-    if (effectiveAudioPreset === "off" && !labs.autoLoudness) {
-      dialogueControllerRef.current?.syncConfig("off", false);
+    if (effectiveAudioPreset === "off" && !labs.autoLoudness && !labs.headphoneCrossfeed) {
+      dialogueControllerRef.current?.syncConfig("off", false, false);
       return;
     }
     if (!dialogueControllerRef.current) {
@@ -968,8 +968,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         (reason) => showHud(`🔊 ${reason}`)
       );
     }
-    dialogueControllerRef.current.syncConfig(effectiveAudioPreset, labs.autoLoudness);
-  }, [effectiveAudioPreset, labs.autoLoudness]);
+    dialogueControllerRef.current.syncConfig(
+      effectiveAudioPreset,
+      labs.autoLoudness,
+      labs.headphoneCrossfeed
+    );
+  }, [effectiveAudioPreset, labs.autoLoudness, labs.headphoneCrossfeed]);
 
   useEffect(() => {
     syncDialogueBoost();
