@@ -159,6 +159,7 @@ pub fn run() {
             commands::get_media_details,
             commands::get_stream,
             commands::get_episodes,
+            commands::fetch_subtitle,
             commands::set_mini_player_mode,
             commands::set_fullscreen_mode,
             commands::start_drag_window,

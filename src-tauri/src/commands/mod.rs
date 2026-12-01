@@ -1043,6 +1043,162 @@ pub async fn select_fastest_cdn(state: State<'_, AppState>, stream_url: String) 
 
 // ==================== Window & Player Helper Commands ====================
 
+// ==================== Subtitle Commands ====================
+
+/// Hard cap for subtitle payloads (8 MiB). Real `.vtt`/`.srt` tracks are a few
+/// hundred KiB at most; anything larger is either a bug or an abuse attempt.
+const MAX_SUBTITLE_BYTES: usize = 8 * 1024 * 1024;
+
+/// Validates a subtitle URL before any network access happens.
+///
+/// Only `http`/`https` are accepted: `file://`, `ftp://`, `data:` etc. would let
+/// the webview (or a compromised frontend) read local files through Rust.
+pub(crate) fn validate_subtitle_url(raw: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(raw.trim()).map_err(|e| format!("invalid subtitle url: {}", e))?;
+    match parsed.scheme() {
+        "http" | "https" => Ok(parsed),
+        _ => Err("unsupported subtitle url scheme".to_string()),
+    }
+}
+
+/// Returns a string that always starts with the `WEBVTT` header.
+///
+/// Valid WebVTT input is returned unchanged (minus a leading BOM), so calling
+/// this twice is a no-op. SRT input is upgraded: header added, `,` → `.` inside
+/// timecodes and numeric cue indices dropped. Cue text (including HTML tags) is
+/// preserved byte-for-byte.
+pub(crate) fn ensure_webvtt(raw: &str) -> String {
+    let cleaned = raw.trim_start_matches('\u{feff}').trim_start();
+    let already_vtt = cleaned
+        .get(..6)
+        .map(|head| head.eq_ignore_ascii_case("WEBVTT"))
+        .unwrap_or(false);
+
+    if already_vtt {
+        return cleaned.to_string();
+    }
+
+    let body = srt_body_to_vtt(cleaned);
+    if body.is_empty() {
+        "WEBVTT\n\n".to_string()
+    } else {
+        format!("WEBVTT\n\n{}\n", body)
+    }
+}
+
+/// Normalises line endings and rewrites an SRT cue list into WebVTT cue syntax.
+fn srt_body_to_vtt(input: &str) -> String {
+    let normalised = input.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = normalised.split('\n').collect();
+
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut idx = 0usize;
+    while idx < lines.len() {
+        let line = lines[idx];
+        let trimmed = line.trim();
+
+        // SRT cue counter (`1`, `2`, …) directly above a timing line. WebVTT
+        // accepts it as a cue id, but dropping it keeps the output canonical.
+        let next_is_timing = lines
+            .get(idx + 1)
+            .map(|next| next.contains("-->"))
+            .unwrap_or(false);
+        let is_cue_index = !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit());
+        if is_cue_index && next_is_timing {
+            idx += 1;
+            continue;
+        }
+
+        if line.contains("-->") {
+            out.push(normalize_timing_line(line));
+        } else {
+            out.push(line.to_string());
+        }
+        idx += 1;
+    }
+
+    out.join("\n").trim().to_string()
+}
+
+fn normalize_timing_line(line: &str) -> String {
+    line.split_whitespace()
+        .map(|token| {
+            if token.contains(':') && token.contains(',') {
+                token.replace(',', ".")
+            } else {
+                token.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Fetches a subtitle track in Rust and hands the frontend ready-to-use WebVTT
+/// text (it turns that into a blob URL).
+///
+/// CDNs serving HDRezka/Voidboost subtitles send no CORS headers, so a plain
+/// `<track src="https://cdn…/x.vtt">` is blocked inside the WebView. Fetching
+/// here reuses the anti-bot session (DoH resolution, cookies, UA, Referer) and
+/// sidesteps CORS entirely.
+#[tauri::command]
+pub async fn fetch_subtitle(
+    state: State<'_, AppState>,
+    url: String,
+    referer: Option<String>,
+) -> Result<String, String> {
+    let target = validate_subtitle_url(&url)?;
+    let referer = referer
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+
+    let response = state
+        .client
+        .execute_with_anti_bot(
+            reqwest::Method::GET,
+            target.as_str(),
+            None,
+            referer,
+            false,
+        )
+        .await
+        .map_err(|e| format!("subtitle fetch failed: {}", e))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("subtitle fetch failed with HTTP {}", status.as_u16()));
+    }
+
+    if let Some(len) = response.content_length() {
+        if len > MAX_SUBTITLE_BYTES as u64 {
+            return Err(format!(
+                "subtitle too large: {} bytes (limit {})",
+                len, MAX_SUBTITLE_BYTES
+            ));
+        }
+    }
+
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("subtitle body read failed: {}", e))?;
+
+    if bytes.len() > MAX_SUBTITLE_BYTES {
+        return Err(format!(
+            "subtitle too large: {} bytes (limit {})",
+            bytes.len(),
+            MAX_SUBTITLE_BYTES
+        ));
+    }
+
+    let raw = match String::from_utf8(bytes.to_vec()) {
+        Ok(text) => text,
+        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+    };
+
+    Ok(ensure_webvtt(&raw))
+}
+
 #[derive(Debug, Clone, Copy)]
 struct SavedWindowState {
     size: PhysicalSize<u32>,
@@ -1551,6 +1707,82 @@ pub fn is_tiling_wm() -> bool {
     #[cfg(not(target_os = "linux"))]
     {
         false
+    }
+}
+
+#[cfg(test)]
+mod subtitle_tests {
+    use super::{ensure_webvtt, validate_subtitle_url};
+
+    #[test]
+    fn srt_is_upgraded_to_webvtt() {
+        let srt = "1\n00:00:01,000 --> 00:00:02,500\nПривіт\n";
+        let vtt = ensure_webvtt(srt);
+
+        assert!(vtt.starts_with("WEBVTT"), "missing header: {:?}", vtt);
+        assert!(
+            vtt.contains("00:00:01.000 --> 00:00:02.500"),
+            "timestamps not converted: {:?}",
+            vtt
+        );
+        assert!(vtt.contains("Привіт"), "cue text lost: {:?}", vtt);
+        // The SRT cue counter must not survive as a cue id.
+        assert!(!vtt.contains("\n1\n"), "cue index kept: {:?}", vtt);
+    }
+
+    #[test]
+    fn srt_keeps_html_tags_and_multiple_cues() {
+        let srt = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i>\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nWorld\r\n";
+        let vtt = ensure_webvtt(srt);
+
+        assert!(vtt.starts_with("WEBVTT\n\n"));
+        assert!(vtt.contains("<i>Hello</i>"));
+        assert!(vtt.contains("00:00:03.000 --> 00:00:04.000"));
+        assert!(!vtt.contains(','));
+    }
+
+    #[test]
+    fn valid_webvtt_is_idempotent() {
+        let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nПривіт\n";
+        assert_eq!(ensure_webvtt(vtt), vtt);
+
+        let twice = ensure_webvtt(&ensure_webvtt(vtt));
+        assert_eq!(twice, vtt);
+        assert_eq!(twice.matches("WEBVTT").count(), 1);
+    }
+
+    #[test]
+    fn bom_is_stripped() {
+        let raw = "\u{feff}WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n";
+        let out = ensure_webvtt(raw);
+        assert!(out.starts_with("WEBVTT"));
+        assert!(!out.contains('\u{feff}'));
+        assert_eq!(out.matches("WEBVTT").count(), 1);
+    }
+
+    #[test]
+    fn empty_body_still_yields_header() {
+        assert_eq!(ensure_webvtt(""), "WEBVTT\n\n");
+        assert_eq!(ensure_webvtt("   \n"), "WEBVTT\n\n");
+    }
+
+    #[test]
+    fn subtitle_url_validation() {
+        assert!(validate_subtitle_url("file:///etc/passwd").is_err());
+        assert_eq!(
+            validate_subtitle_url("file:///etc/passwd").unwrap_err(),
+            "unsupported subtitle url scheme"
+        );
+        assert!(validate_subtitle_url("ftp://example.com/x.vtt").is_err());
+        assert!(validate_subtitle_url("data:text/vtt,WEBVTT").is_err());
+        assert!(validate_subtitle_url("not a url").is_err());
+
+        let ok = validate_subtitle_url("https://cdn.example.com/sub/x.vtt").expect("https allowed");
+        assert_eq!(ok.scheme(), "https");
+        assert_eq!(ok.host_str(), Some("cdn.example.com"));
+
+        let http = validate_subtitle_url("  http://cdn.example.com/x.srt  ").expect("http allowed");
+        assert_eq!(http.scheme(), "http");
     }
 }
 

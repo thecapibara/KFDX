@@ -302,6 +302,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return "720p";
   });
   const [selectedSubtitle, setSelectedSubtitle] = useState<string>("off");
+  // Original CDN subtitle URL of the last applied track + blob URL created from fetched VTT
+  const subtitleBlobUrlRef = useRef<string | null>(null);
+  const subtitleRequestIdRef = useRef(0);
   const [loadingStream, setLoadingStream] = useState(true);
 
   // Sync preferred quality from backend settings if not already in localStorage
@@ -2712,10 +2715,23 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     showHud(`Швидкість: ${speed}x`);
   };
 
-  // Switch Subtitles
-  const handleSelectSubtitle = (trackUrl: string) => {
+  // Release the fetched-subtitle blob URL on unmount
+  useEffect(() => {
+    return () => {
+      if (subtitleBlobUrlRef.current) {
+        URL.revokeObjectURL(subtitleBlobUrlRef.current);
+        subtitleBlobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  // Switch Subtitles (fetches VTT through Rust to bypass CDN CORS, then serves it as a blob)
+  const handleSelectSubtitle = async (trackUrl: string) => {
     setSelectedSubtitle(trackUrl);
     setShowSubtitleMenu(false);
+
+    // Invalidate any in-flight subtitle request
+    const requestId = ++subtitleRequestIdRef.current;
 
     if (!videoRef.current) return;
     const existingTracks = videoRef.current.querySelectorAll("track");
@@ -2735,18 +2751,53 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       else if (lower.includes("рос") || lower.includes("rus")) srclang = "ru";
       else if ((sub as any)?.lang) srclang = (sub as any).lang;
 
+      let sourceUrl = trackUrl;
+      try {
+        const vtt = await api.fetchSubtitle(trackUrl, details?.url ?? undefined);
+        if (requestId !== subtitleRequestIdRef.current) return; // stale request
+        if (vtt && vtt.trim()) {
+          if (subtitleBlobUrlRef.current) {
+            URL.revokeObjectURL(subtitleBlobUrlRef.current);
+            subtitleBlobUrlRef.current = null;
+          }
+          const blob = new Blob([vtt], { type: "text/vtt" });
+          const blobUrl = URL.createObjectURL(blob);
+          subtitleBlobUrlRef.current = blobUrl;
+          sourceUrl = blobUrl;
+        } else {
+          console.warn(
+            "[Subtitles] fetch_subtitle returned empty VTT, falling back to direct URL:",
+            trackUrl
+          );
+        }
+      } catch (e) {
+        if (requestId !== subtitleRequestIdRef.current) return; // stale request
+        console.warn(
+          "[Subtitles] fetch_subtitle failed, falling back to direct URL:",
+          e
+        );
+      }
+
+      if (requestId !== subtitleRequestIdRef.current) return; // stale request
+      const video = videoRef.current;
+      if (!video) return;
+
       const track = document.createElement("track");
       track.kind = "subtitles";
       track.label = subLabel;
       track.srclang = srclang;
-      track.src = trackUrl;
+      track.src = sourceUrl;
       track.default = true;
-      videoRef.current.appendChild(track);
-      if (videoRef.current.textTracks[0]) {
-        videoRef.current.textTracks[0].mode = "showing";
+      video.appendChild(track);
+      if (video.textTracks[0]) {
+        video.textTracks[0].mode = "showing";
       }
       showHud(`Субтитри: ${subLabel}`);
     } else {
+      if (subtitleBlobUrlRef.current) {
+        URL.revokeObjectURL(subtitleBlobUrlRef.current);
+        subtitleBlobUrlRef.current = null;
+      }
       showHud("Субтитри вимкнено");
     }
   };

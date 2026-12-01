@@ -820,6 +820,12 @@ export const api = {
     return null;
   },
 
+  /** Fetch subtitle file text through Rust (CDN has no CORS). Returns WebVTT. */
+  fetchSubtitle: async (url: string, referer?: string): Promise<string> => {
+    if (isTauri) return invoke<string>("fetch_subtitle", { url, referer });
+    return "";
+  },
+
   getTmdbRecommendations: async (
     title: string,
     origTitle?: string,
