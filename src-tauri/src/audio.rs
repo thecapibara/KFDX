@@ -142,3 +142,24 @@ pub fn play_startup_sound(volume: Option<f32>) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_all_embedded_sounds_decode() {
+        for (name, bytes) in [
+            ("startup", STARTUP_CHIME_BYTES),
+            ("hovercard", HOVERCARD_SOUND_BYTES),
+            ("opencard", OPENCARD_SOUND_BYTES),
+            ("buttonclick", BUTTONCLICK_SOUND_BYTES),
+        ] {
+            let decoded = decode_sound(bytes)
+                .unwrap_or_else(|| panic!("Failed to decode embedded {} MP3", name));
+            assert!(decoded.channels >= 1, "{} channels should be >= 1", name);
+            assert!(decoded.sample_rate >= 8000, "{} sample_rate invalid", name);
+            assert!(!decoded.samples.is_empty(), "{} decoded samples empty", name);
+        }
+    }
+}
