@@ -1,6 +1,6 @@
 [package]
 name = "rdx"
-version = "1.4.3"
+version = "1.5.0"
 description = "RDX Cinema Streaming Desktop Client"
 authors = ["justgl"]
 edition = "2021"
