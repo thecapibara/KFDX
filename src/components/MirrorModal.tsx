@@ -19,16 +19,29 @@ import {
   Volume2,
   Sliders,
   Monitor,
-  Eye,
   Palette,
   Moon,
   Globe,
+  Maximize2,
+  EyeOff,
+  Tv,
+  FlaskConical,
+  Smartphone,
+  Gamepad2,
+  Copy,
 } from "lucide-react";
-import type { AppSettings, MirrorStatus } from "../types";
 import { listen } from "@tauri-apps/api/event";
+import type {
+  AppSettings,
+  DiscordRpcStatus,
+  MirrorStatus,
+  RemoteServerInfo,
+} from "../types";
 import { api } from "../services/api";
 import { cn } from "../lib/utils";
 import type { WindowControlsMode } from "./WindowControls";
+import { LabsSettingsPanel } from "./LabsSettingsPanel";
+import { useLabsSettings, countActiveLabsFeatures } from "../services/labs";
 import {
   getUiSoundsEnabled,
   setUiSoundsEnabled,
@@ -40,9 +53,14 @@ import {
   setAccentColor,
   getBgTheme,
   setBgTheme,
+  getDetailsCardStyle,
+  setDetailsCardStyle,
+  getOledCare,
+  setOledCare,
   ACCENT_OPTIONS,
   type AccentColor,
   type BgTheme,
+  type DetailsCardStyle,
 } from "../services/theme";
 
 interface MirrorModalProps {
@@ -50,10 +68,11 @@ interface MirrorModalProps {
   onClose: () => void;
   onMirrorChanged: (newMirror: string) => void;
   onCheckUpdates?: () => Promise<boolean> | boolean | void;
+  onSettingsChanged?: (settings: AppSettings) => void;
 }
 
 const PRESET_MIRRORS = [
-  "https://uakino.best",
+  "https://uaserials.com",
   "https://eneyida.tv",
 ];
 
@@ -62,11 +81,14 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   onClose,
   onMirrorChanged,
   onCheckUpdates,
+  onSettingsChanged,
 }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [activeModalTab, setActiveModalTab] = useState<
-    "network" | "playback" | "appearance" | "about"
+    "network" | "playback" | "appearance" | "labs" | "about"
   >("network");
+  const labsState = useLabsSettings();
+  const activeLabsCount = countActiveLabsFeatures(labsState);
   const [preferredQuality, setPreferredQuality] = useState<string>("720p");
   const [preferredTranslator, setPreferredTranslator] = useState<string>("");
   const [customInput, setCustomInput] = useState("");
@@ -85,7 +107,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         if (found) {
           setUpdateCheckResult("Знайдено оновлення! Відкрито вікно встановлення.");
         } else {
-          setUpdateCheckResult("У вас встановлено найновішу версію (v1.1.4)");
+          setUpdateCheckResult("У вас встановлено найновішу версію (v1.0.0)");
         }
       }
     } catch {
@@ -121,6 +143,27 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       return true;
     }
   });
+  const [startFullscreen, setStartFullscreen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("rdx_start_fullscreen") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [hidePremium, setHidePremium] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("rdx_hide_premium") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [discordRpc, setDiscordRpc] = useState<boolean>(false);
+  const [discordClientId, setDiscordClientId] = useState<string>("");
+  const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus | null>(null);
+  const [remoteEnabled, setRemoteEnabled] = useState<boolean>(false);
+  const [remoteInfo, setRemoteInfo] = useState<RemoteServerInfo | null>(null);
+  const [remoteCopied, setRemoteCopied] = useState<boolean>(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
   const [startupSound, setStartupSound] = useState<boolean>(() => {
     try {
       return localStorage.getItem("rdx_startup_sound") !== "false";
@@ -128,25 +171,13 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       return true;
     }
   });
-  const [ambientGlow, setAmbientGlow] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("rdx_ambient_glow") !== "false";
-    } catch {
-      return true;
-    }
-  });
   const [uiSounds, setUiSounds] = useState<boolean>(() => {
     return getUiSoundsEnabled();
   });
-  const [motion60fps, setMotion60fps] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("rdx_motion_60fps") !== "false";
-    } catch {
-      return true;
-    }
-  });
   const [accentColor, setAccentColorState] = useState<AccentColor>(() => getAccentColor());
   const [bgTheme, setBgThemeState] = useState<BgTheme>(() => getBgTheme());
+  const [oledCare, setOledCareState] = useState<boolean>(() => getOledCare());
+  const [detailsCardStyle, setDetailsCardStyleState] = useState<DetailsCardStyle>(() => getDetailsCardStyle());
   const [windowControlsMode, setWindowControlsMode] = useState<WindowControlsMode>(() => {
     try {
       const saved = localStorage.getItem("rdx_window_controls");
@@ -177,8 +208,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       document.body.style.overflow = "hidden";
       document.documentElement.style.overflow = "hidden";
 
-      // The captcha bridge window harvests solved WAF cookies and emits this
-      // event so we re-probe with the fresh session.
       let unlistenCaptcha: (() => void) | undefined;
       listen<string>("captcha-cookies-updated", () => {
         loadAndProbeAll();
@@ -208,8 +237,19 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       }
       const isAutoNext = s.autoplay_next !== false;
       setAutoplayNext(isAutoNext);
+      const isStartFs = Boolean(s.start_fullscreen);
+      setStartFullscreen(isStartFs);
+      const isHidePrem = Boolean(s.hide_premium);
+      setHidePremium(isHidePrem);
+      setDiscordRpc(Boolean(s.discord_rpc));
+      setDiscordClientId(s.discord_client_id || "");
+      setRemoteEnabled(Boolean(s.remote_enabled));
+      api.getDiscordRpcStatus().then(setDiscordStatus).catch(() => {});
+      api.getRemoteInfo().then(setRemoteInfo).catch(() => {});
       try {
         localStorage.setItem("rdx_autoplay_next", String(isAutoNext));
+        localStorage.setItem("rdx_start_fullscreen", String(isStartFs));
+        localStorage.setItem("rdx_hide_premium", String(isHidePrem));
       } catch {}
 
       const urls = Array.from(
@@ -381,6 +421,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     } catch {}
     const updatedSettings: AppSettings = { ...settings, preferred_quality: q };
     setSettings(updatedSettings);
+    onSettingsChanged?.(updatedSettings);
     await api.updateSettings(updatedSettings).catch(console.warn);
   };
 
@@ -389,6 +430,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     setPreferredTranslator(t);
     const updatedSettings: AppSettings = { ...settings, preferred_translator: t.trim() };
     setSettings(updatedSettings);
+    onSettingsChanged?.(updatedSettings);
     await api.updateSettings(updatedSettings).catch(console.warn);
   };
 
@@ -400,6 +442,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, startup_sound: enabled };
       setSettings(updatedSettings);
+      onSettingsChanged?.(updatedSettings);
       await api.updateSettings(updatedSettings).catch(console.warn);
     }
   };
@@ -412,6 +455,52 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, autoplay_next: enabled };
       setSettings(updatedSettings);
+      onSettingsChanged?.(updatedSettings);
+      await api.updateSettings(updatedSettings).catch(console.warn);
+    }
+  };
+
+  const handleToggleStartFullscreen = async (enabled: boolean) => {
+    setStartFullscreen(enabled);
+    try {
+      localStorage.setItem("rdx_start_fullscreen", String(enabled));
+    } catch {}
+    if (settings) {
+      const updatedSettings: AppSettings = { ...settings, start_fullscreen: enabled };
+      setSettings(updatedSettings);
+      onSettingsChanged?.(updatedSettings);
+      await api.updateSettings(updatedSettings).catch(console.warn);
+    }
+  };
+
+  const handleToggleHidePremium = async (enabled: boolean) => {
+    setHidePremium(enabled);
+    try {
+      localStorage.setItem("rdx_hide_premium", String(enabled));
+    } catch {}
+    const lowerQ = preferredQuality.toLowerCase();
+    const isPremQ =
+      lowerQ.includes("ultra") ||
+      lowerQ.includes("2k") ||
+      lowerQ.includes("4k") ||
+      lowerQ.includes("prem") ||
+      lowerQ.includes("2160") ||
+      lowerQ.includes("1440");
+    const nextQuality = enabled && isPremQ ? "1080p" : preferredQuality;
+    if (enabled && isPremQ) {
+      setPreferredQuality("1080p");
+      try {
+        localStorage.setItem("rdx_preferred_quality", "1080p");
+      } catch {}
+    }
+    if (settings) {
+      const updatedSettings: AppSettings = {
+        ...settings,
+        hide_premium: enabled,
+        preferred_quality: nextQuality,
+      };
+      setSettings(updatedSettings);
+      onSettingsChanged?.(updatedSettings);
       await api.updateSettings(updatedSettings).catch(console.warn);
     }
   };
@@ -424,20 +513,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     }
   };
 
-  const handleToggleAmbientGlow = (enabled: boolean) => {
-    setAmbientGlow(enabled);
-    try {
-      localStorage.setItem("rdx_ambient_glow", enabled ? "true" : "false");
-    } catch {}
-  };
-
-  const handleToggleMotion60fps = (enabled: boolean) => {
-    setMotion60fps(enabled);
-    try {
-      localStorage.setItem("rdx_motion_60fps", enabled ? "true" : "false");
-    } catch {}
-  };
-
   const handleSelectAccent = (color: AccentColor) => {
     setAccentColorState(color);
     setAccentColor(color);
@@ -447,6 +522,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleSelectBgTheme = (theme: BgTheme) => {
     setBgThemeState(theme);
     setBgTheme(theme);
+    playHoverSound();
+  };
+
+  const handleSelectDetailsStyle = (style: DetailsCardStyle) => {
+    setDetailsCardStyleState(style);
+    setDetailsCardStyle(style);
     playHoverSound();
   };
 
@@ -544,11 +625,11 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   Налаштування UDX<span className="text-rose-500 text-lg leading-none">.</span>
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/5 border border-white/10 text-zinc-400">
-                  v1.1.4
+                  v1.0.0
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                Дзеркала HDRezka, DoH-обхід, відтворення, вигляд та гарячі клавіші
+                Провайдери Eneyida та UASerials, DoH-обхід, відтворення, вигляд та гарячі клавіші
               </p>
             </div>
           </div>
@@ -646,7 +727,48 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
               <span className="md:hidden text-xs font-bold">Вигляд</span>
             </button>
 
-            {/* Tab 4: About & Shortcuts */}
+            {/* Tab 4: UDX Labs (Experimental) */}
+            <button
+              onClick={() => setActiveModalTab("labs")}
+              className={cn(
+                "w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-all cursor-pointer flex-shrink-0",
+                activeModalTab === "labs"
+                  ? "bg-rose-600/15 text-white border-l-2 border-rose-500 shadow-inner font-bold"
+                  : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 font-medium"
+              )}
+            >
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-xl flex items-center justify-center transition-colors relative",
+                  activeModalTab === "labs"
+                    ? "bg-rose-500/20 text-rose-400"
+                    : labsState.isActive
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "bg-white/5 text-zinc-400"
+                )}
+              >
+                <FlaskConical className="w-4 h-4" />
+                {labsState.isActive && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-zinc-950" />
+                )}
+              </div>
+              <div className="hidden md:block min-w-0">
+                <div className="text-xs font-bold leading-tight flex items-center gap-1.5">
+                  <span>Лабораторія</span>
+                  {labsState.isActive && (
+                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">
+                      {activeLabsCount}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5 truncate">
+                  Frame Boost, Upscale, Ambilight
+                </div>
+              </div>
+              <span className="md:hidden text-xs font-bold">Labs</span>
+            </button>
+
+            {/* Tab 5: About & Shortcuts */}
             <button
               onClick={() => setActiveModalTab("about")}
               className={cn(
@@ -703,7 +825,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                                 className={cn(
                                   "w-2 h-2 rounded-full",
                                   activeSt?.online
-                                    ? "bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400"
+                                    ? "bg-emerald-400 shadow-sm shadow-emerald-400"
                                     : activeSt
                                     ? "bg-rose-500"
                                     : "bg-zinc-600"
@@ -1150,7 +1272,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       { key: "720p", label: "720p" },
                       { key: "480p", label: "480p" },
                       { key: "360p", label: "360p" },
-                    ].map((q) => {
+                    ]
+                      .filter((q) => !hidePremium || !q.vip)
+                      .map((q) => {
                       const isSelected = preferredQuality === q.key;
                       return (
                         <button
@@ -1189,14 +1313,14 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     type="text"
                     value={preferredTranslator}
                     onChange={(e) => handleSaveTranslator(e.target.value)}
-                    placeholder="Наприклад: Український, HDRezka Studio"
+                    placeholder="Наприклад: Український, Eneyida, UASerials"
                     className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-white/10 text-white placeholder-zinc-500 text-xs focus:outline-none focus:border-rose-500"
                   />
 
                   {/* Suggestion Chips */}
                   <div className="flex items-center gap-2 flex-wrap text-xs pt-1">
                     <span className="text-zinc-500 text-[11px]">Швидкі пресети:</span>
-                    {["Український", "HDRezka Studio", "Оригінал"].map((preset) => (
+                    {["Український", "Оригінал"].map((preset) => (
                       <button
                         key={preset}
                         onClick={() => handleSaveTranslator(preset)}
@@ -1246,21 +1370,279 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   </div>
                 </div>
 
-                {/* Hardware Engine Card */}
-                <div className="p-4 rounded-2xl bg-zinc-900/40 border border-white/8 space-y-2">
-                  <div className="text-xs font-semibold text-zinc-300 flex items-center gap-2">
-                    <Monitor className="w-4 h-4 text-zinc-400" />
-                    <span>Апаратне декодування та буферизація</span>
-                  </div>
-                  <div className="text-[11px] text-zinc-400 leading-relaxed">
-                    Відеоплеєр UDX використовує ядро{" "}
-                    <span className="text-zinc-200 font-mono">WebKitGTK 2.4x</span> на базі
-                    системного <span className="text-zinc-200 font-mono">GStreamer</span>{" "}
-                    (VAAPI/NVDEC) та розширення{" "}
-                    <span className="text-zinc-200 font-mono">HLS.js MSE</span> зі збільшеним
-                    буфером 120 секунд для плавного мотання.
+                {/* Auto-Fullscreen on Player Launch */}
+                <div className="p-4.5 rounded-2xl bg-zinc-900/50 border border-white/8 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0">
+                        <Maximize2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white">Відкривати плеєр на весь екран</h4>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Автоматично розгортати плеєр у повноекранний режим без рамок при запуску фільму чи серіалу
+                        </p>
+                      </div>
+                    </div>
+
+                    <label
+                      role="switch"
+                      aria-checked={startFullscreen}
+                      data-testid="start-fullscreen-toggle"
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={startFullscreen}
+                        onChange={(e) => handleToggleStartFullscreen(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                    </label>
                   </div>
                 </div>
+
+                {/* Hide Premium Qualities & Voiceovers */}
+                <div className="p-4.5 rounded-2xl bg-zinc-900/50 border border-white/8 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0">
+                        <EyeOff className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white">Приховувати преміум-якість та озвучки</h4>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Не показувати платні озвучки Premium та VIP-якості (1080p Ultra, 2K, 4K) у списках і автовиборі
+                        </p>
+                      </div>
+                    </div>
+
+                    <label
+                      role="switch"
+                      aria-checked={hidePremium}
+                      data-testid="hide-premium-toggle"
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={hidePremium}
+                        onChange={(e) => handleToggleHidePremium(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Discord Rich Presence Card (Default OFF) */}
+                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3.5 transition-colors duration-250">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-indigo-400 flex-shrink-0 mt-0.5">
+                        <Gamepad2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-bold text-white">Discord Rich Presence</h4>
+                          {discordRpc && discordStatus && (
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 rounded text-[10px] font-bold border",
+                                discordStatus.connected
+                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                              )}
+                            >
+                              {discordStatus.connected ? "Підключено" : "Очікування"}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Показує у статусі Discord поточний фільм/серію, логотип UDX та прогрес перегляду (за замовчуванням вимкнено)
+                        </p>
+                      </div>
+                    </div>
+
+                    <label
+                      role="switch"
+                      aria-checked={discordRpc}
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={discordRpc}
+                        onChange={async (e) => {
+                          const enabled = e.target.checked;
+                          setDiscordRpc(enabled);
+                          playHoverSound();
+                          if (settings) {
+                            const updated: AppSettings = {
+                              ...settings,
+                              discord_rpc: enabled,
+                              discord_client_id: discordClientId.trim(),
+                            };
+                            setSettings(updated);
+                            await api.updateSettings(updated).catch(() => {});
+                            if (!enabled) {
+                              await api.clearDiscordPresence();
+                            }
+                            const st = await api.getDiscordRpcStatus();
+                            setDiscordStatus(st);
+                          }
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                    </label>
+                  </div>
+
+                  {discordRpc && (
+                    <div className="pt-2 border-t border-white/10 space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <img
+                          src="/logo.png"
+                          alt="UDX"
+                          className="w-7 h-7 rounded-lg object-cover border border-white/15 flex-shrink-0"
+                        />
+                        <input
+                          type="text"
+                          value={discordClientId}
+                          onChange={(e) => setDiscordClientId(e.target.value)}
+                          placeholder="Вбудований ID (необов'язково)"
+                          className="flex-1 bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!settings) return;
+                            const updated: AppSettings = {
+                              ...settings,
+                              discord_rpc: discordRpc,
+                              discord_client_id: discordClientId.trim(),
+                            };
+                            setSettings(updated);
+                            await api.updateSettings(updated).catch(() => {});
+                            const st = await api.getDiscordRpcStatus();
+                            setDiscordStatus(st);
+                            playHoverSound();
+                          }}
+                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors flex-shrink-0"
+                        >
+                          Зберегти
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                        <span className="truncate">
+                          {discordStatus?.message || "Лого UDX підтягується автоматично з репозиторію"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => api.openUrl("https://discord.com/developers/applications")}
+                          className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-semibold flex-shrink-0 cursor-pointer"
+                        >
+                          <span>Отримати ID</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Wi-Fi Phone Remote Control via QR Code (Default OFF) */}
+                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3.5 transition-colors duration-250">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 flex-shrink-0 mt-0.5">
+                        <Smartphone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-bold text-white">Wi-Fi Пульт з телефона (QR-код)</h4>
+                          {remoteInfo?.running && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
+                              Активний
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Керуйте плеєром із браузера смартфона в домашній Wi-Fi мережі (пауза, перемотка, гучність, серії, еквалайзер)
+                        </p>
+                      </div>
+                    </div>
+
+                    <label
+                      role="switch"
+                      aria-checked={remoteEnabled}
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={remoteEnabled}
+                        onChange={async (e) => {
+                          const enabled = e.target.checked;
+                          setRemoteEnabled(enabled);
+                          setRemoteError(null);
+                          playHoverSound();
+                          try {
+                            const info = await api.setRemoteEnabled(enabled);
+                            setRemoteInfo(info);
+                            if (settings) {
+                              setSettings({ ...settings, remote_enabled: enabled });
+                            }
+                          } catch (err) {
+                            setRemoteError(String(err));
+                            setRemoteEnabled(false);
+                          }
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                    </label>
+                  </div>
+
+                  {remoteError && (
+                    <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-500/30 rounded-xl px-3 py-2">
+                      {remoteError}
+                    </div>
+                  )}
+
+                  {remoteEnabled && remoteInfo?.running && (
+                    <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row items-center gap-4">
+                      {remoteInfo.qr_svg && (
+                        <div
+                          className="w-32 h-32 rounded-2xl bg-white p-2 shadow-xl flex-shrink-0 overflow-hidden [&_svg]:w-full [&_svg]:h-full"
+                          dangerouslySetInnerHTML={{ __html: remoteInfo.qr_svg }}
+                        />
+                      )}
+                      <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+                        <div className="text-xs font-semibold text-white">
+                          Наведіть камеру телефона на QR-код або відкрийте адресу:
+                        </div>
+                        <div className="flex items-center gap-2 justify-center sm:justify-start">
+                          <code className="px-2.5 py-1.5 rounded-xl bg-zinc-950/90 border border-white/10 text-emerald-300 font-mono text-xs select-all">
+                            {remoteInfo.url}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(remoteInfo.url).catch(() => {});
+                              setRemoteCopied(true);
+                              setTimeout(() => setRemoteCopied(false), 1800);
+                            }}
+                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white cursor-pointer transition-colors"
+                            title="Скопіювати адресу"
+                          >
+                            {remoteCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-zinc-400">
+                          Телефон і ПК мають бути в одній Wi-Fi мережі. Коли перемикач вимкнено — сервер повністю зупиняється.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
               </div>
             )}
 
@@ -1390,6 +1772,108 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       </div>
                     </button>
                   </div>
+
+                  {/* OLED Care (Soft UI Text) */}
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white flex items-center gap-2">
+                        OLED Care (м'який текст)
+                        <span className="text-[10px] font-medium text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded border border-white/10">
+                          82% білого
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                        Приглушує чисто-білий текст і субтитри проти ореолу/вигоряння на OLED. Постери та відео лишаються на 100% яскравості.
+                      </p>
+                    </div>
+                    <label
+                      role="switch"
+                      aria-checked={oledCare}
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={oledCare}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setOledCareState(next);
+                          setOledCare(next);
+                          playHoverSound();
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Details Card Style: Classic vs TV-style */}
+                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3.5 transition-colors duration-250">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0 mt-0.5">
+                        <Tv className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white">Стиль картки фільму</h4>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Оберіть оформлення сторінки деталей фільму чи серіалу
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      onClick={() => handleSelectDetailsStyle("classic")}
+                      className={cn(
+                        "flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer",
+                        detailsCardStyle === "classic"
+                          ? "bg-zinc-800/90 border-rose-500 shadow-[0_0_14px_rgba(225,29,72,0.25)] ring-1 ring-rose-500"
+                          : "bg-black/30 border-white/8 hover:bg-white/5 hover:border-white/15"
+                      )}
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-white/20 flex items-center justify-center flex-shrink-0 shadow-inner">
+                        <div className="w-2.5 h-4 rounded-sm bg-rose-500/80 mr-0.5" />
+                        <div className="w-2 h-2.5 rounded-sm bg-white/30" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                          Класичний
+                          <span className="text-[10px] font-medium text-rose-400/90 bg-rose-500/10 px-1.5 py-0.2 rounded border border-rose-500/20">
+                            Дефолт
+                          </span>
+                          {detailsCardStyle === "classic" && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3] ml-auto" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 truncate">
+                          Постер зліва та компактний хедер
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleSelectDetailsStyle("tv")}
+                      className={cn(
+                        "flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer",
+                        detailsCardStyle === "tv"
+                          ? "bg-zinc-800/90 border-rose-500 shadow-[0_0_14px_rgba(225,29,72,0.25)] ring-1 ring-rose-500"
+                          : "bg-black/30 border-white/8 hover:bg-white/5 hover:border-white/15"
+                      )}
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-black via-zinc-900 to-rose-900/60 border border-white/20 flex items-end p-1 flex-shrink-0 shadow-inner">
+                        <div className="w-4 h-1.5 rounded-sm bg-white/60" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                          TV-стиль
+                          {detailsCardStyle === "tv" && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3] ml-auto" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 truncate">
+                          Повноекранний бекдроп та великий заголовок як у Smart TV
+                        </div>
+                      </div>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Startup Sound Chime Card */}
@@ -1441,60 +1925,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                         type="checkbox"
                         checked={uiSounds}
                         onChange={(e) => handleToggleUiSounds(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Ambient Glow Card */}
-                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3 transition-colors duration-250">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0 mt-0.5">
-                        <Sparkles className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-white">Фоновий ефект розмиття (Ambient Backdrop Glow)</h4>
-                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                          М'яке розмите світіння під колір постера у стилі Apple TV на головній сторінці
-                        </p>
-                      </div>
-                    </div>
-
-                    <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={ambientGlow}
-                        onChange={(e) => handleToggleAmbientGlow(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* 60fps Motion Animations */}
-                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3 transition-colors duration-250">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0 mt-0.5">
-                        <Eye className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-white">Плавні анімації 60fps (Framer Motion)</h4>
-                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                          Апаратне прискорення переходів карток та плавний скрол без ривків
-                        </p>
-                      </div>
-                    </div>
-
-                    <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={motion60fps}
-                        onChange={(e) => handleToggleMotion60fps(e.target.checked)}
                         className="sr-only peer"
                       />
                       <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
@@ -1564,11 +1994,11 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-baseline">
                         UDX<span className="text-rose-500">.</span>
                         <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full ml-2.5">
-                          v1.1.4
+                          v1.0.0
                         </span>
                       </h3>
                       <p className="text-xs text-zinc-300 mt-1 max-w-lg leading-relaxed">
-                        Преміальний десктопний клієнт для онлайн-кінотеатру HDRezka з кінематографічним інтерфейсом Smart TV, апаратними шейдерами та офлайн-завантажувачем.
+                        Преміальний десктопний клієнт для українського онлайн-кінотеатру (Eneyida + UASerials) з кінематографічним інтерфейсом Smart TV, апаратними шейдерами та офлайн-завантажувачем.
                       </p>
                       <div className="flex items-center gap-3 mt-3">
                         <div className="flex items-center gap-1.5 text-xs text-zinc-400">
@@ -1698,6 +2128,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* ================= TAB 4: UDX LABS (EXPERIMENTAL) ================= */}
+            {activeModalTab === "labs" && <LabsSettingsPanel />}
           </div>
         </div>
       </div>

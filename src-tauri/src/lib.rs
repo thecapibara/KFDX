@@ -2,16 +2,18 @@ pub mod audio;
 pub mod cdn;
 pub mod client;
 pub mod commands;
+pub mod discord_rpc;
 pub mod downloader;
 pub mod mirror;
 pub mod mpris;
 pub mod parser;
+pub mod remote;
 pub mod storage;
+pub mod stream_proxy;
 pub mod tmdb;
-pub mod turbo;
 
 use std::sync::Arc;
-use client::{default_cookie_path, waf::WafClient, HttpClient, PersistentCookieStore};
+use client::{default_cookie_path, HttpClient, PersistentCookieStore};
 use commands::AppState;
 use mpris::MprisState;
 use storage::{default_db_path, Storage};
@@ -33,34 +35,36 @@ pub fn run() {
         .filter(|p| !p.trim().is_empty());
 
     let client = Arc::new(
-        HttpClient::new(cookie_store.clone(), proxy_url.as_deref())
+        HttpClient::new(cookie_store, proxy_url.as_deref())
             .expect("failed to initialize HTTP client"),
-    );
-
-    let waf_client = Arc::new(
-        WafClient::new(cookie_store, proxy_url.as_deref(), client.clone())
-            .expect("failed to initialize WAF HTTP client"),
     );
 
     let mpris = Arc::new(MprisState::new());
     let downloader = Arc::new(downloader::DownloadManager::new(storage.clone()));
-    let turbo = Arc::new(turbo::TurboServer::new(client.get_reqwest_client()));
     let tmdb = Arc::new(tmdb::TmdbService::new());
+    let discord = Arc::new(discord_rpc::DiscordRpcState::new());
+    let remote = Arc::new(remote::RemoteControlState::new());
     let stream_cache = Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
-    let turbo_spawn = turbo.clone();
-    tauri::async_runtime::spawn(async move {
-        if let Err(e) = turbo_spawn.start().await {
-            eprintln!("[UDX Turbo] Server start warning: {}", e);
-        }
-    });
 
-    let state = AppState { storage, client, waf_client, mpris, downloader, turbo, tmdb, stream_cache };
+    let state = AppState {
+        storage,
+        client,
+        mpris,
+        downloader,
+        tmdb,
+        discord,
+        remote,
+        stream_cache,
+    };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .setup(|app| {
             use tauri::Manager;
+
+            // 0. Start local loopback CORS stream proxy (127.0.0.1:<port>)
+            let _ = crate::stream_proxy::ensure_started();
 
             // 1. Initialize native Rust MPRIS while DBUS_SESSION_BUS_ADDRESS is valid
             let state: tauri::State<AppState> = app.state();
@@ -77,16 +81,29 @@ pub fn run() {
                 crate::audio::play_startup_sound(Some(0.55));
             }
 
+            // 3. Auto-start Wi-Fi Phone Remote ONLY if user explicitly enabled it in Settings
+            let remote_enabled = state
+                .storage
+                .get_settings()
+                .map(|s| s.remote_enabled)
+                .unwrap_or(false);
+            if remote_enabled {
+                let _ = state.remote.start(app.handle().clone());
+            }
+
             #[cfg(target_os = "linux")]
             {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.with_webview(|webview| {
-                        use webkit2gtk::{SettingsExt, WebViewExt};
+                        use webkit2gtk::{SettingsExt, WebContextExt, WebViewExt};
                         let wk = webview.inner();
                         if let Some(settings) = wk.settings() {
                             settings.set_enable_smooth_scrolling(true);
-                            settings.set_enable_page_cache(true);
+                            settings.set_enable_page_cache(false);
                             settings.set_media_playback_requires_user_gesture(false);
+                        }
+                        if let Some(ctx) = wk.context() {
+                            ctx.set_cache_model(webkit2gtk::CacheModel::DocumentViewer);
                         }
                     });
                 }
@@ -117,6 +134,7 @@ pub fn run() {
             commands::toggle_bookmark,
             commands::get_bookmarks,
             commands::is_bookmarked,
+            commands::check_pending_bookmark_releases,
             commands::check_mirror_status,
             commands::check_all_mirrors,
             commands::smart_select_mirror,
@@ -138,17 +156,20 @@ pub fn run() {
             commands::clear_mpris_state,
             commands::play_startup_sound,
             commands::play_ui_sound,
-            commands::get_turbo_stream_url,
-            commands::get_turbo_stats,
             commands::select_fastest_cdn,
             commands::get_backdrop,
             commands::get_tmdb_recommendations,
             commands::get_franchise_posters,
             commands::get_system_time,
             commands::is_tiling_wm,
+            commands::get_discord_rpc_status,
+            commands::update_discord_presence,
+            commands::clear_discord_presence,
+            commands::get_remote_info,
+            commands::set_remote_enabled,
+            commands::update_remote_state,
+            commands::clear_remote_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-
-

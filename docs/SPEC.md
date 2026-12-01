@@ -14,28 +14,23 @@
 
 ## 2. Core Functional Requirements
 
-### 2.1. Mirror Manager (Керування дзеркалами та обхід блокувань)
-Because HDRezka domains (`https://rezka-tv.org/`, `https://rezka.ag/`, `https://hdrezka.me/`, etc.) are frequently blocked by ISPs:
-- **Dynamic Mirror Switcher UI**: Quick modal accessible directly from the top bar (shows connection status badge: Green = Online + ping in ms, Yellow = Captcha Required, Red = Blocked/Offline).
-- **Custom Mirrors**: Users can add any new mirror URL (auto-normalized, trailing slash stripped, tested via HEAD/GET request).
-- **Auto-Failover & Ping Check**: Parallel health probe in Rust (`mirror::check_mirrors`) that measures response latency and detects ISP block pages vs Cloudflare challenges.
-- **Browser-Fingerprint Transport (WAF bypass)**: Mirrors behind a TLS/HTTP2-fingerprint WAF (e.g. `uakino.best`) are fetched through `client::waf::WafClient` — a `wreq` client with BoringSSL that emulates a real Chrome 149 / Linux handshake (JA3/JA4 + HTTP/2 SETTINGS + pseudo-header order). Plain `reqwest` (rustls) handshakes are trivially fingerprinted and get blocked regardless of headers or cookies.
-- **Optional Proxy / DoH Support**: Ability to specify a custom HTTP/SOCKS5 proxy in settings if all direct mirrors are blocked.
+### 2.1. Providers & Mirror Manager (Провайдери Eneyida + UASerials)
+UDX aggregates Ukrainian catalogs and streams from **`https://eneyida.tv`** and **`https://uaserials.com`** with cross-provider deduplication (`parser::dedup`):
+- **Dynamic Mirror Switcher UI**: Quick modal accessible directly from the top bar (shows connection status badge: Green = Online + ping in ms, Red = Blocked/Offline).
+- **Custom Mirrors**: Users can add any new mirror URL (auto-normalized, trailing slash stripped, tested via GET request).
+- **Auto-Failover & Ping Check**: Parallel health probe in Rust (`mirror::check_mirrors`) that measures response latency and detects ISP block pages.
+- **Standard TLS + DoH Transport**: Both `eneyida.tv` and `uaserials.com` work directly through `client::HttpClient` (`reqwest` + DoH fallback + persistent cookie jar), eliminating the need for browser TLS emulation or Cloudflare challenges.
+- **Optional Proxy / DoH Support**: Ability to specify a custom HTTP/SOCKS5 proxy in settings if ISP blocks occur.
 
-### 2.2. Anti-Bot & Captcha Handling ("Чи ви не робот")
-Sites use Cloudflare / WAF protection, TLS-fingerprint filtering, session rate-limiting, and occasional reCAPTCHA/Turnstile challenges:
-1. **Shared Persistent Cookie Jar**: Rust clients store cookies (`cf_clearance`, `PHPSESSID`, `dle_user_id`, `dle_password`, `__cf_bm`) on disk in the app data directory so sessions survive app restarts. The `wreq` WAF client bridges its own cookie jar to the same JSON store, so cookies solved once are reused by every transport.
-2. **Browser-grade Transport & Headers**: Realistic User-Agent matching the emulated browser, `Referer` dynamically set to the active mirror URL, `X-Requested-With: XMLHttpRequest` for AJAX calls. On WAF-protected mirrors the TLS/HTTP2 fingerprint itself is emulated (Chrome profile) — headers alone are not enough.
-3. **Interactive Captcha Bridge (WebView Verification Modal)**:
-   - When the Rust client detects HTTP `403`, `503`, or a captcha form in the HTML response, UDX pops up a built-in verification WebView window pointing to the active mirror.
-   - On every finished page load the bridge harvests all cookies from the WebView (`cookies_for_url` → `PersistentCookieStore`), emits `captcha-cookies-updated`, and the mirror UI re-probes with the fresh session automatically.
-   - Note: WebKitGTK (Linux) often cannot pass Cloudflare challenges itself; the bridge remains useful as a cookie donor when the challenge is solvable, while normal fetching goes through the emulated `wreq` transport.
+### 2.2. Captcha Bridge & Cookie Persistence
+1. **Shared Persistent Cookie Jar**: `HttpClient` stores cookies (`PHPSESSID`, `dle_user_id`, `dle_password`, etc.) on disk in the app data directory so sessions survive app restarts.
+2. **Interactive Captcha Bridge (WebView Verification Modal)**: Available on demand from settings if a custom mirror returns `403`/`503` or a verification challenge; harvests cookies back into `PersistentCookieStore`.
 
 ### 2.3. Video Player & Stream Decryption
 - **Stream Extraction**:
-  - Parses translators (voiceovers: Українська, Дніпропетровський, Original + Subtitles, etc.), seasons, and episodes.
-  - Calls `POST /ajax/get_cdn_series/` and decodes HDRezka's obfuscated `#h` stream string (strips `//_//` and trash markers, Base64-decodes quality tiers: `360p`, `480p`, `720p`, `1080p`, `1080p Ultra`, `2K`, `4K` with `.mp4` and `.m3u8` HLS manifests).
-  - Extracts external subtitle tracks (`.vtt` / `.srt`).
+  - **Eneyida (`eneyida.rs` + `playerjs.rs`)**: Extracts PlayerJS trees and direct `.m3u8` / `.mp4` streams from embed players (`hdvbua.pro`, `ashdi.vip`, `tortuga.*`).
+  - **UASerials (`uaserials.rs`)**: Decrypts `<player-control data-tag1='...'>` via **PBKDF2-HMAC-SHA512 (999 iterations) + AES-256-CBC**, then decodes `TortugaCore` obfuscated `file`/`subtitle` strings (Base64 + linear XOR) into full multi-season/episode/dub trees and `.m3u8`/`.vtt` URLs.
+  - **Loopback CORS Stream Proxy (`stream_proxy.rs`)**: Rewrites `.m3u8`/`.mp4`/`.vtt` URLs through `127.0.0.1:<port>` with CORS headers for WebGL2 shaders (`UDX Labs`) and WebAudio EQ.
 - **Custom Cinema Player**:
   - Quality selector (`1080p Ultra`, `1080p`, `720p`, etc.) with seamless timestamp retention on switch.
   - Audio / Translator switcher & Subtitle selector.

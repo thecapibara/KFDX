@@ -223,11 +223,13 @@ export const api = {
     } catch {}
     return {
       active_mirror: "https://eneyida.tv",
-      custom_mirrors: ["https://eneyida.tv", "https://uakino.best"],
+      custom_mirrors: ["https://eneyida.tv", "https://uaserials.com"],
       proxy_url: "",
       preferred_quality: "720p",
       preferred_translator: "Українська",
       autoplay_next: true,
+      start_fullscreen: false,
+      hide_premium: false,
     };
   },
 
@@ -347,6 +349,11 @@ export const api = {
     if (isTauri) return invoke<string | null>("is_bookmarked", { mediaId });
     const found = getStoredBookmarks().find((b) => b.media_id === mediaId);
     return found ? found.category : null;
+  },
+
+  checkPendingBookmarkReleases: async (): Promise<Bookmark[]> => {
+    if (isTauri) return invoke<Bookmark[]>("check_pending_bookmark_releases");
+    return [];
   },
 
   // Mirror Management
@@ -784,20 +791,6 @@ export const api = {
     window.location.reload();
   },
 
-  getTurboStreamUrl: async (rawUrl: string): Promise<string> => {
-    if (isTauri) {
-      return invoke<string>("get_turbo_stream_url", { rawUrl });
-    }
-    return rawUrl;
-  },
-
-  getTurboStats: async (): Promise<any> => {
-    if (isTauri) {
-      return invoke<any>("get_turbo_stats");
-    }
-    return { enabled: false, port: 0, buffered_mb: 0, total_prefetched_mb: 0, active_workers: 0, cdn_mode: "Off" };
-  },
-
   selectFastestCdn: async (streamUrl: string): Promise<[string, number]> => {
     if (isTauri) {
       return invoke<[string, number]>("select_fastest_cdn", { streamUrl });
@@ -852,7 +845,7 @@ export const api = {
   },
 
   getFranchisePosters: async (
-    items: { id: string; title: string; year: string | null }[]
+    items: { id: string; title: string; year: string | null; url?: string }[]
   ): Promise<Record<string, string>> => {
     if (isTauri && items.length > 0) {
       try {
@@ -878,5 +871,61 @@ export const api = {
       hour: "2-digit",
       minute: "2-digit",
     });
+  },
+
+  // Discord Rich Presence
+  getDiscordRpcStatus: async () => {
+    if (isTauri) {
+      try {
+        return await invoke<import("../types").DiscordRpcStatus>("get_discord_rpc_status");
+      } catch {}
+    }
+    return {
+      enabled: false,
+      connected: false,
+      has_client_id: false,
+      message: "Тільки у нативному додатку",
+    };
+  },
+
+  updateDiscordPresence: async (payload: import("../types").DiscordActivityPayload): Promise<void> => {
+    if (isTauri) {
+      await invoke<void>("update_discord_presence", { payload }).catch(() => {});
+    }
+  },
+
+  clearDiscordPresence: async (): Promise<void> => {
+    if (isTauri) {
+      await invoke<void>("clear_discord_presence").catch(() => {});
+    }
+  },
+
+  // Wi-Fi Phone Remote Control
+  getRemoteInfo: async (): Promise<import("../types").RemoteServerInfo> => {
+    if (isTauri) {
+      try {
+        return await invoke<import("../types").RemoteServerInfo>("get_remote_info");
+      } catch {}
+    }
+    return { running: false, url: "", qr_svg: "", port: 0 };
+  },
+
+  setRemoteEnabled: async (enabled: boolean): Promise<import("../types").RemoteServerInfo> => {
+    if (isTauri) {
+      return await invoke<import("../types").RemoteServerInfo>("set_remote_enabled", { enabled });
+    }
+    return { running: false, url: "", qr_svg: "", port: 0 };
+  },
+
+  updateRemoteState: async (payload: import("../types").RemotePlaybackState): Promise<void> => {
+    if (isTauri) {
+      await invoke<void>("update_remote_state", { payload }).catch(() => {});
+    }
+  },
+
+  clearRemoteState: async (): Promise<void> => {
+    if (isTauri) {
+      await invoke<void>("clear_remote_state").catch(() => {});
+    }
   },
 };

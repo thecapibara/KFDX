@@ -19,9 +19,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "gzip", "json", "rustls-tls-native-roots", "stream"] }
-# Browser-fingerprint TLS client (Chrome emulation) for WAF-protected mirrors (uakino.best)
-wreq = { version = "0.16", features = ["cookies", "gzip", "json", "stream", "prefix-symbols"] }
-wreq-util = "0.2"
+aes = "0.8"
+cbc = "0.1"
+hmac = "0.12"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 scraper = "0.22"
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
@@ -37,6 +38,7 @@ dirs = "5"
 thiserror = "2"
 souvlaki = "0.9.3"
 rodio = { version = "0.19", default-features = false, features = ["symphonia-mp3"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2.0.2"

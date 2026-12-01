@@ -14,6 +14,16 @@ pub struct AppSettings {
     pub startup_sound: bool,
     #[serde(default = "default_true")]
     pub autoplay_next: bool,
+    #[serde(default)]
+    pub start_fullscreen: bool,
+    #[serde(default)]
+    pub hide_premium: bool,
+    #[serde(default)]
+    pub discord_rpc: bool,
+    #[serde(default)]
+    pub discord_client_id: String,
+    #[serde(default)]
+    pub remote_enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -26,13 +36,18 @@ impl Default for AppSettings {
             active_mirror: "https://eneyida.tv".to_string(),
             custom_mirrors: vec![
                 "https://eneyida.tv".to_string(),
-                "https://uakino.best".to_string(),
+                "https://uaserials.com".to_string(),
             ],
             proxy_url: "".to_string(),
             preferred_quality: "720p".to_string(),
             preferred_translator: "".to_string(),
             startup_sound: true,
             autoplay_next: true,
+            start_fullscreen: false,
+            hide_premium: false,
+            discord_rpc: false,
+            discord_client_id: "".to_string(),
+            remote_enabled: false,
         }
     }
 }
@@ -75,6 +90,8 @@ pub struct Bookmark {
     pub rating: Option<String>,
     pub category: String, // "favorites", "watching", "planned", "watched"
     pub added_at: i64,
+    #[serde(default)]
+    pub awaiting_release: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +124,7 @@ pub struct DownloadItem {
 
 pub struct Storage {
     conn: Mutex<Connection>,
+    settings_cache: Mutex<Option<AppSettings>>,
 }
 
 impl Storage {
@@ -116,9 +134,10 @@ impl Storage {
         }
 
         let conn = Connection::open(path)?;
-        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;")?;
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;")?;
         let storage = Self {
             conn: Mutex::new(conn),
+            settings_cache: Mutex::new(None),
         };
         storage.init_schema()?;
         Ok(storage)
@@ -126,9 +145,10 @@ impl Storage {
 
     pub fn in_memory() -> SqlResult<Self> {
         let conn = Connection::open_in_memory()?;
-        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;")?;
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;")?;
         let storage = Self {
             conn: Mutex::new(conn),
+            settings_cache: Mutex::new(None),
         };
         storage.init_schema()?;
         Ok(storage)
@@ -169,7 +189,8 @@ impl Storage {
                 year_info TEXT,
                 rating TEXT,
                 category TEXT NOT NULL,
-                added_at INTEGER NOT NULL
+                added_at INTEGER NOT NULL,
+                awaiting_release INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS episode_progress (
@@ -215,6 +236,12 @@ impl Storage {
             "#,
         )?;
 
+        // Migration for existing databases
+        let _ = conn.execute(
+            "ALTER TABLE bookmarks ADD COLUMN awaiting_release INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+
         // Ensure default settings exist
         let defaults = AppSettings::default();
         let init_settings = [
@@ -225,6 +252,11 @@ impl Storage {
             ("preferred_translator", defaults.preferred_translator),
             ("startup_sound", if defaults.startup_sound { "true".to_string() } else { "false".to_string() }),
             ("autoplay_next", if defaults.autoplay_next { "true".to_string() } else { "false".to_string() }),
+            ("start_fullscreen", "false".to_string()),
+            ("hide_premium", "false".to_string()),
+            ("discord_rpc", "false".to_string()),
+            ("discord_client_id", "".to_string()),
+            ("remote_enabled", "false".to_string()),
         ];
 
         for (key, val) in init_settings {
@@ -234,12 +266,38 @@ impl Storage {
             )?;
         }
 
+        // One-time auto-sync bookmarks category from watch_progress for existing databases
+        let _ = conn.execute(
+            r#"
+            UPDATE bookmarks
+            SET category = CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM watch_progress wp
+                    WHERE wp.media_id = bookmarks.media_id
+                      AND wp.duration_sec > 0 AND (wp.position_sec / wp.duration_sec) >= 0.90
+                ) THEN 'completed'
+                WHEN EXISTS (
+                    SELECT 1 FROM watch_progress wp
+                    WHERE wp.media_id = bookmarks.media_id
+                      AND wp.position_sec > 15.0
+                ) THEN 'watching'
+                ELSE category
+            END
+            WHERE category IN ('favorites', 'planned', 'watching')
+            "#,
+            [],
+        );
+
         Ok(())
     }
 
     // --- Settings API ---
 
     pub fn get_settings(&self) -> SqlResult<AppSettings> {
+        if let Some(cached) = self.settings_cache.lock().unwrap().as_ref() {
+            return Ok(cached.clone());
+        }
+
         let conn = self.conn.lock().unwrap();
         let mut defaults = AppSettings::default();
 
@@ -264,10 +322,33 @@ impl Storage {
                 "preferred_translator" => defaults.preferred_translator = value,
                 "startup_sound" => defaults.startup_sound = value != "false",
                 "autoplay_next" => defaults.autoplay_next = value != "false",
+                "start_fullscreen" => defaults.start_fullscreen = value == "true",
+                "hide_premium" => defaults.hide_premium = value == "true",
+                "discord_rpc" => defaults.discord_rpc = value == "true",
+                "discord_client_id" => defaults.discord_client_id = value,
+                "remote_enabled" => defaults.remote_enabled = value == "true",
                 _ => {}
             }
         }
 
+        // Migrate legacy uakino.* mirror entries cleanly to uaserials.com
+        if defaults.active_mirror.contains("uakino.") {
+            defaults.active_mirror = "https://uaserials.com".to_string();
+        }
+        let mut clean_mirrors: Vec<String> = Vec::with_capacity(defaults.custom_mirrors.len());
+        for m in defaults.custom_mirrors {
+            let mapped = if m.contains("uakino.") {
+                "https://uaserials.com".to_string()
+            } else {
+                m
+            };
+            if !clean_mirrors.contains(&mapped) {
+                clean_mirrors.push(mapped);
+            }
+        }
+        defaults.custom_mirrors = clean_mirrors;
+
+        *self.settings_cache.lock().unwrap() = Some(defaults.clone());
         Ok(defaults)
     }
 
@@ -277,6 +358,10 @@ impl Storage {
             .unwrap_or_else(|_| "[]".to_string());
         let sound_str = if settings.startup_sound { "true" } else { "false" };
         let autoplay_str = if settings.autoplay_next { "true" } else { "false" };
+        let start_fs_str = if settings.start_fullscreen { "true" } else { "false" };
+        let hide_prem_str = if settings.hide_premium { "true" } else { "false" };
+        let discord_rpc_str = if settings.discord_rpc { "true" } else { "false" };
+        let remote_enabled_str = if settings.remote_enabled { "true" } else { "false" };
 
         let pairs = [
             ("active_mirror", settings.active_mirror.as_str()),
@@ -286,6 +371,11 @@ impl Storage {
             ("preferred_translator", settings.preferred_translator.as_str()),
             ("startup_sound", sound_str),
             ("autoplay_next", autoplay_str),
+            ("start_fullscreen", start_fs_str),
+            ("hide_premium", hide_prem_str),
+            ("discord_rpc", discord_rpc_str),
+            ("discord_client_id", settings.discord_client_id.as_str()),
+            ("remote_enabled", remote_enabled_str),
         ];
 
         let tx = conn.transaction()?;
@@ -298,7 +388,9 @@ impl Storage {
             }
         }
         tx.commit()?;
+        drop(conn);
 
+        *self.settings_cache.lock().unwrap() = Some(settings.clone());
         Ok(())
     }
 
@@ -541,8 +633,8 @@ impl Storage {
             r#"
             INSERT INTO bookmarks (
                 media_id, media_url, title, poster_url, media_type,
-                year_info, rating, category, added_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                year_info, rating, category, added_at, awaiting_release
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(media_id) DO UPDATE SET
                 media_url = excluded.media_url,
                 title = excluded.title,
@@ -551,7 +643,8 @@ impl Storage {
                 year_info = excluded.year_info,
                 rating = excluded.rating,
                 category = excluded.category,
-                added_at = excluded.added_at
+                added_at = excluded.added_at,
+                awaiting_release = excluded.awaiting_release
             "#,
             params![
                 bookmark.media_id,
@@ -563,6 +656,7 @@ impl Storage {
                 bookmark.rating,
                 final_category,
                 bookmark.added_at,
+                if bookmark.awaiting_release { 1 } else { 0 },
             ],
         )?;
 
@@ -571,28 +665,6 @@ impl Storage {
 
     pub fn get_bookmarks(&self, category: Option<&str>) -> SqlResult<Vec<Bookmark>> {
         let conn = self.conn.lock().unwrap();
-
-        // Auto-sync bookmarks category from watch_progress for any items where progress exists
-        let _ = conn.execute(
-            r#"
-            UPDATE bookmarks
-            SET category = CASE
-                WHEN EXISTS (
-                    SELECT 1 FROM watch_progress wp
-                    WHERE wp.media_id = bookmarks.media_id
-                      AND wp.duration_sec > 0 AND (wp.position_sec / wp.duration_sec) >= 0.90
-                ) THEN 'completed'
-                WHEN EXISTS (
-                    SELECT 1 FROM watch_progress wp
-                    WHERE wp.media_id = bookmarks.media_id
-                      AND wp.position_sec > 15.0
-                ) THEN 'watching'
-                ELSE category
-            END
-            WHERE category IN ('favorites', 'planned', 'watching')
-            "#,
-            [],
-        );
 
         let mut list = Vec::new();
 
@@ -617,6 +689,7 @@ impl Storage {
                     rating: row.get(6)?,
                     category: row.get(7)?,
                     added_at: row.get(8)?,
+                    awaiting_release: false,
                 })
             })?;
             for item in rows {
@@ -626,7 +699,7 @@ impl Storage {
             let mut stmt = conn.prepare(
                 r#"
                 SELECT media_id, media_url, title, poster_url, media_type,
-                       year_info, rating, category, added_at
+                       year_info, rating, category, added_at, awaiting_release
                 FROM bookmarks
                 ORDER BY added_at DESC
                 "#,
@@ -642,6 +715,7 @@ impl Storage {
                     rating: row.get(6)?,
                     category: row.get(7)?,
                     added_at: row.get(8)?,
+                    awaiting_release: row.get::<_, i64>(9).unwrap_or(0) != 0,
                 })
             })?;
             for item in rows {
@@ -650,6 +724,48 @@ impl Storage {
         }
 
         Ok(list)
+    }
+
+    pub fn get_pending_release_bookmarks(&self) -> SqlResult<Vec<Bookmark>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT media_id, media_url, title, poster_url, media_type,
+                   year_info, rating, category, added_at, awaiting_release
+            FROM bookmarks
+            WHERE awaiting_release = 1
+            ORDER BY added_at DESC
+            LIMIT 10
+            "#,
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Bookmark {
+                media_id: row.get(0)?,
+                media_url: row.get(1)?,
+                title: row.get(2)?,
+                poster_url: row.get(3)?,
+                media_type: row.get(4)?,
+                year_info: row.get(5)?,
+                rating: row.get(6)?,
+                category: row.get(7)?,
+                added_at: row.get(8)?,
+                awaiting_release: row.get::<_, i64>(9).unwrap_or(0) != 0,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn clear_bookmark_awaiting_release(&self, media_id: &str) -> SqlResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE bookmarks SET awaiting_release = 0 WHERE media_id = ?1",
+            params![media_id],
+        )?;
+        Ok(())
     }
 
     pub fn is_bookmarked(&self, media_id: &str) -> SqlResult<Option<String>> {
@@ -961,13 +1077,27 @@ mod tests {
         let storage = Storage::in_memory().expect("in memory db");
         let settings = storage.get_settings().expect("get settings");
         assert_eq!(settings.active_mirror, "https://eneyida.tv");
+        assert!(!settings.start_fullscreen);
+        assert!(!settings.hide_premium);
 
         let mut updated = settings;
         updated.active_mirror = "https://custom-mirror.com".to_string();
+        updated.start_fullscreen = true;
+        updated.hide_premium = true;
+        updated.discord_rpc = true;
+        updated.discord_client_id = "1234567890".to_string();
+        updated.remote_enabled = true;
         storage.update_settings(&updated).expect("update settings");
 
+        // Verify SQLite persistence across cache clear
+        *storage.settings_cache.lock().unwrap() = None;
         let reloaded = storage.get_settings().expect("reload settings");
         assert_eq!(reloaded.active_mirror, "https://custom-mirror.com");
+        assert!(reloaded.start_fullscreen);
+        assert!(reloaded.hide_premium);
+        assert!(reloaded.discord_rpc);
+        assert_eq!(reloaded.discord_client_id, "1234567890");
+        assert!(reloaded.remote_enabled);
     }
 
     #[test]
@@ -1013,6 +1143,7 @@ mod tests {
             rating: Some("8.5".to_string()),
             category: "favorites".to_string(),
             added_at: 2000,
+            awaiting_release: false,
         };
 
         // First toggle should add
@@ -1059,6 +1190,7 @@ mod tests {
             rating: Some("9.0".to_string()),
             category: "favorites".to_string(),
             added_at: 1000,
+            awaiting_release: false,
         };
         let added = storage.toggle_bookmark(&bookmark).expect("toggle bookmark");
         assert!(added);

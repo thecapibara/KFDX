@@ -11,7 +11,7 @@ async fn test_live_mirror_and_catalog() {
     let client = HttpClient::new(cookie_store.clone(), None).expect("client creation");
 
     let mirror_url = "https://rezka-tv.org";
-    let status = MirrorManager::check_mirror_status(&client, None, mirror_url).await;
+    let status = MirrorManager::check_mirror_status(&client, mirror_url).await;
     println!("Mirror check status: {:?}", status);
     assert!(status.online, "Expected mirror to be online");
 

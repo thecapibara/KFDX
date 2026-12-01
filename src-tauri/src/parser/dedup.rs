@@ -5,6 +5,8 @@ use regex::Regex;
 use crate::parser::models::MediaCard;
 
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
+static SERIES_SLUG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"-s(?:19|20)\d{2}\.html$").unwrap());
 static SEASON_SUFFIX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s*\(?\s*\d+\s*сезон[^)]*\)?").unwrap());
 
@@ -36,7 +38,7 @@ fn card_kind(card: &MediaCard) -> &'static str {
         || et.contains("серіал")
         || et.contains("сезон")
         || url.contains("/series/")
-        || url.contains("/seriesss/")
+        || SERIES_SLUG_RE.is_match(&url)
     {
         "series"
     } else {
@@ -50,7 +52,7 @@ fn extract_year(card: &MediaCard) -> Option<String> {
         .map(|m| m.as_str().to_string())
 }
 
-/// Deduplicates cards across providers (Eneyida + UAKino), keeping a single card per release
+/// Deduplicates cards across providers (Eneyida + UASerials), keeping a single card per release
 /// and merging alternate provider URLs into `alt_urls`.
 pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
     let mut result: Vec<MediaCard> = Vec::with_capacity(cards.len());
@@ -147,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn test_dedup_merges_eneyida_and_uakino_into_single_card() {
+    fn test_dedup_merges_eneyida_and_uaserials_into_single_card() {
         let c1 = make_card(
             "en-9866",
             "https://eneyida.tv/9866-dekster-voskresinnia.html",
@@ -156,8 +158,8 @@ mod tests {
             Some("1 сезон"),
         );
         let mut c2 = make_card(
-            "ua-5511",
-            "https://uakino.best/seriesss/thriller/5511-dekster-voskresinnia.html",
+            "uas_5511",
+            "https://uaserials.com/5511-dekster-voskresinnia-s2025.html",
             "Декстер: Воскресіння (1 сезон)",
             "2025",
             Some("1 сезон 10 серій"),
@@ -168,7 +170,7 @@ mod tests {
         assert_eq!(deduped.len(), 1);
         assert_eq!(
             deduped[0].alt_urls,
-            vec!["https://uakino.best/seriesss/thriller/5511-dekster-voskresinnia.html"]
+            vec!["https://uaserials.com/5511-dekster-voskresinnia-s2025.html"]
         );
         assert_eq!(deduped[0].rating.as_deref(), Some("9.1"));
     }
@@ -176,7 +178,7 @@ mod tests {
     #[test]
     fn test_dedup_keeps_different_years_separate() {
         let c1 = make_card("1", "https://eneyida.tv/1-dune.html", "Дюна", "1984", None);
-        let c2 = make_card("2", "https://uakino.best/2-dune.html", "Дюна", "2021", None);
+        let c2 = make_card("2", "https://uaserials.com/2-dune.html", "Дюна", "2021", None);
 
         let deduped = deduplicate_cards(vec![c1, c2]);
         assert_eq!(deduped.len(), 2);

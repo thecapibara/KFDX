@@ -3,7 +3,6 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Sta
 use serde::{Deserialize, Serialize};
 
 use crate::client::HttpClient;
-use crate::client::waf::WafClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
 use crate::mirror::{MirrorManager, MirrorStatus, SmartRotationResult, PRESET_MIRRORS};
 use crate::parser::{
@@ -14,12 +13,11 @@ use crate::storage::{AppSettings, Bookmark, DownloadItem, EpisodeProgress, Stora
 pub struct AppState {
     pub storage: Arc<Storage>,
     pub client: Arc<HttpClient>,
-    /// Chrome-emulating client for WAF-protected mirrors (uakino.best).
-    pub waf_client: Arc<WafClient>,
     pub mpris: Arc<crate::mpris::MprisState>,
     pub downloader: Arc<DownloadManager>,
-    pub turbo: Arc<crate::turbo::TurboServer>,
     pub tmdb: Arc<crate::tmdb::TmdbService>,
+    pub discord: Arc<crate::discord_rpc::DiscordRpcState>,
+    pub remote: Arc<crate::remote::RemoteControlState>,
     pub stream_cache: Arc<tokio::sync::RwLock<std::collections::HashMap<String, StreamData>>>,
 }
 
@@ -40,7 +38,9 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, Str
 #[tauri::command]
 pub async fn update_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<(), String> {
     state.client.set_proxy(Some(&settings.proxy_url));
-    state.waf_client.set_proxy(Some(&settings.proxy_url));
+    if !settings.discord_rpc {
+        state.discord.disconnect();
+    }
     state.storage.update_settings(&settings).map_err(|e| e.to_string())
 }
 
@@ -85,6 +85,49 @@ pub async fn get_bookmarks(state: State<'_, AppState>, category: Option<String>)
 #[tauri::command]
 pub async fn is_bookmarked(state: State<'_, AppState>, media_id: String) -> Result<Option<String>, String> {
     state.storage.is_bookmarked(&media_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn check_pending_bookmark_releases(state: State<'_, AppState>) -> Result<Vec<Bookmark>, String> {
+    let pending = state
+        .storage
+        .get_pending_release_bookmarks()
+        .map_err(|e| e.to_string())?;
+    if pending.is_empty() {
+        return Ok(vec![]);
+    }
+
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+    let mut set = tokio::task::JoinSet::new();
+
+    for mut bm in pending {
+        let client = state.client.clone();
+        let permit_sem = sem.clone();
+        set.spawn(async move {
+            let _permit = permit_sem.acquire_owned().await.ok();
+            let (det, _) = fetch_provider_details(&client, &bm.media_url).await.ok()?;
+            let has_release = !det.translators.is_empty() || det.initial_streams.is_some();
+            if has_release {
+                if !det.poster.is_empty() {
+                    bm.poster_url = det.poster;
+                }
+                bm.awaiting_release = false;
+                Some(bm)
+            } else {
+                None
+            }
+        });
+    }
+
+    let mut released = Vec::new();
+    while let Some(res) = set.join_next().await {
+        if let Ok(Some(bm)) = res {
+            let _ = state.storage.clear_bookmark_awaiting_release(&bm.media_id);
+            released.push(bm);
+        }
+    }
+
+    Ok(released)
 }
 
 // ==================== Downloads Commands ====================
@@ -149,7 +192,7 @@ pub async fn start_download(
         season,
         episode,
         quality,
-        stream_url,
+        stream_url: crate::stream_proxy::unwrap_url(&stream_url),
         file_path: final_path.to_string_lossy().to_string(),
         temp_path: temp_path.to_string_lossy().to_string(),
         total_bytes: 0,
@@ -347,7 +390,7 @@ pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn check_mirror_status(state: State<'_, AppState>, mirror_url: String) -> Result<MirrorStatus, String> {
-    let status = MirrorManager::check_mirror_status(&state.client, Some(&state.waf_client), &mirror_url).await;
+    let status = MirrorManager::check_mirror_status(&state.client, &mirror_url).await;
     Ok(status)
 }
 
@@ -356,7 +399,7 @@ pub async fn check_all_mirrors(
     state: State<'_, AppState>,
     mirror_urls: Vec<String>,
 ) -> Result<Vec<MirrorStatus>, String> {
-    let statuses = MirrorManager::check_all_mirrors(state.client.clone(), Some(state.waf_client.clone()), mirror_urls).await;
+    let statuses = MirrorManager::check_all_mirrors(state.client.clone(), mirror_urls).await;
     Ok(statuses)
 }
 
@@ -373,7 +416,7 @@ pub async fn smart_select_mirror(
         extra.push(m.clone());
     }
 
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), Some(state.waf_client.clone()), &extra).await;
+    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
 
     // Persist any newly discovered working public mirrors into custom_mirrors
     let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
@@ -439,8 +482,7 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
 }
 
 /// Pulls cookies out of the captcha bridge webview for `url` and mirrors them
-/// into the persistent cookie store so the Rust clients (reqwest + wreq) reuse
-/// the solved Cloudflare / DLE session.
+/// into the persistent cookie store so `HttpClient` reuses the solved session.
 fn harvest_captcha_cookies(app_handle: &AppHandle, url: &url::Url) {
     use tauri::Emitter;
 
@@ -541,7 +583,7 @@ async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Optio
         extra.push(m.clone());
     }
 
-    let statuses = MirrorManager::discover_mirrors(state.client.clone(), Some(state.waf_client.clone()), &extra).await;
+    let statuses = MirrorManager::discover_mirrors(state.client.clone(), &extra).await;
 
     // Persist any newly discovered working public mirrors into custom_mirrors
     let preset_set: Vec<String> = PRESET_MIRRORS.iter().map(|s| s.to_string()).collect();
@@ -576,25 +618,25 @@ async fn failover_to_best_mirror(state: &AppState, failed_mirror: &str) -> Optio
     Some(best_url)
 }
 
-fn is_uakino_active(state: &AppState) -> bool {
+fn is_uaserials_active(state: &AppState) -> bool {
     state
         .storage
         .get_settings()
-        .map(|s| s.active_mirror.contains("uakino."))
+        .map(|s| s.active_mirror.contains("uaserials."))
         .unwrap_or(false)
 }
 
 fn interleave_and_dedup(
     en_cards: Vec<MediaCard>,
-    ua_cards: Vec<MediaCard>,
-    uakino_first: bool,
+    uas_cards: Vec<MediaCard>,
+    uaserials_first: bool,
 ) -> Vec<MediaCard> {
     use crate::parser::dedup::deduplicate_cards;
 
-    let (mut first, second) = if uakino_first {
-        (ua_cards, en_cards)
+    let (mut first, second) = if uaserials_first {
+        (uas_cards, en_cards)
     } else {
-        (en_cards, ua_cards)
+        (en_cards, uas_cards)
     };
     first.extend(second);
     deduplicate_cards(first)
@@ -608,10 +650,10 @@ pub async fn get_home_catalog(
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
-    use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
+    use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uakino_first = is_uakino_active(&state);
-    let (en_res, ua_films, ua_series, ua_cartoons, ua_anime) = tokio::join!(
+    let uaserials_first = is_uaserials_active(&state);
+    let (en_res, uas_films, uas_series, uas_cartoons, uas_anime) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
             ENEYIDA_BASE,
@@ -620,29 +662,57 @@ pub async fn get_home_catalog(
             filter.as_deref(),
             page,
         ),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "films", page),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "series", page),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "cartoons", page),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, "anime", page)
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "films",
+            None,
+            filter.as_deref(),
+            page,
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "series",
+            None,
+            filter.as_deref(),
+            page,
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "cartoons",
+            None,
+            filter.as_deref(),
+            page,
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "anime",
+            None,
+            filter.as_deref(),
+            page,
+        )
     );
 
     if let Err(ref e) = en_res {
         eprintln!("[UDX] Eneyida home error: {}", e);
     }
 
-    // Round-robin mix across UAKino categories so Home has films, series, cartoons, and anime
-    let mut ua_iters = [
-        ua_films.unwrap_or_default().into_iter(),
-        ua_series.unwrap_or_default().into_iter(),
-        ua_cartoons.unwrap_or_default().into_iter(),
-        ua_anime.unwrap_or_default().into_iter(),
+    // Round-robin mix across UASerials categories so Home has films, series, cartoons, and anime
+    let mut uas_iters = [
+        uas_films.unwrap_or_default().into_iter(),
+        uas_series.unwrap_or_default().into_iter(),
+        uas_cartoons.unwrap_or_default().into_iter(),
+        uas_anime.unwrap_or_default().into_iter(),
     ];
-    let mut ua_cards = Vec::new();
+    let mut uas_cards = Vec::new();
     loop {
         let mut added = false;
-        for it in &mut ua_iters {
+        for it in &mut uas_iters {
             if let Some(c) = it.next() {
-                ua_cards.push(c);
+                uas_cards.push(c);
                 added = true;
             }
         }
@@ -653,12 +723,12 @@ pub async fn get_home_catalog(
 
     let combined = interleave_and_dedup(
         en_res.unwrap_or_default(),
-        ua_cards,
-        uakino_first,
+        uas_cards,
+        uaserials_first,
     );
 
     if combined.is_empty() {
-        return Err("Не вдалося завантажити каталог з Eneyida та UAKino".to_string());
+        return Err("Не вдалося завантажити каталог з Eneyida та UASerials".to_string());
     }
 
     Ok(combined)
@@ -673,10 +743,10 @@ pub async fn get_category_catalog(
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
-    use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
+    use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uakino_first = is_uakino_active(&state);
-    let (en_res, ua_res) = tokio::join!(
+    let uaserials_first = is_uaserials_active(&state);
+    let (en_res, uas_res) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
             ENEYIDA_BASE,
@@ -685,49 +755,69 @@ pub async fn get_category_catalog(
             filter.as_deref(),
             page,
         ),
-        UakinoParser::get_catalog(&state.waf_client, UAKINO_BASE, &category, page)
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            &category,
+            genre.as_deref(),
+            filter.as_deref(),
+            page,
+        )
     );
 
     if let Err(ref e) = en_res {
         eprintln!("[UDX] Eneyida category '{}' error: {}", category, e);
     }
-    if let Err(ref e) = ua_res {
-        eprintln!("[UDX] UAKino category '{}' error: {}", category, e);
+    if let Err(ref e) = uas_res {
+        eprintln!("[UDX] UASerials category '{}' error: {}", category, e);
     }
 
     Ok(interleave_and_dedup(
         en_res.unwrap_or_default(),
-        ua_res.unwrap_or_default(),
-        uakino_first,
+        uas_res.unwrap_or_default(),
+        uaserials_first,
     ))
 }
 
 #[tauri::command]
-pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<Vec<MediaCard>, String> {
+pub async fn search_media(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<MediaCard>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
-    use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
+    use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let uakino_first = is_uakino_active(&state);
-    let (en_res, ua_res) = tokio::join!(
+    let uaserials_first = is_uaserials_active(&state);
+    let (en_res, uas_res) = tokio::join!(
         EneyidaParser::search_media(&state.client, ENEYIDA_BASE, &query),
-        UakinoParser::search_media(&state.waf_client, UAKINO_BASE, &query)
+        UaserialsParser::search_media(&state.client, UASERIALS_BASE, &query)
     );
+
+    if let Err(ref e) = en_res {
+        eprintln!("[UDX] Eneyida search '{}' error: {}", query, e);
+    }
+    if let Err(ref e) = uas_res {
+        eprintln!("[UDX] UASerials search '{}' error: {}", query, e);
+    }
 
     Ok(interleave_and_dedup(
         en_res.unwrap_or_default(),
-        ua_res.unwrap_or_default(),
-        uakino_first,
+        uas_res.unwrap_or_default(),
+        uaserials_first,
     ))
 }
 
 #[tauri::command]
-pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> Result<Vec<SearchItem>, String> {
+pub async fn search_autocomplete(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<SearchItem>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
-    use crate::parser::uakino::{UakinoParser, UAKINO_BASE};
+    use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let (en_res, ua_res) = tokio::join!(
+    let (en_res, uas_res) = tokio::join!(
         EneyidaParser::search_autocomplete(&state.client, ENEYIDA_BASE, &query),
-        UakinoParser::search_autocomplete(&state.waf_client, UAKINO_BASE, &query)
+        UaserialsParser::search_autocomplete(&state.client, UASERIALS_BASE, &query)
     );
 
     let mut combined = en_res.unwrap_or_default();
@@ -736,12 +826,14 @@ pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> R
         .map(|s| s.title.to_lowercase())
         .collect();
 
-    if let Ok(ua_items) = ua_res {
-        for item in ua_items {
+    if let Ok(uas_items) = uas_res {
+        for item in uas_items {
             if seen_titles.insert(item.title.to_lowercase()) {
                 combined.push(item);
             }
         }
+    } else if let Err(ref e) = uas_res {
+        eprintln!("[UDX] UASerials autocomplete '{}' error: {}", query, e);
     }
 
     Ok(combined.into_iter().take(10).collect())
@@ -749,14 +841,13 @@ pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> R
 
 async fn fetch_provider_details(
     client: &HttpClient,
-    waf_client: &WafClient,
     url: &str,
 ) -> Result<(MediaDetails, std::collections::HashMap<String, StreamData>), String> {
     use crate::parser::eneyida::EneyidaParser;
-    use crate::parser::uakino::UakinoParser;
+    use crate::parser::uaserials::UaserialsParser;
 
-    if url.contains("uakino.") {
-        UakinoParser::get_details_with_streams(waf_client, url).await
+    if url.contains("uaserials.") {
+        UaserialsParser::get_details_with_streams(client, url).await
     } else {
         EneyidaParser::get_details_with_streams(client, url).await
     }
@@ -768,15 +859,15 @@ pub async fn get_media_details(
     item_url: String,
     alt_urls: Option<Vec<String>>,
 ) -> Result<MediaDetails, String> {
-    let (mut details, mut all_streams) = fetch_provider_details(&state.client, &state.waf_client, &item_url).await?;
+    let (mut details, mut all_streams) = fetch_provider_details(&state.client, &item_url).await?;
 
-    // If this card was merged from both Eneyida & UAKino, fetch translators from alt_urls too
+    // If this card was merged from both Eneyida & UASerials, fetch translators from alt_urls too
     if let Some(alts) = alt_urls {
         for alt_url in alts.into_iter().take(2) {
             if alt_url == item_url {
                 continue;
             }
-            if let Ok((alt_det, alt_streams)) = fetch_provider_details(&state.client, &state.waf_client, &alt_url).await {
+            if let Ok((alt_det, alt_streams)) = fetch_provider_details(&state.client, &alt_url).await {
                 for mut tr in alt_det.translators {
                     tr.is_active = false;
                     if !details.translators.iter().any(|t| t.id == tr.id) {
@@ -808,6 +899,10 @@ pub async fn get_media_details(
         }
     }
 
+    if let Some(ref mut s) = details.initial_streams {
+        crate::stream_proxy::wrap_stream_data(s);
+    }
+
     Ok(details)
 }
 
@@ -831,36 +926,23 @@ pub async fn get_stream(
     {
         let cache = state.stream_cache.read().await;
         if let Some(stream) = cache.get(&full_key).or_else(|| cache.get(&short_key)) {
-            return Ok(stream.clone());
-        }
-    }
-
-    // Cache miss: for UAKino series episodes (>1), fetch just the requested episode from playlists.php
-    if referer_url.contains("uakino.") {
-        if let Some(stream) = crate::parser::uakino::UakinoParser::get_episode_stream(
-            &state.waf_client,
-            &referer_url,
-            &tid,
-            e,
-        )
-        .await
-        {
-            let mut cache = state.stream_cache.write().await;
-            cache.insert(full_key, stream.clone());
-            cache.insert(short_key, stream.clone());
-            return Ok(stream);
+            let mut wrapped = stream.clone();
+            crate::stream_proxy::wrap_stream_data(&mut wrapped);
+            return Ok(wrapped);
         }
     }
 
     // Cache miss (e.g. direct resume from history): fetch details and populate cache
-    if let Ok((det, streams_map)) = fetch_provider_details(&state.client, &state.waf_client, &referer_url).await {
+    if let Ok((det, streams_map)) = fetch_provider_details(&state.client, &referer_url).await {
         let mut cache = state.stream_cache.write().await;
         for (k, v) in &streams_map {
             cache.insert(format!("{}|{}", det.id, k), v.clone());
             cache.insert(k.clone(), v.clone());
         }
         if let Some(found) = streams_map.get(&short_key).or(det.initial_streams.as_ref()) {
-            return Ok(found.clone());
+            let mut wrapped = found.clone();
+            crate::stream_proxy::wrap_stream_data(&mut wrapped);
+            return Ok(wrapped);
         }
     }
 
@@ -874,7 +956,7 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
-    let (det, streams_map) = fetch_provider_details(&state.client, &state.waf_client, &referer_url).await?;
+    let (det, streams_map) = fetch_provider_details(&state.client, &referer_url).await?;
     {
         let mut cache = state.stream_cache.write().await;
         for (k, v) in &streams_map {
@@ -883,11 +965,15 @@ pub async fn get_episodes(
         }
     }
 
-    let first_stream = streams_map
+    let mut first_stream = streams_map
         .iter()
         .find(|(k, _)| k.starts_with(&format!("{}|", translator_id)))
         .map(|(_, v)| v.clone())
         .or(det.initial_streams);
+
+    if let Some(ref mut s) = first_stream {
+        crate::stream_proxy::wrap_stream_data(s);
+    }
 
     let _ = media_id;
     Ok(EpisodesData {
@@ -895,16 +981,6 @@ pub async fn get_episodes(
         episodes: det.episodes,
         stream_data: first_stream,
     })
-}
-
-#[tauri::command]
-pub fn get_turbo_stream_url(state: State<'_, AppState>, raw_url: String) -> String {
-    state.turbo.get_turbo_url(&raw_url)
-}
-
-#[tauri::command]
-pub fn get_turbo_stats(state: State<'_, AppState>) -> crate::turbo::TurboStats {
-    state.turbo.get_stats()
 }
 
 #[tauri::command]
@@ -1040,6 +1116,7 @@ pub async fn open_in_external_player(
     position_sec: Option<f64>,
     title: Option<String>,
 ) -> Result<(), String> {
+    let stream_url = crate::stream_proxy::unwrap_url(&stream_url);
     // Try mpv first, then vlc
     let mut mpv_cmd = std::process::Command::new("mpv");
     mpv_cmd.arg(&stream_url);
@@ -1137,6 +1214,8 @@ pub struct FranchisePosterQuery {
     pub id: String,
     pub title: String,
     pub year: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 #[tauri::command]
@@ -1144,11 +1223,35 @@ pub async fn get_franchise_posters(
     items: Vec<FranchisePosterQuery>,
     state: State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, String>, String> {
+    let mirror = state
+        .storage
+        .get_settings()
+        .map(|s| s.active_mirror)
+        .unwrap_or_default();
+
+    let tmdb_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
+    let rezka_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
     let mut set = tokio::task::JoinSet::new();
-    for item in items.into_iter().take(20) {
+
+    for item in items.into_iter().take(60) {
         let tmdb = state.tmdb.clone();
+        let client = state.client.clone();
+        let mirror_clone = mirror.clone();
+        let tmdb_permit_sem = tmdb_sem.clone();
+        let rezka_permit_sem = rezka_sem.clone();
         set.spawn(async move {
-            let poster = tmdb.get_poster(&item.title, item.year.as_deref()).await;
+            let mut poster = {
+                let _permit = tmdb_permit_sem.acquire_owned().await.ok();
+                tmdb.get_poster(&item.title, item.year.as_deref()).await
+            };
+            if poster.is_none() {
+                if let Some(ref item_url) = item.url {
+                    if !mirror_clone.is_empty() && !item_url.is_empty() {
+                        let _permit = rezka_permit_sem.acquire_owned().await.ok();
+                        poster = RezkaParser::get_poster_from_page(&client, &mirror_clone, item_url).await;
+                    }
+                }
+            }
             (item.id, poster)
         });
     }
@@ -1277,6 +1380,75 @@ pub async fn get_tmdb_recommendations(
 #[tauri::command]
 pub fn get_system_time() -> String {
     chrono::Local::now().format("%H:%M").to_string()
+}
+
+// ==================== Discord Rich Presence Commands ====================
+
+#[tauri::command]
+pub fn get_discord_rpc_status(
+    state: State<'_, AppState>,
+) -> Result<crate::discord_rpc::DiscordRpcStatus, String> {
+    let settings = state.storage.get_settings().map_err(|e| e.to_string())?;
+    Ok(state
+        .discord
+        .status(settings.discord_rpc, &settings.discord_client_id))
+}
+
+#[tauri::command]
+pub fn update_discord_presence(
+    state: State<'_, AppState>,
+    payload: crate::discord_rpc::DiscordActivityPayload,
+) -> Result<(), String> {
+    let settings = state.storage.get_settings().map_err(|e| e.to_string())?;
+    state
+        .discord
+        .update_activity(settings.discord_rpc, &settings.discord_client_id, &payload);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_discord_presence(state: State<'_, AppState>) {
+    state.discord.clear_activity();
+}
+
+// ==================== Wi-Fi Phone Remote Control Commands ====================
+
+#[tauri::command]
+pub fn get_remote_info(state: State<'_, AppState>) -> crate::remote::RemoteServerInfo {
+    state.remote.info()
+}
+
+#[tauri::command]
+pub fn set_remote_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<crate::remote::RemoteServerInfo, String> {
+    let mut settings = state.storage.get_settings().map_err(|e| e.to_string())?;
+    settings.remote_enabled = enabled;
+    state
+        .storage
+        .update_settings(&settings)
+        .map_err(|e| e.to_string())?;
+
+    if enabled {
+        state.remote.start(app)
+    } else {
+        Ok(state.remote.stop())
+    }
+}
+
+#[tauri::command]
+pub fn update_remote_state(
+    state: State<'_, AppState>,
+    payload: crate::remote::RemotePlaybackState,
+) {
+    state.remote.update_playback(payload);
+}
+
+#[tauri::command]
+pub fn clear_remote_state(state: State<'_, AppState>) {
+    state.remote.clear_playback();
 }
 
 /// Detects whether the app is running under a Linux tiling window manager

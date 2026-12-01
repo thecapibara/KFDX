@@ -1,5 +1,4 @@
 pub mod anubis;
-pub mod waf;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -109,8 +108,6 @@ impl PersistentCookieStore {
     }
 
     /// Stores raw `Set-Cookie` field values for a response fetched from `url`.
-    ///
-    /// This is transport-agnostic (works for both `reqwest` and `wreq` responses).
     pub fn store_set_cookie_headers<'a, I>(&self, url: &Url, headers: I)
     where
         I: IntoIterator<Item = &'a str>,
@@ -306,8 +303,7 @@ impl HttpClient {
     }
 
     /// Returns the DoH-pinned real IP for `host`, if ISP DNS was deemed
-    /// blocked/spoofed. Used by the `wreq` WAF client so it can pin the same
-    /// address via `ClientBuilder::resolve`.
+    /// blocked/spoofed.
     pub fn doh_ip_for(&self, host: &str) -> Option<IpAddr> {
         let host = host.trim().to_lowercase();
         self.doh_cache

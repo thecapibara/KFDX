@@ -7,12 +7,12 @@ use url::Url;
 use crate::client::HttpClient;
 
 pub const PRESET_MIRRORS: &[&str] = &[
-    "https://uakino.best",
+    "https://uaserials.com",
     "https://eneyida.tv",
 ];
 
 pub const DISCOVERY_CANDIDATES: &[&str] = &[
-    "https://uakino.best",
+    "https://uaserials.com",
     "https://eneyida.tv",
 ];
 
@@ -145,7 +145,6 @@ impl MirrorManager {
     /// Checks the health, latency, DoH bypass status, catalog availability, and deep stream probe of a mirror URL
     pub async fn check_mirror_status(
         client: &HttpClient,
-        waf_client: Option<&crate::client::waf::WafClient>,
         mirror_url: &str,
     ) -> MirrorStatus {
         let normalized = Self::normalize_url(mirror_url);
@@ -160,33 +159,16 @@ impl MirrorManager {
         let doh_bypass = client.is_doh_routed(&host);
         let start = Instant::now();
 
-        let probe_url = if normalized.contains("uakino.") && !normalized.ends_with("/ua") {
-            format!("{}/ua/", normalized)
-        } else {
-            normalized.clone()
-        };
-
-        let use_waf = normalized.contains("uakino.");
-        let probe_waf = if use_waf { waf_client } else { None };
-
-        // Returns (status_code, body_text) or an error, from whichever transport is
-        // appropriate for this mirror.
-        let probe_result: Result<(u16, String), String> = if let Some(waf) = probe_waf {
-            waf.get_status_text(&probe_url, None)
-                .await
-                .map_err(|e| e.to_string())
-        } else {
-            match client
-                .execute_with_anti_bot(Method::GET, &probe_url, None, None, false)
-                .await
-            {
-                Ok(resp) => {
-                    let status = resp.status().as_u16();
-                    let body = resp.text().await.unwrap_or_default();
-                    Ok((status, body))
-                }
-                Err(e) => Err(e.to_string()),
+        let probe_result: Result<(u16, String), String> = match client
+            .execute_with_anti_bot(Method::GET, &normalized, None, None, false)
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let body = resp.text().await.unwrap_or_default();
+                Ok((status, body))
             }
+            Err(e) => Err(e.to_string()),
         };
 
         match probe_result {
@@ -310,7 +292,6 @@ impl MirrorManager {
     /// Probes multiple mirrors concurrently with batch DoH resolution
     pub async fn check_all_mirrors(
         client: Arc<HttpClient>,
-        waf_client: Option<Arc<crate::client::waf::WafClient>>,
         mirror_urls: Vec<String>,
     ) -> Vec<MirrorStatus> {
         let mut unique_urls = Vec::new();
@@ -334,8 +315,7 @@ impl MirrorManager {
         let mut join_set = tokio::task::JoinSet::new();
         for url in unique_urls.clone() {
             let c = client.clone();
-            let w = waf_client.clone();
-            join_set.spawn(async move { Self::check_mirror_status(&c, w.as_deref(), &url).await });
+            join_set.spawn(async move { Self::check_mirror_status(&c, &url).await });
         }
 
         let mut results = Vec::new();
@@ -359,7 +339,6 @@ impl MirrorManager {
     /// Discovers working mirrors from the extended pool + DoH resolution
     pub async fn discover_mirrors(
         client: Arc<HttpClient>,
-        waf_client: Option<Arc<crate::client::waf::WafClient>>,
         extra_urls: &[String],
     ) -> Vec<MirrorStatus> {
         let mut pool: Vec<String> = DISCOVERY_CANDIDATES.iter().map(|s| s.to_string()).collect();
@@ -369,7 +348,7 @@ impl MirrorManager {
                 pool.push(norm);
             }
         }
-        Self::check_all_mirrors(client, waf_client, pool).await
+        Self::check_all_mirrors(client, pool).await
     }
 }
 
