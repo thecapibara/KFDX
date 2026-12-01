@@ -24,6 +24,7 @@ export interface ShaderPipelineConfig {
   splitCompare?: boolean;
   splitComparePos?: number;
   ambilight?: boolean;
+  autoCrop?: boolean;
   hdrToneMap?: boolean;
   smartVibrance?: boolean;
   aspectMode?: string;
@@ -317,6 +318,7 @@ uniform int u_boostMode;      // 0: off, 1: smooth, 2: flow
 uniform int u_splitCompare;   // 0: full screen, 1: left=raw 24fps, right=enhanced
 uniform float u_splitPos;     // 0.04..0.96 draggable split divider position in screen UV X
 uniform int u_ambilight;      // 0: off, 1: GPU ambient glow in letterbox/pillarbox bars
+uniform vec2 u_cropScale;     // (xScale, yBarFrac) for UltraWide Auto-Crop (1.0, 0.0 = off)
 uniform int u_hdrToneMap;     // 0: off, 1: OLED HDR Local Contrast
 uniform int u_smartVibrance;  // 0: off, 1: Smart Vibrance with Skin-Tone Guard
 uniform float u_phase;
@@ -601,6 +603,10 @@ void main() {
         if (u_hardBarFrac < 0.01) {
             vidUV.y = mix(0.0055, 0.9945, vidUV.y);
         }
+    } else if (u_cropScale.y > 0.01) {
+        // UltraWide Auto-Crop: remove detected hardcoded letterbox bars with exact aspect preservation
+        vidUV.y = mix(u_cropScale.y, 1.0 - u_cropScale.y, vidUV.y);
+        vidUV.x = (vidUV.x - 0.5) * u_cropScale.x + 0.5;
     }
 
     if (u_splitCompare == 1) {
@@ -770,6 +776,7 @@ export class VideoShaderRenderer {
   private uSplitCompareLoc: WebGLUniformLocation | null = null;
   private uSplitPosLoc: WebGLUniformLocation | null = null;
   private uAmbilightLoc: WebGLUniformLocation | null = null;
+  private uCropScaleLoc: WebGLUniformLocation | null = null;
   private uHdrToneMapLoc: WebGLUniformLocation | null = null;
   private uSmartVibranceLoc: WebGLUniformLocation | null = null;
   private uPhaseLoc: WebGLUniformLocation | null = null;
@@ -800,6 +807,7 @@ export class VideoShaderRenderer {
   private splitCompare = false;
   private splitComparePos = 0.5;
   private ambilight = false;
+  private autoCrop = false;
   private hdrToneMap = false;
   private smartVibrance = false;
   private aspectMode = "auto";
@@ -908,6 +916,7 @@ export class VideoShaderRenderer {
       this.upscaleMode !== "off" ||
       this.frameBoostMode !== "off" ||
       this.ambilight ||
+      this.autoCrop ||
       this.hdrToneMap ||
       this.smartVibrance
     );
@@ -984,6 +993,7 @@ export class VideoShaderRenderer {
     this.uSplitCompareLoc = gl.getUniformLocation(mp, "u_splitCompare");
     this.uSplitPosLoc = gl.getUniformLocation(mp, "u_splitPos");
     this.uAmbilightLoc = gl.getUniformLocation(mp, "u_ambilight");
+    this.uCropScaleLoc = gl.getUniformLocation(mp, "u_cropScale");
     this.uHdrToneMapLoc = gl.getUniformLocation(mp, "u_hdrToneMap");
     this.uSmartVibranceLoc = gl.getUniformLocation(mp, "u_smartVibrance");
     this.uPhaseLoc = gl.getUniformLocation(mp, "u_phase");
@@ -1175,6 +1185,7 @@ export class VideoShaderRenderer {
         ? Math.min(0.96, Math.max(0.04, config.splitComparePos))
         : this.splitComparePos;
     const nextAmbi = Boolean(config.ambilight);
+    const nextAutoCrop = Boolean(config.autoCrop);
     const nextHdr = Boolean(config.hdrToneMap);
     const nextVibrance = Boolean(config.smartVibrance);
     const nextAspect = config.aspectMode || "auto";
@@ -1187,6 +1198,7 @@ export class VideoShaderRenderer {
       this.splitCompare !== nextSplit ||
       Math.abs(this.splitComparePos - nextSplitPos) > 0.0005 ||
       this.ambilight !== nextAmbi ||
+      this.autoCrop !== nextAutoCrop ||
       this.hdrToneMap !== nextHdr ||
       this.smartVibrance !== nextVibrance ||
       this.aspectMode !== nextAspect;
@@ -1200,6 +1212,7 @@ export class VideoShaderRenderer {
     this.splitCompare = nextSplit;
     this.splitComparePos = nextSplitPos;
     this.ambilight = nextAmbi;
+    this.autoCrop = nextAutoCrop;
     this.hdrToneMap = nextHdr;
     this.smartVibrance = nextVibrance;
     this.aspectMode = nextAspect;
@@ -1923,10 +1936,10 @@ export class VideoShaderRenderer {
         } catch {}
       }
 
-      // Periodic hardcoded letterbox bar detector (16x64 every 1.2s, Ambilight only):
+      // Periodic hardcoded letterbox bar detector (16x64 every 1.2s, Ambilight & Auto-Crop):
       // Requires BOTH strict pure-black bars (maxLuma <= 5) AND a sharp simultaneous horizontal
       // content step at the top & bottom bar boundaries so dark space/night scenes never false-trigger.
-      if (this.ambilight && wallNow - this.lastBarScanTime >= 1200) {
+      if ((this.ambilight || this.autoCrop) && wallNow - this.lastBarScanTime >= 1200) {
         this.lastBarScanTime = wallNow;
         try {
           if (!this.letterboxCtx && typeof document !== "undefined") {
@@ -2074,6 +2087,23 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uSplitCompareLoc, this.splitCompare ? 1 : 0);
     gl.uniform1f(this.uSplitPosLoc, this.splitComparePos);
     gl.uniform1i(this.uAmbilightLoc, this.ambilight && this.ambiPrimed ? 1 : 0);
+    // Compute exact aspect-preserving UltraWide Auto-Crop when enabled (disabled if Ambilight active)
+    let cropX = 1.0;
+    let cropY = 0.0;
+    if (this.autoCrop && !this.ambilight && this.detectedBarFrac >= 0.03) {
+      cropY = this.detectedBarFrac;
+      const activeH = Math.max(0.5, 1.0 - 2.0 * cropY);
+      const vidAspect =
+        this.video.videoWidth > 0 && this.video.videoHeight > 0
+          ? this.video.videoWidth / (this.video.videoHeight * activeH)
+          : 2.39;
+      const canvasAspect =
+        this.canvas.width > 0 && this.canvas.height > 0
+          ? this.canvas.width / this.canvas.height
+          : 16 / 9;
+      cropX = Math.min(1.0, Math.max(0.65, canvasAspect / vidAspect));
+    }
+    gl.uniform2f(this.uCropScaleLoc, cropX, cropY);
     gl.uniform1i(this.uHdrToneMapLoc, this.hdrToneMap ? 1 : 0);
     gl.uniform1i(this.uSmartVibranceLoc, this.smartVibrance ? 1 : 0);
     gl.uniform1f(this.uPhaseLoc, phase);

@@ -844,11 +844,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     mode === "full" &&
     aspectRatioMode !== "cover" &&
     aspectRatioMode !== "fill";
+  const effectiveAutoCrop = labs.autoCrop && !effectiveAmbilight && mode === "full";
   const isShaderPipelineActive =
     effectiveEnhanceMode !== "off" ||
     resolvedUpscaleMode !== "off" ||
     labs.frameBoost !== "off" ||
     effectiveAmbilight ||
+    effectiveAutoCrop ||
     labs.hdrToneMap ||
     labs.smartVibrance;
 
@@ -909,6 +911,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       splitCompare: labsSplitCompare && labs.isActive,
       splitComparePos: labsSplitPosRef.current,
       ambilight: effectiveAmbilight,
+      autoCrop: effectiveAutoCrop,
       hdrToneMap: labs.hdrToneMap,
       smartVibrance: labs.smartVibrance,
       aspectMode: aspectRatioMode,
@@ -921,6 +924,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     labs.frameBoost,
     labsSplitCompare,
     effectiveAmbilight,
+    effectiveAutoCrop,
     labs.hdrToneMap,
     labs.smartVibrance,
     aspectRatioMode,

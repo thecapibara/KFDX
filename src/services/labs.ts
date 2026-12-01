@@ -31,6 +31,8 @@ export interface LabsSettings {
   smartUpscale: SmartUpscaleMode;
   /** Pure-GPU 32x18 Cinema Ambilight in letterbox/pillarbox bars */
   ambilight: boolean;
+  /** Automatic crop of hardcoded 21:9 letterbox bars with instant IMAX rollback */
+  autoCrop: boolean;
   /** Fake-HDR Auto Shadow-Lift & Highlight Roll-off for dark scenes on IPS laptops */
   hdrToneMap: boolean;
   /** Smart Vibrance with Skin-Tone Guard (vivid colors without orange faces) */
@@ -55,6 +57,7 @@ export interface EffectiveLabsState {
   frameBoost: FrameBoostMode;
   smartUpscale: SmartUpscaleMode;
   ambilight: boolean;
+  autoCrop: boolean;
   hdrToneMap: boolean;
   smartVibrance: boolean;
   introSkip: IntroSkipMode;
@@ -71,6 +74,7 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   frameBoost: "off",
   smartUpscale: "off",
   ambilight: false,
+  autoCrop: false,
   hdrToneMap: false,
   smartVibrance: false,
   introSkip: "off",
@@ -114,6 +118,7 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     frameBoost,
     smartUpscale,
     ambilight: Boolean(input.ambilight),
+    autoCrop: Boolean(input.autoCrop),
     hdrToneMap: Boolean(input.hdrToneMap),
     smartVibrance: Boolean(input.smartVibrance),
     introSkip,
@@ -241,6 +246,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       frameBoost: "off",
       smartUpscale: "off",
       ambilight: false,
+      autoCrop: false,
       hdrToneMap: false,
       smartVibrance: false,
       introSkip: "off",
@@ -263,6 +269,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     frameBoost: ecoActive ? "off" : raw.frameBoost,
     smartUpscale: ecoActive ? "off" : raw.smartUpscale,
     ambilight: ecoActive ? false : raw.ambilight,
+    autoCrop: ecoActive ? false : raw.autoCrop,
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     introSkip: raw.introSkip,
@@ -317,6 +324,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.frameBoost !== "off") count++;
   if (state.smartUpscale !== "off") count++;
   if (state.ambilight) count++;
+  if (state.autoCrop) count++;
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.introSkip !== "off") count++;
