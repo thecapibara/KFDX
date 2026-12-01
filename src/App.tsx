@@ -1041,7 +1041,10 @@ export default function App() {
           <MediaDetailsModal
             media={selectedMediaForDetails}
             isOpen={isDetailsOpen}
-            onClose={() => setIsDetailsOpen(false)}
+            onClose={() => {
+              setIsDetailsOpen(false);
+              refreshContinueWatching();
+            }}
             onPlay={handleStartPlayback}
             onSelectMedia={handleOpenDetails}
             isBookmarked={isCurrentBookmarked}

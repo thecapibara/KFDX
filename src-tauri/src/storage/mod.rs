@@ -476,19 +476,21 @@ impl Storage {
         Ok(())
     }
 
-    pub fn heal_missing_poster(&self, media_id: &str, poster_url: &str) -> SqlResult<()> {
+    pub fn heal_missing_poster(&self, media_id: &str, media_url: &str, poster_url: &str) -> SqlResult<()> {
         let trimmed = poster_url.trim();
-        if trimmed.is_empty() || media_id.trim().is_empty() {
+        let trimmed_id = media_id.trim();
+        let trimmed_url = media_url.trim();
+        if trimmed.is_empty() || (trimmed_id.is_empty() && trimmed_url.is_empty()) {
             return Ok(());
         }
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute(
-            "UPDATE watch_progress SET poster_url = ?1 WHERE media_id = ?2 AND (poster_url IS NULL OR TRIM(poster_url) = '')",
-            params![trimmed, media_id],
+            "UPDATE watch_progress SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND (poster_url IS NULL OR TRIM(poster_url) = '')",
+            params![trimmed, trimmed_id, trimmed_url],
         );
         let _ = conn.execute(
-            "UPDATE bookmarks SET poster_url = ?1 WHERE media_id = ?2 AND (poster_url IS NULL OR TRIM(poster_url) = '')",
-            params![trimmed, media_id],
+            "UPDATE bookmarks SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND (poster_url IS NULL OR TRIM(poster_url) = '')",
+            params![trimmed, trimmed_id, trimmed_url],
         );
         Ok(())
     }

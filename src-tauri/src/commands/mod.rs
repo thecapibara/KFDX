@@ -56,7 +56,42 @@ pub async fn get_watch_progress(state: State<'_, AppState>, media_id: String) ->
 
 #[tauri::command]
 pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<WatchProgress>, String> {
-    state.storage.get_continue_watching(limit.unwrap_or(20)).map_err(|e| e.to_string())
+    use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+
+    let mut items = state
+        .storage
+        .get_continue_watching(limit.unwrap_or(20))
+        .map_err(|e| e.to_string())?;
+
+    let mut healed_count = 0usize;
+    for item in &mut items {
+        if !item.poster_url.trim().is_empty() || !item.media_url.starts_with("http") {
+            continue;
+        }
+        if healed_count >= 5 {
+            break;
+        }
+        healed_count += 1;
+
+        let poster = if item.media_url.contains("eneyida.") {
+            match state.client.get_html(&item.media_url, Some(ENEYIDA_BASE)).await {
+                Ok(html) => EneyidaParser::extract_poster_from_html(&html, ENEYIDA_BASE),
+                Err(_) => String::new(),
+            }
+        } else {
+            match fetch_provider_details(&state.client, &item.media_url).await {
+                Ok((det, _)) => det.poster,
+                Err(_) => String::new(),
+            }
+        };
+
+        if !poster.trim().is_empty() {
+            let _ = state.storage.heal_missing_poster(&item.media_id, &item.media_url, &poster);
+            item.poster_url = poster;
+        }
+    }
+
+    Ok(items)
 }
 
 #[tauri::command]
@@ -671,7 +706,9 @@ pub async fn get_media_details(
     crate::parser::dedup::disambiguate_translator_names(&mut details.translators);
 
     if !details.poster.trim().is_empty() {
-        let _ = state.storage.heal_missing_poster(&details.id, &details.poster);
+        let _ = state
+            .storage
+            .heal_missing_poster(&details.id, &details.url, &details.poster);
     }
 
     {

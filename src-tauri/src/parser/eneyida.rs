@@ -265,6 +265,37 @@ impl EneyidaParser {
             .collect())
     }
 
+    pub fn extract_poster_from_html(html: &str, base: &str) -> String {
+        let doc = Html::parse_document(html);
+        Self::extract_poster_from_doc(&doc, base)
+    }
+
+    fn extract_poster_from_doc(doc: &Html, base: &str) -> String {
+        doc.select(&FULL_IMG_SEL)
+            .filter_map(|img| {
+                img.value()
+                    .attr("src")
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && !s.starts_with("data:"))
+                    .or_else(|| {
+                        img.value()
+                            .attr("data-src")
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty() && !s.starts_with("data:"))
+                    })
+            })
+            .next()
+            .or_else(|| {
+                doc.select(&OG_IMG_SEL)
+                    .next()
+                    .and_then(|m| m.value().attr("content"))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
+            .map(|s| Self::normalize_url(s, base))
+            .unwrap_or_default()
+    }
+
     fn parse_detail_html(
         html: &str,
         item_url: &str,
@@ -312,30 +343,7 @@ impl EneyidaParser {
                 .unwrap_or_default()
         };
 
-        let poster = doc
-            .select(&FULL_IMG_SEL)
-            .filter_map(|img| {
-                img.value()
-                    .attr("src")
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && !s.starts_with("data:"))
-                    .or_else(|| {
-                        img.value()
-                            .attr("data-src")
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty() && !s.starts_with("data:"))
-                    })
-            })
-            .next()
-            .or_else(|| {
-                doc.select(&OG_IMG_SEL)
-                    .next()
-                    .and_then(|m| m.value().attr("content"))
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-            })
-            .map(|s| Self::normalize_url(s, base))
-            .unwrap_or_default();
+        let poster = Self::extract_poster_from_doc(&doc, base);
 
         let high_res_poster = doc
             .select(&FULL_BG_SEL)
