@@ -203,6 +203,57 @@ function parseVttCues(vttContent: string, baseUrl: string): ThumbnailCue[] {
   return cues;
 }
 
+interface HlsQualityOption {
+  levelIndex: number;
+  label: string;
+  height: number;
+  width: number;
+  bitrate: number;
+}
+
+function formatHlsQualityLabel(width: number, height: number, name?: string): string {
+  if (width >= 3800 || height >= 2000) return "2160p";
+  if (width >= 2500 || height >= 1400) return "1440p";
+  if (width >= 1800 || height >= 1000) return "1080p";
+  if (width >= 1200 || height >= 700) return "720p";
+  if (width >= 800 || height >= 460) return "480p";
+  if (width >= 600 || height >= 340) return "360p";
+  if (height > 0) return `${height}p`;
+  return name?.trim() || "Auto";
+}
+
+function buildHlsQualityOptions(
+  levels: Array<{ width?: number; height?: number; bitrate?: number; name?: string }>
+): HlsQualityOption[] {
+  const byLabel = new Map<string, HlsQualityOption>();
+  levels.forEach((lvl, idx) => {
+    const width = lvl.width || 0;
+    const height = lvl.height || 0;
+    const bitrate = lvl.bitrate || 0;
+    const label = formatHlsQualityLabel(width, height, lvl.name);
+    if (label === "Auto" && width === 0 && height === 0) return;
+
+    const candidate: HlsQualityOption = {
+      levelIndex: idx,
+      label,
+      height,
+      width,
+      bitrate,
+    };
+    const existing = byLabel.get(label);
+    if (!existing || candidate.bitrate > existing.bitrate) {
+      byLabel.set(label, candidate);
+    }
+  });
+
+  return Array.from(byLabel.values()).sort((a, b) => {
+    const resA = parseInt(a.label, 10) || a.height;
+    const resB = parseInt(b.label, 10) || b.height;
+    if (resB !== resA) return resB - resA;
+    return b.bitrate - a.bitrate;
+  });
+}
+
 const STATIC_PLAYER_ANIMATE = { x: 0, y: 0 };
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
@@ -278,6 +329,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Stream & Quality state (start null to avoid mounting a duplicate Hls instance before fetchStream finishes)
   const [streamData, setStreamData] = useState<StreamData | null>(null);
   const [selectedQuality, setSelectedQuality] = useState<StreamQuality | null>(null);
+  const [hlsLevels, setHlsLevels] = useState<HlsQualityOption[]>([]);
+  const [selectedHlsLevel, setSelectedHlsLevel] = useState<number>(-1);
+  const [activeHlsLabel, setActiveHlsLabel] = useState<string | null>(null);
   const [preferredQualityLabel, setPreferredQualityLabel] = useState<string>(() => {
     try {
       const saved = localStorage.getItem("rdx_preferred_quality");
@@ -287,6 +341,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     } catch {}
     return "720p";
   });
+  const preferredQualityLabelRef = useRef<string>(preferredQualityLabel);
+  useEffect(() => {
+    preferredQualityLabelRef.current = preferredQualityLabel;
+  }, [preferredQualityLabel]);
   const [selectedSubtitle, setSelectedSubtitle] = useState<string>("off");
   const [loadingStream, setLoadingStream] = useState(true);
 
@@ -782,6 +840,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const shaderRendererRef = useRef<VideoShaderRenderer | null>(null);
 
   const labs = useLabsSettings();
+  const ecoActiveRef = useRef<boolean>(labs.ecoActive);
+  useEffect(() => {
+    ecoActiveRef.current = labs.ecoActive;
+  }, [labs.ecoActive]);
   const activeLabsCount = countActiveLabsFeatures(labs);
   const [labsSplitCompare, setLabsSplitCompare] = useState(false);
 
@@ -1606,7 +1668,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       visibleQualities.find((q) => q.label === streamData?.default_quality) ||
       visibleQualities[0];
 
-    setSelectedQuality(preferred);
+    setSelectedQuality((prev) =>
+      prev &&
+      prev.label === preferred.label &&
+      prev.hls_url === preferred.hls_url &&
+      prev.mp4_url === preferred.mp4_url
+        ? prev
+        : preferred
+    );
   }, [visibleQualities, streamData?.default_quality, preferredQualityLabel]);
 
   // Attach stream to video
@@ -1758,6 +1827,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     // Helper to start HLS playback with native startPosition and LEVEL_LOADED duration capture
     const startHls = (hlsUrl: string) => {
       clearWatchdog();
+      setHlsLevels([]);
+      setSelectedHlsLevel(-1);
+      setActiveHlsLabel(null);
       if (hlsRef.current) {
         hlsRef.current.stopLoad();
         hlsRef.current.detachMedia();
@@ -1828,6 +1900,28 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         });
 
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          const opts = buildHlsQualityOptions(hls.levels || []);
+          setHlsLevels(opts);
+          if (opts.length > 1) {
+            const desired = ecoActiveRef.current ? "720p" : preferredQualityLabelRef.current;
+            if (desired && desired !== "Auto") {
+              const match = opts.find((o) => o.label === desired);
+              if (match) {
+                hls.currentLevel = match.levelIndex;
+                setSelectedHlsLevel(match.levelIndex);
+                setActiveHlsLabel(match.label);
+              } else {
+                hls.currentLevel = -1;
+                setSelectedHlsLevel(-1);
+              }
+            } else {
+              hls.currentLevel = -1;
+              setSelectedHlsLevel(-1);
+            }
+          } else if (opts.length === 1) {
+            setActiveHlsLabel(opts[0].label);
+          }
+
           if (prevTime > 0) {
             setCurrentTime(prevTime);
             if (!hasAppliedInitialPositionRef.current && initialPositionSec > 0 && prevTime === initialPositionSec) {
@@ -1838,6 +1932,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           hasAppliedInitialPositionRef.current = true;
           video.playbackRate = playbackSpeedRef.current;
           video.play().catch(() => {});
+        });
+
+        hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+          const lvl = hls.levels?.[data.level];
+          if (lvl) {
+            setActiveHlsLabel(formatHlsQualityLabel(lvl.width || 0, lvl.height || 0, lvl.name));
+          }
         });
 
         userHasSeekedRef.current = false;
@@ -1994,6 +2095,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      setHlsLevels([]);
+      setSelectedHlsLevel(-1);
+      setActiveHlsLabel(null);
       try {
         video.pause();
         video.removeAttribute("src");
@@ -2667,6 +2771,41 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       .catch(() => {});
     setShowQualityMenu(false);
     showHud(`Якість: ${quality.label}`);
+  };
+
+  const isAdaptiveHlsMode = visibleQualities.length <= 1 && hlsLevels.length > 1;
+
+  const activeQualityLabel = useMemo(() => {
+    if (isAdaptiveHlsMode) {
+      if (selectedHlsLevel === -1) {
+        return activeHlsLabel ? `Auto (${activeHlsLabel})` : "Auto";
+      }
+      return hlsLevels.find((l) => l.levelIndex === selectedHlsLevel)?.label || "Auto";
+    }
+    if (visibleQualities.length === 1 && activeHlsLabel && selectedQuality?.label === "Auto") {
+      return activeHlsLabel;
+    }
+    return selectedQuality?.label || "Якість";
+  }, [isAdaptiveHlsMode, selectedHlsLevel, activeHlsLabel, hlsLevels, visibleQualities.length, selectedQuality?.label]);
+
+  const handleSelectHlsLevel = (levelIndex: number, label: string) => {
+    if (hlsRef.current) {
+      hlsRef.current.currentLevel = levelIndex;
+    }
+    setSelectedHlsLevel(levelIndex);
+    if (levelIndex >= 0) {
+      setActiveHlsLabel(label);
+    }
+    setPreferredQualityLabel(label);
+    try {
+      localStorage.setItem("rdx_preferred_quality", label);
+    } catch {}
+    api
+      .getSettings()
+      .then((s) => api.updateSettings({ ...s, preferred_quality: label }))
+      .catch(() => {});
+    setShowQualityMenu(false);
+    showHud(`Якість: ${label}`);
   };
 
   // Switch Playback Speed
@@ -3687,11 +3826,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                       <span className="inline-flex items-center gap-1.5">
                         <span>{currentTranslator?.name}</span>
                       </span>
-                      {selectedQuality && (
+                      {(selectedQuality || isAdaptiveHlsMode) && (
                         <>
                           <span>•</span>
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 font-mono text-[11px]">
-                            <span>{selectedQuality.label}</span>
+                            <span>{activeQualityLabel}</span>
                           </span>
                         </>
                       )}
@@ -4119,7 +4258,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         className="h-10 flex items-center gap-1.5 px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-white text-xs font-semibold border border-white/15 cursor-pointer flex-shrink-0"
                       >
                         <Settings className="w-4 h-4" />
-                        <span>{selectedQuality?.label || "Якість"}</span>
+                        <span>{activeQualityLabel}</span>
                       </button>
 
                       {showQualityMenu && streamData && (
@@ -4127,27 +4266,71 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           <div className="text-[11px] font-bold text-zinc-400 px-2 py-1 uppercase">
                             Якість відео
                           </div>
-                          {visibleQualities.map((q) => {
-                            return (
+                          {isAdaptiveHlsMode ? (
+                            <>
                               <button
-                                key={q.label}
-                                onClick={() => handleSelectQuality(q)}
+                                key="hls-auto"
+                                onClick={() => handleSelectHlsLevel(-1, "Auto")}
                                 className={cn(
                                   "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                                  selectedQuality?.label === q.label
+                                  selectedHlsLevel === -1
                                     ? "bg-rose-600 text-white"
                                     : "text-zinc-300 hover:bg-white/10"
                                 )}
                               >
                                 <span className="flex items-center gap-1.5">
-                                  <span>{q.label}</span>
+                                  <span>Auto</span>
+                                  {selectedHlsLevel === -1 && activeHlsLabel && (
+                                    <span className="text-[10px] opacity-80 font-mono">
+                                      ({activeHlsLabel})
+                                    </span>
+                                  )}
                                 </span>
-                                {selectedQuality?.label === q.label && (
+                                {selectedHlsLevel === -1 && (
                                   <Check className="w-3.5 h-3.5 flex-shrink-0" />
                                 )}
                               </button>
-                            );
-                          })}
+                              {hlsLevels.map((lvl) => (
+                                <button
+                                  key={`hls-${lvl.levelIndex}-${lvl.label}`}
+                                  onClick={() => handleSelectHlsLevel(lvl.levelIndex, lvl.label)}
+                                  className={cn(
+                                    "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                                    selectedHlsLevel === lvl.levelIndex
+                                      ? "bg-rose-600 text-white"
+                                      : "text-zinc-300 hover:bg-white/10"
+                                  )}
+                                >
+                                  <span>{lvl.label}</span>
+                                  {selectedHlsLevel === lvl.levelIndex && (
+                                    <Check className="w-3.5 h-3.5 flex-shrink-0" />
+                                  )}
+                                </button>
+                              ))}
+                            </>
+                          ) : (
+                            visibleQualities.map((q) => {
+                              return (
+                                <button
+                                  key={q.label}
+                                  onClick={() => handleSelectQuality(q)}
+                                  className={cn(
+                                    "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                                    selectedQuality?.label === q.label
+                                      ? "bg-rose-600 text-white"
+                                      : "text-zinc-300 hover:bg-white/10"
+                                  )}
+                                >
+                                  <span className="flex items-center gap-1.5">
+                                    <span>{q.label}</span>
+                                  </span>
+                                  {selectedQuality?.label === q.label && (
+                                    <Check className="w-3.5 h-3.5 flex-shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })
+                          )}
                         </div>
                       )}
                     </div>
@@ -4329,7 +4512,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             isSeries={isSeries}
             activeSeason={activeSeason}
             activeEpisode={activeEpisode}
-            qualityLabel={selectedQuality?.label || "Auto"}
+            qualityLabel={activeQualityLabel || "Auto"}
             isOffline={details.is_offline}
             hlsRef={hlsRef}
             cdnHost={streamData?.cdn_host}
@@ -4397,7 +4580,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     <span className="truncate">Якість відео</span>
                   </div>
                   <div className="flex items-center gap-1 text-[11px] text-zinc-400 font-medium font-mono">
-                    <span>{selectedQuality?.label || "Auto"}</span>
+                    <span>{activeQualityLabel || "Auto"}</span>
                     <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
                   </div>
                 </button>
@@ -4769,27 +4952,74 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 <span>Якість відео</span>
               </button>
               <div className="h-px bg-white/10 my-1 mx-2" />
-              {visibleQualities.map((q) => {
-                const isSelected = selectedQuality?.label === q.label;
-                return (
+              {isAdaptiveHlsMode ? (
+                <>
                   <button
-                    key={q.label}
+                    key="ctx-hls-auto"
                     onClick={() => {
-                      handleSelectQuality(q);
+                      handleSelectHlsLevel(-1, "Auto");
                       setContextMenu(null);
                     }}
                     className={cn(
                       "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                      isSelected ? "bg-rose-600 text-white" : "text-zinc-300 hover:bg-white/10"
+                      selectedHlsLevel === -1
+                        ? "bg-rose-600 text-white"
+                        : "text-zinc-300 hover:bg-white/10"
                     )}
                   >
                     <span className="flex items-center gap-1.5">
-                      <span>{q.label}</span>
+                      <span>Auto</span>
+                      {selectedHlsLevel === -1 && activeHlsLabel && (
+                        <span className="text-[10px] opacity-80 font-mono">
+                          ({activeHlsLabel})
+                        </span>
+                      )}
                     </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
+                    {selectedHlsLevel === -1 && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
                   </button>
-                );
-              })}
+                  {hlsLevels.map((lvl) => {
+                    const isSelected = selectedHlsLevel === lvl.levelIndex;
+                    return (
+                      <button
+                        key={`ctx-hls-${lvl.levelIndex}-${lvl.label}`}
+                        onClick={() => {
+                          handleSelectHlsLevel(lvl.levelIndex, lvl.label);
+                          setContextMenu(null);
+                        }}
+                        className={cn(
+                          "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                          isSelected ? "bg-rose-600 text-white" : "text-zinc-300 hover:bg-white/10"
+                        )}
+                      >
+                        <span>{lvl.label}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </>
+              ) : (
+                visibleQualities.map((q) => {
+                  const isSelected = selectedQuality?.label === q.label;
+                  return (
+                    <button
+                      key={q.label}
+                      onClick={() => {
+                        handleSelectQuality(q);
+                        setContextMenu(null);
+                      }}
+                      className={cn(
+                        "w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                        isSelected ? "bg-rose-600 text-white" : "text-zinc-300 hover:bg-white/10"
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span>{q.label}</span>
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
             </div>
           )}
 

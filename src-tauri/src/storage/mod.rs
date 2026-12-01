@@ -409,7 +409,7 @@ impl Storage {
                 media_url = excluded.media_url,
                 title = excluded.title,
                 orig_title = excluded.orig_title,
-                poster_url = excluded.poster_url,
+                poster_url = CASE WHEN TRIM(excluded.poster_url) != '' THEN excluded.poster_url ELSE watch_progress.poster_url END,
                 media_type = excluded.media_type,
                 translator_id = excluded.translator_id,
                 translator_name = excluded.translator_name,
@@ -473,6 +473,23 @@ impl Storage {
             );
         }
 
+        Ok(())
+    }
+
+    pub fn heal_missing_poster(&self, media_id: &str, poster_url: &str) -> SqlResult<()> {
+        let trimmed = poster_url.trim();
+        if trimmed.is_empty() || media_id.trim().is_empty() {
+            return Ok(());
+        }
+        let conn = self.conn.lock().unwrap();
+        let _ = conn.execute(
+            "UPDATE watch_progress SET poster_url = ?1 WHERE media_id = ?2 AND (poster_url IS NULL OR TRIM(poster_url) = '')",
+            params![trimmed, media_id],
+        );
+        let _ = conn.execute(
+            "UPDATE bookmarks SET poster_url = ?1 WHERE media_id = ?2 AND (poster_url IS NULL OR TRIM(poster_url) = '')",
+            params![trimmed, media_id],
+        );
         Ok(())
     }
 

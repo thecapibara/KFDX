@@ -645,6 +645,21 @@ pub async fn get_media_details(
                 if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
                     details.episodes = alt_det.episodes;
                 }
+                if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
+                    details.poster = alt_det.poster;
+                }
+                if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
+                    details.high_res_poster = alt_det.high_res_poster;
+                }
+                if details.orig_title.is_none() && alt_det.orig_title.is_some() {
+                    details.orig_title = alt_det.orig_title;
+                }
+                if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
+                    details.imdb_rating = alt_det.imdb_rating;
+                }
+                if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
+                    details.description = alt_det.description;
+                }
                 if details.initial_streams.is_none() {
                     details.initial_streams = alt_det.initial_streams;
                 }
@@ -654,6 +669,10 @@ pub async fn get_media_details(
     }
 
     crate::parser::dedup::disambiguate_translator_names(&mut details.translators);
+
+    if !details.poster.trim().is_empty() {
+        let _ = state.storage.heal_missing_poster(&details.id, &details.poster);
+    }
 
     {
         let mut cache = state.stream_cache.write().await;

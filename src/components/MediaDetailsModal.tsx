@@ -530,7 +530,10 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     }
 
     onPlay(
-      details,
+      {
+        ...details,
+        poster: details.poster || media.poster || "",
+      },
       selectedTranslator?.id,
       isSeries ? playSeason : undefined,
       isSeries ? playEp : undefined,
@@ -1218,9 +1221,18 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
               {/* Vertical Crisp Poster */}
               <div className="w-56 sm:w-64 lg:w-76 aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_25px_60px_rgba(0,0,0,0.95)] border border-white/15 flex-shrink-0 bg-zinc-900">
                 <img
-                  src={details?.poster || media.poster}
+                  src={
+                    details?.poster ||
+                    media.poster ||
+                    "data:image/svg+xml;charset=UTF-8,%3Csvg%20width%3D%22200%22%20height%3D%22300%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20fill%3D%22%2318181b%22%20width%3D%22200%22%20height%3D%22300%22%2F%3E%3Ctext%20fill%3D%22%2371717a%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3EUDX%3C%2Ftext%3E%3C%2Fsvg%3E"
+                  }
                   alt={details?.title || media.title}
                   className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    (e.currentTarget as HTMLImageElement).src =
+                      "data:image/svg+xml;charset=UTF-8,%3Csvg%20width%3D%22200%22%20height%3D%22300%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20fill%3D%22%2318181b%22%20width%3D%22200%22%20height%3D%22300%22%2F%3E%3Ctext%20fill%3D%22%2371717a%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3EUDX%3C%2Ftext%3E%3C%2Fsvg%3E";
+                  }}
                 />
               </div>
 

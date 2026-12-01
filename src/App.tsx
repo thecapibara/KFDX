@@ -616,6 +616,10 @@ export default function App() {
       const episode = isSeries ? saved?.episode || 1 : undefined;
       const pos = saved?.position_sec || 0;
 
+      if (!details.poster && card.poster) {
+        details = { ...details, poster: card.poster };
+      }
+
       handleStartPlayback(details, translatorId, season, episode, pos);
     } catch (e) {
       console.error("Direct play error:", e);
