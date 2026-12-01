@@ -1,7 +1,8 @@
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::ErrorKind;
 use std::net::TcpListener as StdTcpListener;
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
 
 use reqwest::{Client, Method};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -13,6 +14,160 @@ use crate::parser::models::StreamData;
 
 static PROXY_PORT: OnceLock<u16> = OnceLock::new();
 static SHARED_HTTP_CLIENT: OnceLock<Arc<HttpClient>> = OnceLock::new();
+
+const MAX_PREFETCH_ENTRIES: usize = 3;
+const MAX_PREFETCH_TOTAL_BYTES: usize = 12 * 1024 * 1024; // 12 MiB RAM ceiling
+const MAX_PREFETCH_SINGLE_BYTES: usize = 6 * 1024 * 1024; // skip huge segments
+const PREFETCH_TTL_SECS: u64 = 60;
+const MAX_NEXT_MAP_ENTRIES: usize = 4096;
+
+struct CachedSegment {
+    content_type: String,
+    bytes: Vec<u8>,
+    inserted_at: Instant,
+}
+
+#[derive(Default)]
+struct PrefetchCache {
+    order: VecDeque<String>,
+    entries: HashMap<String, CachedSegment>,
+    total_bytes: usize,
+    in_flight: HashSet<String>,
+}
+
+impl PrefetchCache {
+    fn take(&mut self, url: &str) -> Option<CachedSegment> {
+        let seg = self.entries.remove(url)?;
+        self.total_bytes = self.total_bytes.saturating_sub(seg.bytes.len());
+        self.order.retain(|k| k != url);
+        if seg.inserted_at.elapsed().as_secs() > PREFETCH_TTL_SECS {
+            return None;
+        }
+        Some(seg)
+    }
+
+    fn try_begin_prefetch(&mut self, url: &str) -> bool {
+        if self.entries.contains_key(url) || self.in_flight.contains(url) {
+            return false;
+        }
+        self.in_flight.insert(url.to_string());
+        true
+    }
+
+    fn finish_prefetch(&mut self, url: &str, seg: Option<CachedSegment>) {
+        self.in_flight.remove(url);
+        let Some(seg) = seg else { return };
+        if seg.bytes.is_empty() || seg.bytes.len() > MAX_PREFETCH_SINGLE_BYTES {
+            return;
+        }
+        if let Some(old) = self.entries.remove(url) {
+            self.total_bytes = self.total_bytes.saturating_sub(old.bytes.len());
+            self.order.retain(|k| k != url);
+        }
+        while self.entries.len() >= MAX_PREFETCH_ENTRIES
+            || self.total_bytes + seg.bytes.len() > MAX_PREFETCH_TOTAL_BYTES
+        {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.bytes.len());
+            }
+        }
+        self.total_bytes += seg.bytes.len();
+        self.order.push_back(url.to_string());
+        self.entries.insert(url.to_string(), seg);
+    }
+}
+
+static NEXT_SEGMENT_MAP: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+static PREFETCH_CACHE: OnceLock<Mutex<PrefetchCache>> = OnceLock::new();
+
+fn next_segment_map() -> &'static RwLock<HashMap<String, String>> {
+    NEXT_SEGMENT_MAP.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn prefetch_cache() -> &'static Mutex<PrefetchCache> {
+    PREFETCH_CACHE.get_or_init(|| Mutex::new(PrefetchCache::default()))
+}
+
+fn register_segment_chain(segments: &[String]) {
+    if segments.len() < 2 {
+        return;
+    }
+    let Ok(mut map) = next_segment_map().write() else {
+        return;
+    };
+    if map.len() + segments.len() > MAX_NEXT_MAP_ENTRIES {
+        map.clear();
+    }
+    for pair in segments.windows(2) {
+        map.insert(pair[0].clone(), pair[1].clone());
+    }
+}
+
+fn spawn_next_segment_prefetch(current_url: &str, upstream_client: Client) {
+    let next_url = next_segment_map()
+        .read()
+        .ok()
+        .and_then(|m| m.get(current_url).cloned());
+    let Some(next_url) = next_url else { return };
+
+    let Ok(parsed) = Url::parse(&next_url) else {
+        return;
+    };
+    if !is_safe_remote_url(&parsed) {
+        return;
+    }
+
+    let should_fetch = prefetch_cache()
+        .lock()
+        .map(|mut c| c.try_begin_prefetch(&next_url))
+        .unwrap_or(false);
+    if !should_fetch {
+        return;
+    }
+
+    tokio::spawn(async move {
+        let fetched = async {
+            let resp = upstream_client
+                .get(parsed)
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            if let Some(cl) = resp.content_length() {
+                if cl as usize > MAX_PREFETCH_SINGLE_BYTES {
+                    return None;
+                }
+            }
+            let content_type = resp
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("video/mp2t")
+                .to_string();
+            let bytes = resp.bytes().await.ok()?.to_vec();
+            if bytes.len() > MAX_PREFETCH_SINGLE_BYTES {
+                return None;
+            }
+            Some(CachedSegment {
+                content_type,
+                bytes,
+                inserted_at: Instant::now(),
+            })
+        }
+        .await;
+
+        if let Ok(mut cache) = prefetch_cache().lock() {
+            cache.finish_prefetch(&next_url, fetched);
+        }
+    });
+}
 
 /// Attaches the shared anti-bot [`HttpClient`] so every proxied CDN request
 /// automatically inherits DoH host overrides and configured SOCKS5/HTTP proxies.
@@ -177,6 +332,8 @@ fn rewrite_uri_attribute(line: &str, base: &Url, port: u16) -> String {
 
 fn rewrite_m3u8(manifest: &str, base_url: &Url, port: u16) -> String {
     let mut out = String::with_capacity(manifest.len() + 1024);
+    let mut is_media_playlist = false;
+    let mut segments: Vec<String> = Vec::new();
     for raw_line in manifest.lines() {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() {
@@ -184,6 +341,9 @@ fn rewrite_m3u8(manifest: &str, base_url: &Url, port: u16) -> String {
             continue;
         }
         if trimmed.starts_with('#') {
+            if trimmed.starts_with("#EXTINF:") {
+                is_media_playlist = true;
+            }
             if trimmed.contains("URI=\"") {
                 out.push_str(&rewrite_uri_attribute(trimmed, base_url, port));
             } else {
@@ -194,8 +354,14 @@ fn rewrite_m3u8(manifest: &str, base_url: &Url, port: u16) -> String {
         }
 
         let resolved = resolve_relative_or_abs(base_url, trimmed);
+        if is_media_playlist {
+            segments.push(resolved.clone());
+        }
         out.push_str(&wrap_url_with_port(port, &resolved));
         out.push('\n');
+    }
+    if is_media_playlist && segments.len() >= 2 {
+        register_segment_chain(&segments);
     }
     out
 }
@@ -337,6 +503,27 @@ async fn handle_connection(
         .map(|shared| shared.current_reqwest())
         .unwrap_or(client);
 
+    // Fast-path: serve prefetched HLS segment straight from RAM (0ms CDN latency)
+    if !is_head && range_header.is_none() {
+        let cached = prefetch_cache()
+            .lock()
+            .ok()
+            .and_then(|mut c| c.take(&remote_str));
+        if let Some(seg) = cached {
+            spawn_next_segment_prefetch(&remote_str, upstream_client.clone());
+            let hdr = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                seg.content_type,
+                seg.bytes.len()
+            );
+            socket.write_all(hdr.as_bytes()).await?;
+            socket.write_all(&seg.bytes).await?;
+            return Ok(());
+        }
+        // Kick off background prefetch of segment N+1 while N is being fetched
+        spawn_next_segment_prefetch(&remote_str, upstream_client.clone());
+    }
+
     let mut req_builder = upstream_client
         .request(if is_head { Method::HEAD } else { Method::GET }, remote_url.clone())
         .header("Accept", "*/*")
@@ -430,4 +617,49 @@ async fn handle_connection(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_prefetch_cache_eviction_and_consume() {
+        let mut cache = PrefetchCache::default();
+        assert!(cache.try_begin_prefetch("https://cdn.test/seg-1.ts"));
+        assert!(!cache.try_begin_prefetch("https://cdn.test/seg-1.ts")); // deduplicated
+
+        cache.finish_prefetch(
+            "https://cdn.test/seg-1.ts",
+            Some(CachedSegment {
+                content_type: "video/mp2t".to_string(),
+                bytes: vec![1, 2, 3, 4],
+                inserted_at: Instant::now(),
+            }),
+        );
+        assert_eq!(cache.total_bytes, 4);
+
+        let hit = cache.take("https://cdn.test/seg-1.ts").expect("cache hit");
+        assert_eq!(hit.bytes, vec![1, 2, 3, 4]);
+        assert_eq!(cache.total_bytes, 0);
+        assert!(cache.take("https://cdn.test/seg-1.ts").is_none());
+    }
+
+    #[test]
+    fn test_rewrite_m3u8_registers_next_segment_chain() {
+        let manifest = "#EXTM3U\n#EXTINF:4.0,\nseg-1.ts\n#EXTINF:4.0,\nseg-2.ts\n#EXTINF:4.0,\nseg-3.ts\n";
+        let base = Url::parse("https://cdn.example.com/hls/index.m3u8").unwrap();
+        let rewritten = rewrite_m3u8(manifest, &base, 45678);
+        assert!(rewritten.contains("http://127.0.0.1:45678/proxy?url="));
+
+        let map = next_segment_map().read().unwrap();
+        assert_eq!(
+            map.get("https://cdn.example.com/hls/seg-1.ts").map(String::as_str),
+            Some("https://cdn.example.com/hls/seg-2.ts")
+        );
+        assert_eq!(
+            map.get("https://cdn.example.com/hls/seg-2.ts").map(String::as_str),
+            Some("https://cdn.example.com/hls/seg-3.ts")
+        );
+    }
 }
