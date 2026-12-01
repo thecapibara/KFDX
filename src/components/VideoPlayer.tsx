@@ -59,6 +59,7 @@ import {
 } from "../utils/videoShaders";
 import {
   useLabsSettings,
+  getLabsSettings,
   updateLabsSettings,
   countActiveLabsFeatures,
   type FrameBoostMode,
@@ -860,6 +861,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   // Smart Series Intro Skip state & refs
   const [introSegment, setIntroSegment] = useState<IntroSegment | null>(null);
+  const introSegmentRef = useRef<IntroSegment | null>(null);
+  introSegmentRef.current = introSegment;
   const [outroSegment, setOutroSegment] = useState<IntroSegment | null>(null);
   const [isInIntroWindow, setIsInIntroWindow] = useState(false);
   const [introDismissed, setIntroDismissed] = useState(false);
@@ -2231,6 +2234,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           volume: videoRef.current?.volume ?? volume,
           muted: videoRef.current?.muted ?? isMuted,
           audio_preset: effectiveAudioPreset,
+          playback_rate: videoRef.current?.playbackRate ?? playbackSpeed,
+          can_skip_intro: Boolean(isSeries && introSegment && isInIntroWindow),
+          labs_ambilight: labs.ambilight,
+          labs_auto_loudness: labs.autoLoudness,
+          labs_crossfeed: labs.headphoneCrossfeed,
+          labs_frame_boost: labs.frameBoost !== "off",
         })
         .catch(() => {});
     },
@@ -3093,6 +3102,50 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             p === "headphones"
           ) {
             handleSelectAudioPresetRef.current(p);
+          }
+          break;
+        }
+        case "skip_intro": {
+          const seg = introSegmentRef.current;
+          if (seg && Number.isFinite(seg.end)) {
+            setCurrentTime(seg.end);
+            commitSeekRef.current(seg.end);
+            setIsInIntroWindow(false);
+            showHud(`⏭ Пропущено заставку (${formatTime(seg.end)})`);
+          }
+          break;
+        }
+        case "set_speed": {
+          if (typeof cmd.value === "number" && Number.isFinite(cmd.value)) {
+            const clamped = Math.min(2, Math.max(0.5, cmd.value));
+            video.playbackRate = clamped;
+            setPlaybackSpeed(clamped);
+            showHud(`⏩ Швидкість: ${clamped}x`);
+            syncMprisRef.current(true);
+          }
+          break;
+        }
+        case "toggle_labs": {
+          const cur = getLabsSettings();
+          const feat = cmd.str_value;
+          if (feat === "ambilight") {
+            const next = !cur.ambilight;
+            updateLabsSettings({ enabled: true, ambilight: next, ...(next ? { autoCrop: false } : {}) });
+            showHud(next ? "🌈 Ambilight: Увімкнено" : "🌈 Ambilight: Вимкнено");
+          } else if (feat === "auto_loudness") {
+            const next = !cur.autoLoudness;
+            if (next) unlockSharedAudioContext();
+            updateLabsSettings({ enabled: true, autoLoudness: next });
+            showHud(next ? "🔊 Auto-RMS: Увімкнено" : "🔊 Auto-RMS: Вимкнено");
+          } else if (feat === "crossfeed") {
+            const next = !cur.headphoneCrossfeed;
+            if (next) unlockSharedAudioContext();
+            updateLabsSettings({ enabled: true, headphoneCrossfeed: next });
+            showHud(next ? "🎧 Crossfeed (BS2B): Увімкнено" : "🎧 Crossfeed: Вимкнено");
+          } else if (feat === "frame_boost") {
+            const next = cur.frameBoost === "off" ? "smooth" : "off";
+            updateLabsSettings({ enabled: true, frameBoost: next });
+            showHud(next !== "off" ? "⚡ Frame Boost 60 FPS: Увімкнено" : "⚡ Frame Boost: Вимкнено");
           }
           break;
         }

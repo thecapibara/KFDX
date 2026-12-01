@@ -23,6 +23,18 @@ pub struct RemotePlaybackState {
     pub volume: f64,
     pub muted: bool,
     pub audio_preset: String,
+    #[serde(default)]
+    pub playback_rate: f64,
+    #[serde(default)]
+    pub can_skip_intro: bool,
+    #[serde(default)]
+    pub labs_ambilight: bool,
+    #[serde(default)]
+    pub labs_auto_loudness: bool,
+    #[serde(default)]
+    pub labs_crossfeed: bool,
+    #[serde(default)]
+    pub labs_frame_boost: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -335,8 +347,11 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
   .vol-row{display:flex;align-items:center;gap:12px}
   .vol-btn{width:46px;height:44px;border-radius:14px;font-size:18px;flex-shrink:0}
   .eq-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+  .labs-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
   .eq-btn{height:38px;font-size:11px;border-radius:12px;padding:0 4px}
   .eq-btn.active{background:rgba(225,29,72,.28);border-color:#f43f5e;color:#fff}
+  .btn-intro{height:48px;font-size:13px;border-radius:16px;background:rgba(225,29,72,.22);border-color:rgba(244,63,94,.55);color:#fecdd3;width:100%}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
   .label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 </style>
 </head>
@@ -361,6 +376,8 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
     <button class="btn-play" id="playBtn" onclick="cmd('toggle_play')">▶</button>
     <button class="btn-seek" onclick="cmd('seek_delta', 10)">+10с ⏩</button>
   </div>
+
+  <button class="btn-intro" id="skipIntroBtn" style="display:none" onclick="cmd('skip_intro')">⏭ Пропустити заставку</button>
 
   <div class="grid2" id="epRow" style="display:none">
     <button class="btn-sm" onclick="cmd('prev_episode')">⏮ Попередня серія</button>
@@ -387,9 +404,31 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="grid2">
+  <div class="card">
+    <div class="label">RDX Labs • Швидкі тумблери</div>
+    <div class="labs-row">
+      <button class="eq-btn" id="labAmbi" onclick="cmd('toggle_labs', null, 'ambilight')">Ambilight</button>
+      <button class="eq-btn" id="labRms" onclick="cmd('toggle_labs', null, 'auto_loudness')">Auto-RMS</button>
+      <button class="eq-btn" id="labCross" onclick="cmd('toggle_labs', null, 'crossfeed')">Crossfeed</button>
+      <button class="eq-btn" id="labBoost" onclick="cmd('toggle_labs', null, 'frame_boost')">60 FPS</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">Швидкість відтворення</div>
+    <div class="eq-row">
+      <button class="eq-btn spd-btn" data-spd="0.75" onclick="cmd('set_speed', 0.75)">0.75x</button>
+      <button class="eq-btn spd-btn" data-spd="1" onclick="cmd('set_speed', 1)">1x</button>
+      <button class="eq-btn spd-btn" data-spd="1.25" onclick="cmd('set_speed', 1.25)">1.25x</button>
+      <button class="eq-btn spd-btn" data-spd="1.5" onclick="cmd('set_speed', 1.5)">1.5x</button>
+      <button class="eq-btn spd-btn" data-spd="2" onclick="cmd('set_speed', 2)">2x</button>
+    </div>
+  </div>
+
+  <div class="grid3">
     <button class="btn-sm" onclick="cmd('seek_delta', -30)">⏪ -30с</button>
-    <button class="btn-sm" onclick="cmd('toggle_fullscreen')">⛶ На весь екран</button>
+    <button class="btn-sm" onclick="cmd('seek_delta', 30)">+30с ⏩</button>
+    <button class="btn-sm" onclick="cmd('toggle_fullscreen')">⛶ Весь екран</button>
   </div>
 </div>
 
@@ -433,6 +472,15 @@ async function poll() {
     $('subtitle').textContent = s.active ? (s.subtitle || 'RDX Cinema') : 'Відкрийте фільм або серіал у RDX на ПК';
     $('playBtn').textContent = s.is_playing ? '⏸' : '▶';
     $('epRow').style.display = s.is_series ? 'grid' : 'none';
+    $('skipIntroBtn').style.display = s.can_skip_intro ? 'block' : 'none';
+    $('labAmbi').classList.toggle('active', !!s.labs_ambilight);
+    $('labRms').classList.toggle('active', !!s.labs_auto_loudness);
+    $('labCross').classList.toggle('active', !!s.labs_crossfeed);
+    $('labBoost').classList.toggle('active', !!s.labs_frame_boost);
+    const rate = s.playback_rate || 1;
+    document.querySelectorAll('.spd-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.spd) - rate) < 0.05);
+    });
     if (!draggingSeek) {
       $('seek').max = Math.max(1, Math.floor(s.duration_sec || 0));
       $('seek').value = Math.floor(s.position_sec || 0);

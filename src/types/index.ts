@@ -40,6 +40,12 @@ export interface RemotePlaybackState {
   volume: number;
   muted: boolean;
   audio_preset: string;
+  playback_rate?: number;
+  can_skip_intro?: boolean;
+  labs_ambilight?: boolean;
+  labs_auto_loudness?: boolean;
+  labs_crossfeed?: boolean;
+  labs_frame_boost?: boolean;
 }
 
 export interface RemoteCommandEvent {
