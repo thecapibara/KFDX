@@ -37,6 +37,8 @@ export interface LabsSettings {
   hdrToneMap: boolean;
   /** Smart Vibrance with Skin-Tone Guard (vivid colors without orange faces) */
   smartVibrance: boolean;
+  /** Subtle procedural 35mm midtone film grain (zero-cost OLED-safe texture) */
+  filmGrain: boolean;
   /** WebVTT sprite perceptual dHash intro detection + manual season memory */
   introSkip: IntroSkipMode;
   /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
@@ -60,6 +62,7 @@ export interface EffectiveLabsState {
   autoCrop: boolean;
   hdrToneMap: boolean;
   smartVibrance: boolean;
+  filmGrain: boolean;
   introSkip: IntroSkipMode;
   dialogueBoost: boolean;
   autoLoudness: boolean;
@@ -77,6 +80,7 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   autoCrop: false,
   hdrToneMap: false,
   smartVibrance: false,
+  filmGrain: false,
   introSkip: "off",
   dialogueBoost: false,
   autoLoudness: false,
@@ -121,6 +125,7 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     autoCrop: Boolean(input.autoCrop),
     hdrToneMap: Boolean(input.hdrToneMap),
     smartVibrance: Boolean(input.smartVibrance),
+    filmGrain: Boolean(input.filmGrain),
     introSkip,
     dialogueBoost: Boolean(input.dialogueBoost),
     autoLoudness: Boolean(input.autoLoudness),
@@ -249,6 +254,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       autoCrop: false,
       hdrToneMap: false,
       smartVibrance: false,
+      filmGrain: false,
       introSkip: "off",
       dialogueBoost: false,
       autoLoudness: false,
@@ -272,6 +278,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     autoCrop: ecoActive ? false : raw.autoCrop,
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
+    filmGrain: ecoActive ? false : raw.filmGrain,
     introSkip: raw.introSkip,
     dialogueBoost: raw.dialogueBoost,
     autoLoudness: raw.autoLoudness,
@@ -327,6 +334,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.autoCrop) count++;
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
+  if (state.filmGrain) count++;
   if (state.introSkip !== "off") count++;
   if (state.dialogueBoost) count++;
   if (state.autoLoudness) count++;

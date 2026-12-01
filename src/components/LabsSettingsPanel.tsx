@@ -498,29 +498,25 @@ export const LabsSettingsPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* CARD 3a: UltraWide Auto-Crop (21:9 / 16:10) */}
-        <div className="p-4.5 rounded-2xl bg-zinc-900/60 border border-white/10">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+        {/* CARD 3a: UltraWide Auto-Crop & Adaptive Film Grain */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/10 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400 flex-shrink-0 mt-0.5">
                 <Maximize2 className="w-4 h-4" />
               </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold text-white">
-                    Авто-кроп чорних смуг (UltraWide 21:9 / 16:10)
-                  </h4>
-                  <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 text-[10px] font-bold">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-xs font-bold text-white">Авто-кроп 21:9 / 16:10</h4>
+                  <span className="px-1.5 py-0.2 rounded bg-violet-500/15 text-violet-300 text-[9px] font-bold">
                     IMAX Safe
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                  Автоматично обрізає вшиті верхню/нижню чорні смуги без спотворення пропорцій та
-                  миттєво відкатується на IMAX-сценах (вимкніть Ambilight для пріоритету кропу).
+                <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
+                  Обрізає вшиті чорні смуги без спотворення пропорцій із миттєвим відкатом на IMAX
                 </p>
               </div>
             </div>
-
             <button
               type="button"
               role="switch"
@@ -539,6 +535,45 @@ export const LabsSettingsPanel: React.FC = () => {
                 className={cn(
                   "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200",
                   raw.autoCrop ? "translate-x-5" : "translate-x-0"
+                )}
+              />
+            </button>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/10 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-300 flex-shrink-0 mt-0.5">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-xs font-bold text-white">Кіно-зерно (35mm Grain)</h4>
+                  <span className="px-1.5 py-0.2 rounded bg-orange-500/15 text-orange-300 text-[9px] font-bold">
+                    OLED Safe
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
+                  Делікатне процедурне зерно в середніх тонах проти «пластиковості» H.264 (0 у чорному)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={raw.filmGrain}
+              onClick={() => {
+                updateLabsSettings({ filmGrain: !raw.filmGrain });
+                playHoverSound();
+              }}
+              className={cn(
+                "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 mt-0.5",
+                raw.filmGrain ? "bg-rose-600" : "bg-zinc-700"
+              )}
+            >
+              <span
+                className={cn(
+                  "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200",
+                  raw.filmGrain ? "translate-x-5" : "translate-x-0"
                 )}
               />
             </button>

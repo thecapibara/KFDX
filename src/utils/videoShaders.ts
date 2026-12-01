@@ -27,6 +27,7 @@ export interface ShaderPipelineConfig {
   autoCrop?: boolean;
   hdrToneMap?: boolean;
   smartVibrance?: boolean;
+  filmGrain?: boolean;
   aspectMode?: string;
 }
 
@@ -321,6 +322,7 @@ uniform int u_ambilight;      // 0: off, 1: GPU ambient glow in letterbox/pillar
 uniform vec2 u_cropScale;     // (xScale, yBarFrac) for UltraWide Auto-Crop (1.0, 0.0 = off)
 uniform int u_hdrToneMap;     // 0: off, 1: OLED HDR Local Contrast
 uniform int u_smartVibrance;  // 0: off, 1: Smart Vibrance with Skin-Tone Guard
+uniform int u_filmGrain;      // 0: off, 1: Adaptive 35mm midtone film grain
 uniform float u_phase;
 uniform float u_frameSeed;
 uniform float u_sharpness;
@@ -698,6 +700,15 @@ void main() {
         color = applySmartVibrance(color);
     }
 
+    if (u_filmGrain == 1) {
+        float gLum = luma(color);
+        float midMask = smoothstep(0.05, 0.22, gLum) * (1.0 - smoothstep(0.75, 0.96, gLum));
+        float n1 = ign(gl_FragCoord.xy, u_frameSeed);
+        float n2 = ign(gl_FragCoord.xy + vec2(17.3, 31.7), u_frameSeed + 1.37);
+        float grain = (n1 + n2 - 1.0) * 0.017 * midMask;
+        color = clamp(color + vec3(grain), 0.0, 1.0);
+    }
+
     gl_FragColor = vec4(color, 1.0);
 }
 `;
@@ -779,6 +790,7 @@ export class VideoShaderRenderer {
   private uCropScaleLoc: WebGLUniformLocation | null = null;
   private uHdrToneMapLoc: WebGLUniformLocation | null = null;
   private uSmartVibranceLoc: WebGLUniformLocation | null = null;
+  private uFilmGrainLoc: WebGLUniformLocation | null = null;
   private uPhaseLoc: WebGLUniformLocation | null = null;
   private uFrameSeedLoc: WebGLUniformLocation | null = null;
   private uSharpnessLoc: WebGLUniformLocation | null = null;
@@ -810,6 +822,7 @@ export class VideoShaderRenderer {
   private autoCrop = false;
   private hdrToneMap = false;
   private smartVibrance = false;
+  private filmGrain = false;
   private aspectMode = "auto";
   private sharpness = 0.82;
   private debandThreshold = 0.0105;
@@ -918,7 +931,8 @@ export class VideoShaderRenderer {
       this.ambilight ||
       this.autoCrop ||
       this.hdrToneMap ||
-      this.smartVibrance
+      this.smartVibrance ||
+      this.filmGrain
     );
   }
 
@@ -996,6 +1010,7 @@ export class VideoShaderRenderer {
     this.uCropScaleLoc = gl.getUniformLocation(mp, "u_cropScale");
     this.uHdrToneMapLoc = gl.getUniformLocation(mp, "u_hdrToneMap");
     this.uSmartVibranceLoc = gl.getUniformLocation(mp, "u_smartVibrance");
+    this.uFilmGrainLoc = gl.getUniformLocation(mp, "u_filmGrain");
     this.uPhaseLoc = gl.getUniformLocation(mp, "u_phase");
     this.uFrameSeedLoc = gl.getUniformLocation(mp, "u_frameSeed");
     this.uSharpnessLoc = gl.getUniformLocation(mp, "u_sharpness");
@@ -1188,6 +1203,7 @@ export class VideoShaderRenderer {
     const nextAutoCrop = Boolean(config.autoCrop);
     const nextHdr = Boolean(config.hdrToneMap);
     const nextVibrance = Boolean(config.smartVibrance);
+    const nextFilmGrain = Boolean(config.filmGrain);
     const nextAspect = config.aspectMode || "auto";
 
     const boostExplicitlyChanged = this.frameBoostMode !== config.frameBoost;
@@ -1201,6 +1217,7 @@ export class VideoShaderRenderer {
       this.autoCrop !== nextAutoCrop ||
       this.hdrToneMap !== nextHdr ||
       this.smartVibrance !== nextVibrance ||
+      this.filmGrain !== nextFilmGrain ||
       this.aspectMode !== nextAspect;
 
     this.mode = config.enhance;
@@ -1215,6 +1232,7 @@ export class VideoShaderRenderer {
     this.autoCrop = nextAutoCrop;
     this.hdrToneMap = nextHdr;
     this.smartVibrance = nextVibrance;
+    this.filmGrain = nextFilmGrain;
     this.aspectMode = nextAspect;
 
     if (!changed) return;
@@ -2106,6 +2124,7 @@ export class VideoShaderRenderer {
     gl.uniform2f(this.uCropScaleLoc, cropX, cropY);
     gl.uniform1i(this.uHdrToneMapLoc, this.hdrToneMap ? 1 : 0);
     gl.uniform1i(this.uSmartVibranceLoc, this.smartVibrance ? 1 : 0);
+    gl.uniform1i(this.uFilmGrainLoc, this.filmGrain ? 1 : 0);
     gl.uniform1f(this.uPhaseLoc, phase);
     gl.uniform1f(this.uFrameSeedLoc, this.frameSeedCounter);
     gl.uniform1f(this.uSharpnessLoc, this.sharpness);

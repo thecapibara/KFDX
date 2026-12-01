@@ -852,7 +852,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     effectiveAmbilight ||
     effectiveAutoCrop ||
     labs.hdrToneMap ||
-    labs.smartVibrance;
+    labs.smartVibrance ||
+    labs.filmGrain;
 
   // Dialogue Enhancer 2.0 ref
   const dialogueControllerRef = useRef<DialogueEnhancerController | null>(null);
@@ -914,6 +915,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       autoCrop: effectiveAutoCrop,
       hdrToneMap: labs.hdrToneMap,
       smartVibrance: labs.smartVibrance,
+      filmGrain: labs.filmGrain,
       aspectMode: aspectRatioMode,
     });
     shaderRendererRef.current.start();
@@ -927,6 +929,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     effectiveAutoCrop,
     labs.hdrToneMap,
     labs.smartVibrance,
+    labs.filmGrain,
     aspectRatioMode,
     labs.isActive,
     streamData,
