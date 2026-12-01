@@ -98,13 +98,11 @@
         user-select: none;
         transition:
           opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-          transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-          filter 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+          transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #rdx-splash.rdx-splash-hide {
         opacity: 0;
         transform: scale(1.05);
-        filter: blur(10px);
         pointer-events: none;
       }
       .rdx-logo-stage {
@@ -179,7 +177,6 @@
         display: inline-block;
         opacity: 0;
         transform: translateY(22px) scale(0.85);
-        filter: blur(8px);
         animation: rdxCharReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
       }
       .rdx-char-1 { animation-delay: 0.22s; }
@@ -224,17 +221,14 @@
         0% {
           opacity: 0;
           transform: scale(0.68) translateY(18px);
-          filter: blur(12px);
         }
         60% {
           opacity: 1;
           transform: scale(1.04) translateY(-2px);
-          filter: blur(0px);
         }
         100% {
           opacity: 1;
           transform: scale(1) translateY(0);
-          filter: blur(0px);
         }
       }
       @keyframes rdxRingWave {
@@ -255,12 +249,10 @@
         0% {
           opacity: 0;
           transform: translateY(22px) scale(0.84);
-          filter: blur(8px);
         }
         100% {
           opacity: 1;
           transform: translateY(0) scale(1);
-          filter: blur(0px);
         }
       }
       @keyframes rdxCursorBlink {
@@ -285,7 +277,7 @@
         </div>
       </div>
       <div class="rdx-title-row">
-        <span class="rdx-char rdx-char-1">R</span>
+        <span class="rdx-char rdx-char-1">U</span>
         <span class="rdx-char rdx-char-2">D</span>
         <span class="rdx-char rdx-char-3">X</span>
         <span class="rdx-char rdx-char-dot">.</span>
