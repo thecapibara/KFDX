@@ -475,6 +475,9 @@ export class DialogueEnhancerController {
   private wantPreset: AudioPreset = "off";
   private watchdogTimer: number | null = null;
   private silentStrikes = 0;
+  private verifiedNonSilent = false;
+  private didFlushNudge = false;
+  private watchdogIsBypass = false;
   private onUnavailable?: (reason: string) => void;
   private onNeedElementReset?: () => void;
   private onCtxUnlocked = () => {
@@ -501,11 +504,15 @@ export class DialogueEnhancerController {
 
   public syncPreset(preset: AudioPreset): boolean {
     this.wantPreset = preset;
-    this.clearWatchdog();
 
     if (preset === "off") {
       const existing = getCachedGraph(this.video);
       if (existing) {
+        if (!this.verifiedNonSilent) {
+          this.clearWatchdog();
+          this.onNeedElementReset?.();
+          return false;
+        }
         if (existing.ctx.state === "suspended") {
           existing.ctx.resume().catch(() => {});
         }
@@ -519,14 +526,28 @@ export class DialogueEnhancerController {
             existing.mode = "bypass";
             existing.activePreset = "off";
           } catch {
+            this.clearWatchdog();
             this.onNeedElementReset?.();
             return false;
           }
         }
         ensureGateOpenIfPlaying(this.video, existing);
-        this.startSilenceWatchdog(existing, true);
+        if (this.watchdogTimer === null || !this.watchdogIsBypass) {
+          this.startSilenceWatchdog(existing, true);
+        }
+      } else {
+        this.clearWatchdog();
       }
       return false;
+    }
+
+    const cached = getCachedGraph(this.video);
+    if (cached && cached.mode === "enhanced" && cached.activePreset === preset) {
+      ensureGateOpenIfPlaying(this.video, cached);
+      if (!this.verifiedNonSilent && this.watchdogTimer === null) {
+        this.startSilenceWatchdog(cached, false);
+      }
+      return true;
     }
 
     if (this.video.readyState < 2 || !isStreamSafeForWebAudio(this.video)) {
@@ -556,6 +577,7 @@ export class DialogueEnhancerController {
         graph.analyser.connect(graph.outputGate);
         graph.mode = "enhanced";
       } catch {
+        this.clearWatchdog();
         this.onUnavailable?.("Еквалайзер недоступний — відновлено прямий звук");
         this.onNeedElementReset?.();
         return false;
@@ -563,15 +585,17 @@ export class DialogueEnhancerController {
     }
 
     ensureGateOpenIfPlaying(this.video, graph);
-    this.startSilenceWatchdog(graph, false);
+    if (!this.verifiedNonSilent && (this.watchdogTimer === null || this.watchdogIsBypass)) {
+      this.startSilenceWatchdog(graph, false);
+    }
     return true;
   }
 
   private startSilenceWatchdog(graph: VideoAudioGraph, isBypass: boolean) {
     this.clearWatchdog();
     this.silentStrikes = 0;
-    let didFlushNudge = false;
-    const maxStrikes = isBypass ? 4 : 6;
+    this.watchdogIsBypass = isBypass;
+    const maxStrikes = isBypass ? 3 : 5;
     const buf = new Float32Array(graph.analyser.fftSize);
 
     this.watchdogTimer = window.setInterval(() => {
@@ -579,10 +603,13 @@ export class DialogueEnhancerController {
         this.video.paused ||
         this.video.ended ||
         this.video.muted ||
-        this.video.volume < 0.05 ||
-        this.video.readyState < 3
+        this.video.volume < 0.05
       ) {
         this.silentStrikes = 0;
+        return;
+      }
+
+      if (this.video.seeking || this.video.readyState < 2) {
         return;
       }
 
@@ -603,12 +630,11 @@ export class DialogueEnhancerController {
         // One-shot GST_EVENT_FLUSH nudge if AudioSourceProviderGStreamer stalled after mid-playback capture
         if (
           this.silentStrikes === 2 &&
-          !didFlushNudge &&
-          !this.video.seeking &&
+          !this.didFlushNudge &&
           Number.isFinite(this.video.currentTime) &&
           this.video.currentTime > 0.2
         ) {
-          didFlushNudge = true;
+          this.didFlushNudge = true;
           try {
             this.video.currentTime = Math.max(0, this.video.currentTime - 0.002);
           } catch {}
@@ -616,12 +642,14 @@ export class DialogueEnhancerController {
         if (this.silentStrikes >= maxStrikes) {
           this.clearWatchdog();
           this.wantPreset = "off";
+          saveAudioPreset("off");
           if (!isBypass) {
             this.onUnavailable?.("Еквалайзер недоступний для цього потоку — відновлено прямий звук");
           }
           this.onNeedElementReset?.();
         }
       } else {
+        this.verifiedNonSilent = true;
         this.clearWatchdog();
       }
     }, 400);
@@ -636,6 +664,8 @@ export class DialogueEnhancerController {
 
   public destroy() {
     this.wantPreset = "off";
+    this.verifiedNonSilent = false;
+    this.didFlushNudge = false;
     stateListeners.delete(this.onCtxUnlocked);
     this.clearWatchdog();
     const existing = getCachedGraph(this.video);
