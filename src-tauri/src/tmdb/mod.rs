@@ -181,6 +181,129 @@ impl TmdbService {
         best
     }
 
+    #[allow(clippy::too_many_arguments)]
+    async fn search_backdrop_pass(
+        &self,
+        search_endpoint: &str,
+        year_param: Option<&str>,
+        media_type_filter: Option<&str>,
+        candidates: &[String],
+        expected_year: Option<i32>,
+        orig_has_cyrillic: bool,
+        orig_is_latin_only: bool,
+    ) -> Option<(f64, String, Option<(String, u64)>)> {
+        let mut best_match: Option<(f64, String, Option<(String, u64)>)> = None;
+
+        let langs = if orig_is_latin_only {
+            ["en-US", "uk-UA", "ru-RU"]
+        } else {
+            ["uk-UA", "en-US", "ru-RU"]
+        };
+
+        for lang in langs {
+            for candidate in candidates {
+                let encoded_query = urlencoding::encode(candidate);
+                let url = format!(
+                    "{}?api_key={}&query={}&include_adult=false&language={}{}",
+                    search_endpoint,
+                    self.api_key,
+                    encoded_query,
+                    lang,
+                    year_param.unwrap_or("")
+                );
+
+                if let Ok(resp) = self.client.get(&url).send().await {
+                    if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
+                        for item in data.results {
+                            let Some(path) = item.backdrop_path.as_ref() else { continue };
+                            if path.is_empty() {
+                                continue;
+                            }
+
+                            let item_type = item.media_type.as_deref().or(media_type_filter).unwrap_or("");
+                            if let Some(exp) = media_type_filter {
+                                if (item_type == "movie" || item_type == "tv") && item_type != exp {
+                                    continue;
+                                }
+                            } else if item_type == "person" {
+                                continue;
+                            }
+
+                            if let Some(ref orig_lang) = item.original_language {
+                                let is_slavic_lang = matches!(
+                                    orig_lang.as_str(),
+                                    "uk" | "ru" | "be" | "kk" | "pl" | "cs" | "sk" | "bg" | "sr" | "hr"
+                                );
+                                if orig_has_cyrillic && !is_slavic_lang {
+                                    continue;
+                                }
+                                if orig_is_latin_only && (orig_lang == "uk" || orig_lang == "ru") {
+                                    continue;
+                                }
+                            }
+
+                            let Some(title_score) = Self::best_title_match_score(candidates, &item) else {
+                                continue;
+                            };
+
+                            let mut year_score = 0.0;
+                            if let Some(exp_y) = expected_year {
+                                let rel_date = item
+                                    .release_date
+                                    .as_deref()
+                                    .or(item.first_air_date.as_deref())
+                                    .unwrap_or("");
+                                if let Some(item_y) = rel_date.get(..4).and_then(|y| y.parse::<i32>().ok()) {
+                                    let diff = (item_y - exp_y).abs();
+                                    if diff == 0 {
+                                        year_score = 100_000.0;
+                                    } else if diff == 1 {
+                                        year_score = 40_000.0;
+                                    } else {
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            let mut score = title_score + year_score + (item.vote_count as f64) * 2.0 + item.popularity;
+
+                            if media_type_filter.is_some() && item_type == media_type_filter.unwrap_or("") {
+                                score += 20_000.0;
+                            }
+
+                            let full_url = format!("https://image.tmdb.org/t/p/w1280{}", path);
+                            let tmdb_identity = item.id.map(|tid| {
+                                let t = if item_type == "movie" || item_type == "tv" {
+                                    item_type
+                                } else {
+                                    media_type_filter.unwrap_or("movie")
+                                };
+                                (t.to_string(), tid)
+                            });
+                            match &best_match {
+                                Some((best_score, _, _)) if score <= *best_score => {}
+                                _ => best_match = Some((score, full_url, tmdb_identity)),
+                            }
+                        }
+                    }
+                }
+
+                if let Some((score, _, _)) = &best_match {
+                    let threshold = if expected_year.is_some() { 250_000.0 } else { 150_000.0 };
+                    if *score >= threshold {
+                        break;
+                    }
+                }
+            }
+
+            if best_match.is_some() {
+                break;
+            }
+        }
+
+        best_match
+    }
+
     pub async fn get_backdrop(
         &self,
         title: &str,
@@ -205,7 +328,6 @@ impl TmdbService {
         }
 
         let candidates = Self::generate_candidates(title, orig_title);
-        let mut best_match: Option<(f64, String, Option<(String, u64)>)> = None;
         let expected_year: Option<i32> = year.and_then(|y| y.trim().get(..4)).and_then(|y| y.parse().ok());
         let orig_has_cyrillic = orig_title
             .map(|o| o.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c)))
@@ -227,110 +349,58 @@ impl TmdbService {
             _ => (TMDB_SEARCH_URL, None),
         };
 
-        for lang in ["uk-UA", "ru-RU"] {
-            for candidate in &candidates {
-                let encoded_query = urlencoding::encode(candidate);
-                let url = format!(
-                    "{}?api_key={}&query={}&include_adult=false&language={}{}",
-                    search_endpoint,
-                    self.api_key,
-                    encoded_query,
-                    lang,
-                    year_param.as_deref().unwrap_or("")
-                );
+        let mut best_match = self
+            .search_backdrop_pass(
+                search_endpoint,
+                year_param.as_deref(),
+                media_type,
+                &candidates,
+                expected_year,
+                orig_has_cyrillic,
+                orig_is_latin_only,
+            )
+            .await;
 
-                if let Ok(resp) = self.client.get(&url).send().await {
-                    if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
-                        for item in data.results {
-                            let Some(path) = item.backdrop_path.as_ref() else { continue };
-                            if path.is_empty() {
-                                continue;
-                            }
+        // Fallback to multi-search without strict year/type query params for ±1 year or cartoon/anime TV vs movie mismatches
+        if best_match.is_none() && (search_endpoint != TMDB_SEARCH_URL || year_param.is_some()) {
+            best_match = self
+                .search_backdrop_pass(
+                    TMDB_SEARCH_URL,
+                    None,
+                    None,
+                    &candidates,
+                    expected_year,
+                    orig_has_cyrillic,
+                    orig_is_latin_only,
+                )
+                .await;
+        }
 
-                            // Strictly filter out wrong media_type (e.g. TV series for a movie)
-                            let item_type = item.media_type.as_deref().or(media_type).unwrap_or("");
-                            if let Some(exp) = media_type {
-                                if (item_type == "movie" || item_type == "tv") && item_type != exp {
-                                    continue;
-                                }
-                            } else if item_type == "person" {
-                                continue;
-                            }
-
-                            // Prevent Cyrillic-original CIS titles (e.g. "Вечеринка / Вечірка") from matching
-                            // unrelated Western/Asian shows (e.g. Apple TV+ "The Afterparty"), and vice versa.
-                            if let Some(ref orig_lang) = item.original_language {
-                                let is_slavic_lang = matches!(
-                                    orig_lang.as_str(),
-                                    "uk" | "ru" | "be" | "kk" | "pl" | "cs" | "sk" | "bg" | "sr" | "hr"
-                                );
-                                if orig_has_cyrillic && !is_slavic_lang {
-                                    continue;
-                                }
-                                if orig_is_latin_only && (orig_lang == "uk" || orig_lang == "ru") {
-                                    continue;
-                                }
-                            }
-
-                            // Require title similarity so TMDB never substitutes an unrelated franchise
-                            let Some(title_score) = Self::best_title_match_score(&candidates, &item) else {
-                                continue;
-                            };
-
-                            // Reject results whose release year is off by >= 2 years
-                            let mut year_score = 0.0;
-                            if let Some(exp_y) = expected_year {
-                                let rel_date = item
-                                    .release_date
-                                    .as_deref()
-                                    .or(item.first_air_date.as_deref())
-                                    .unwrap_or("");
-                                if let Some(item_y) = rel_date.get(..4).and_then(|y| y.parse::<i32>().ok()) {
-                                    let diff = (item_y - exp_y).abs();
-                                    if diff == 0 {
-                                        year_score = 100_000.0;
-                                    } else if diff == 1 {
-                                        year_score = 40_000.0;
-                                    } else {
-                                        continue;
-                                    }
-                                }
-                            }
-
-                            let mut score = title_score + year_score + (item.vote_count as f64) * 2.0 + item.popularity;
-
-                            if media_type.is_some() && item_type == media_type.unwrap_or("") {
-                                score += 20_000.0;
-                            }
-
-                            let full_url = format!("https://image.tmdb.org/t/p/w1280{}", path);
-                            let tmdb_identity = item.id.and_then(|tid| {
-                                let t = if item_type == "movie" || item_type == "tv" {
-                                    item_type
-                                } else {
-                                    media_type.unwrap_or("movie")
-                                };
-                                Some((t.to_string(), tid))
-                            });
-                            match &best_match {
-                                Some((best_score, _, _)) if score <= *best_score => {}
-                                _ => best_match = Some((score, full_url, tmdb_identity)),
-                            }
-                        }
-                    }
-                }
-
-                // Early-exit only when we have an exact title + strong year match
-                if let Some((score, _, _)) = &best_match {
-                    let threshold = if expected_year.is_some() { 250_000.0 } else { 150_000.0 };
-                    if *score >= threshold {
-                        break;
+        // Franchise-prefix fallback (e.g. "Bleach: Sennen Kessen-hen" -> "Bleach", indexed under parent anime on TMDB)
+        if best_match.is_none() {
+            let mut prefix_candidates = Vec::new();
+            for cand in &candidates {
+                if let Some((prefix, _)) = cand.split_once(':') {
+                    let p = prefix.trim().to_string();
+                    if p.chars().count() >= 4
+                        && !prefix_candidates.iter().any(|c: &String| c.eq_ignore_ascii_case(&p))
+                    {
+                        prefix_candidates.push(p);
                     }
                 }
             }
-
-            if best_match.is_some() {
-                break;
+            if !prefix_candidates.is_empty() {
+                best_match = self
+                    .search_backdrop_pass(
+                        TMDB_SEARCH_URL,
+                        None,
+                        media_type,
+                        &prefix_candidates,
+                        None,
+                        orig_has_cyrillic,
+                        orig_is_latin_only,
+                    )
+                    .await;
             }
         }
 
@@ -668,5 +738,48 @@ mod tests {
         let queries = TmdbService::extract_search_queries("Зоряні війни", &raw);
         assert_eq!(queries[0], "Star Wars");
         assert!(queries.len() <= 3);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_tmdb_backdrops_for_reported_titles() {
+        let tmdb = TmdbService::new();
+
+        let baywatch = tmdb
+            .get_backdrop("Рятувальники Малібу", Some("Baywatch"), Some("1989"), Some("tv"))
+            .await;
+        println!("Baywatch: {:?}", baywatch);
+        assert!(
+            baywatch.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Baywatch backdrop"
+        );
+
+        let virgin_punk = tmdb
+            .get_backdrop(
+                "Невинний панк: Механічна дівчина",
+                Some("Virgin Punk: Clockwork Girl"),
+                None,
+                Some("movie"),
+            )
+            .await;
+        println!("Virgin Punk: {:?}", virgin_punk);
+        assert!(
+            virgin_punk.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Virgin Punk backdrop"
+        );
+
+        let bleach = tmdb
+            .get_backdrop(
+                "Бліч: Тисячолітня кривава війна",
+                Some("Bleach: Sennen Kessen-hen"),
+                None,
+                Some("tv"),
+            )
+            .await;
+        println!("Bleach TYBW: {:?}", bleach);
+        assert!(
+            bleach.as_deref().is_some_and(|u| u.starts_with("https://image.tmdb.org/t/p/w1280/")),
+            "expected Bleach TYBW backdrop"
+        );
     }
 }

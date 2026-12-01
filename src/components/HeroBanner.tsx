@@ -73,9 +73,24 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       if (backdrops[key] !== undefined) return;
 
       const yearMatch = slide.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
-      const slideMediaType: "movie" | "tv" =
-        slide.entity_type === "series" || slide.url.includes("/series/") ? "tv" : "movie";
-      api.getBackdrop(slide.title, (slide as any).orig_title, yearMatch, slideMediaType).then((url) => {
+      const etLow = (slide.entity_type || "").toLowerCase();
+      const isSlideSeries =
+        etLow.includes("series") ||
+        etLow.includes("серіал") ||
+        etLow.includes("сериал") ||
+        Boolean(slide.series_info) ||
+        slide.url.includes("/series/") ||
+        /-s(?:19|20)\d{2}\.html$/i.test(slide.url);
+      const slideMediaType: "movie" | "tv" = isSlideSeries ? "tv" : "movie";
+      const miscParts = (slide.misc_info || "")
+        .split("•")
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0 && !/^(19|20)\d{2}$/.test(p));
+      const extractedOrigTitle =
+        (slide as any).orig_title ||
+        miscParts.find((p) => /[A-Za-z]{2,}/.test(p)) ||
+        (slide.url.includes("uaserials.") ? miscParts[0] : undefined);
+      api.getBackdrop(slide.title, extractedOrigTitle, yearMatch, slideMediaType).then((url) => {
         if (isMounted) {
           setBackdrops((prev) => ({ ...prev, [key]: url || null }));
         }

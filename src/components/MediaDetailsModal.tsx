@@ -177,9 +177,12 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     const yearMatch = (yearFromTable || media.misc_info || "").match(/\b(19\d\d|20\d\d)\b/)?.[0];
     const isSer =
       Boolean(details?.seasons && details.seasons.length > 0) ||
+      Boolean(media.series_info) ||
+      Boolean(media.entity_type?.toLowerCase().includes("series")) ||
       Boolean(media.entity_type?.toLowerCase().includes("серіал")) ||
       Boolean(media.entity_type?.toLowerCase().includes("сериал")) ||
-      media.url.includes("/series/");
+      media.url.includes("/series/") ||
+      /-s(?:19|20)\d{2}\.html$/i.test(media.url);
     const mediaType: "movie" | "tv" = isSer ? "tv" : "movie";
 
     api.getBackdrop(title, origTitle, yearMatch, mediaType).then((url) => {

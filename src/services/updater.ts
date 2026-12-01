@@ -15,9 +15,9 @@ export interface UpdateInfo {
   allAssets: ReleaseAsset[];
 }
 
-const GITHUB_REPO = "thecapibara/RDX";
-const DISMISSED_KEY = "rdx_dismissed_update";
-const POSTPONED_KEY = "rdx_postponed_until";
+const GITHUB_REPO = "thecapibara/UDX";
+const DISMISSED_KEY = "udx_dismissed_update";
+const POSTPONED_KEY = "udx_postponed_until";
 
 /**
  * Compare two semver-like version strings: "1.0.5" vs "1.0.6"
@@ -71,7 +71,7 @@ function detectPlatformAsset(assets: any[]): ReleaseAsset | undefined {
 }
 
 export async function checkForUpdates(
-  currentVersion: string = "1.1.4",
+  currentVersion: string = "1.0.0",
   force: boolean = false
 ): Promise<UpdateInfo | null> {
   try {
