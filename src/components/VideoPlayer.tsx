@@ -75,6 +75,7 @@ import {
 import type { RemoteCommandEvent } from "../types";
 import {
   detectSeriesIntro,
+  detectSeriesOutro,
   saveSeasonIntro,
   clearSeasonIntro,
   getSavedSeasonIntro,
@@ -856,6 +857,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   // Smart Series Intro Skip state & refs
   const [introSegment, setIntroSegment] = useState<IntroSegment | null>(null);
+  const [outroSegment, setOutroSegment] = useState<IntroSegment | null>(null);
   const [isInIntroWindow, setIsInIntroWindow] = useState(false);
   const [introDismissed, setIntroDismissed] = useState(false);
   const autoSkippedIntroRef = useRef(false);
@@ -973,9 +975,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     };
   }, []);
 
-  // Smart Series Intro Detection (WebVTT Sprite dHash + Season Manual Memory)
+  // Smart Series Intro & Outro Detection (WebVTT Sprite dHash + Season Manual Memory)
   useEffect(() => {
     setIntroSegment(null);
+    setOutroSegment(null);
     setIsInIntroWindow(false);
     setIntroDismissed(false);
     autoSkippedIntroRef.current = false;
@@ -1005,6 +1008,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       .map((ep) => parseInt(ep.episode_id, 10))
       .filter((n) => !Number.isNaN(n));
 
+    const mappedCues = thumbnailCues.map((c) => ({
+      start: c.start,
+      end: c.end,
+      url: c.url,
+      x: c.x ?? 0,
+      y: c.y ?? 0,
+      w: c.w ?? 160,
+      h: c.h ?? 90,
+    }));
+
     detectSeriesIntro({
       mediaId: details.id,
       mediaUrl: details.url,
@@ -1012,19 +1025,27 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       episode: episodeNum,
       translatorId: activeTranslatorId,
       availableEpisodesInSeason: seasonEps,
-      currentCues: thumbnailCues.map((c) => ({
-        start: c.start,
-        end: c.end,
-        url: c.url,
-        x: c.x ?? 0,
-        y: c.y ?? 0,
-        w: c.w ?? 160,
-        h: c.h ?? 90,
-      })),
+      currentCues: mappedCues,
     })
       .then((detected) => {
         if (!cancelled && detected) {
           setIntroSegment(detected);
+        }
+      })
+      .catch(() => {});
+
+    detectSeriesOutro({
+      mediaId: details.id,
+      mediaUrl: details.url,
+      season: seasonNum,
+      episode: episodeNum,
+      translatorId: activeTranslatorId,
+      availableEpisodesInSeason: seasonEps,
+      currentCues: mappedCues,
+    })
+      .then((detectedOutro) => {
+        if (!cancelled && detectedOutro) {
+          setOutroSegment(detectedOutro);
         }
       })
       .catch(() => {});
@@ -3733,15 +3754,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 </div>
               )}
 
-            {/* Next Episode Countdown Overlay Card */}
+            {/* Next Episode Countdown Overlay Card (triggers at Outro/Credits start or last 15s) */}
             {mode === "full" &&
               isSeries &&
               autoplayNext &&
               !nextEpDismissed &&
               nextEpTarget !== null &&
               effectiveDur > 20 &&
-              remainingSec <= 15 &&
-              remainingSec > 0 &&
+              ((remainingSec <= 15 && remainingSec > 0) ||
+                (labs.introSkip !== "off" &&
+                  outroSegment !== null &&
+                  currentTime >= outroSegment.start &&
+                  remainingSec > 0)) &&
               !loadingStream && (
                 <div
                   data-testid="next-episode-card"
@@ -3752,6 +3776,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     {nextEpTarget.isNewSeason ? (
                       <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black uppercase px-2 py-0.5 rounded-md">
                         🌟 НОВИЙ СЕЗОН
+                      </span>
+                    ) : outroSegment !== null && currentTime >= outroSegment.start ? (
+                      <span className="bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-black uppercase px-2 py-0.5 rounded-md">
+                        ⏭ ТИТРИ / ЕНДІНГ
                       </span>
                     ) : (
                       <span className="text-rose-400 text-[11px] font-bold uppercase tracking-wider">

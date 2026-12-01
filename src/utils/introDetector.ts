@@ -39,9 +39,15 @@ interface CueHashEntry {
 
 const SEASON_INTRO_STORAGE_KEY = "rdx_labs_season_intros_v1";
 const EPISODE_HASH_PREFIX = "rdx_labs_ep_dhash_v1:";
+const EPISODE_OUTRO_HASH_PREFIX = "rdx_labs_ep_outro_dhash_v1:";
+const EPISODE_HASH_LRU_KEY = "rdx_labs_ep_dhash_lru_v1";
+const MAX_CACHED_EPISODE_HASHES = 50;
 const MAX_SCAN_SEC = 450; // Scan first 7.5 minutes (covers cold open + 90s anime/series OP)
+const OUTRO_TAIL_SCAN_SEC = 300; // Scan last 5 minutes for shared anime ED / series credits
 const MIN_INTRO_DURATION_SEC = 24;
 const MAX_INTRO_DURATION_SEC = 135;
+const MIN_OUTRO_DURATION_SEC = 24;
+const MAX_OUTRO_DURATION_SEC = 210;
 
 function seasonKey(mediaId: string, season: number): string {
   return `${mediaId}:s${season}`;
@@ -49,6 +55,27 @@ function seasonKey(mediaId: string, season: number): string {
 
 function episodeHashKey(mediaId: string, season: number, episode: number): string {
   return `${EPISODE_HASH_PREFIX}${mediaId}:s${season}:e${episode}`;
+}
+
+function episodeOutroHashKey(mediaId: string, season: number, episode: number): string {
+  return `${EPISODE_OUTRO_HASH_PREFIX}${mediaId}:s${season}:e${episode}`;
+}
+
+/** Keeps localStorage bounded to the most recent 50 hashed episodes (LRU). */
+function recordEpisodeHashLru(storageKey: string): void {
+  try {
+    const raw = localStorage.getItem(EPISODE_HASH_LRU_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    const filtered = Array.isArray(list) ? list.filter((k) => k !== storageKey) : [];
+    filtered.push(storageKey);
+    while (filtered.length > MAX_CACHED_EPISODE_HASHES) {
+      const oldest = filtered.shift();
+      if (oldest) {
+        localStorage.removeItem(oldest);
+      }
+    }
+    localStorage.setItem(EPISODE_HASH_LRU_KEY, JSON.stringify(filtered));
+  } catch {}
 }
 
 export function getSavedSeasonIntro(mediaId: string, season: number): IntroSegment | null {
@@ -107,7 +134,7 @@ function hammingDistance64(a1: number, a2: number, b1: number, b2: number): numb
   return popcount32(a1 ^ b1) + popcount32(a2 ^ b2);
 }
 
-function parseVttCuesMinimal(vttText: string, baseUrl: string): IntroCueInput[] {
+function parseVttCuesMinimal(vttText: string, baseUrl: string, allCues = false): IntroCueInput[] {
   const cues: IntroCueInput[] = [];
   const lines = vttText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   let start = -1;
@@ -136,7 +163,7 @@ function parseVttCuesMinimal(vttText: string, baseUrl: string): IntroCueInput[] 
       continue;
     }
     if (start >= 0 && end > start) {
-      if (start <= MAX_SCAN_SEC) {
+      if (allCues || start <= MAX_SCAN_SEC) {
         let cueUrl = line;
         let x = 0, y = 0, w = 160, h = 90;
         const idx = cueUrl.indexOf("#xywh=");
@@ -172,8 +199,11 @@ function loadSpriteImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function computeEpisodeCueHashes(cues: IntroCueInput[]): Promise<CueHashEntry[]> {
-  const earlyCues = cues.filter((c) => c.start <= MAX_SCAN_SEC && c.w > 8 && c.h > 8);
+async function computeEpisodeCueHashes(
+  cues: IntroCueInput[],
+  windowFilter: (cue: IntroCueInput) => boolean = (c) => c.start <= MAX_SCAN_SEC
+): Promise<CueHashEntry[]> {
+  const earlyCues = cues.filter((c) => windowFilter(c) && c.w > 8 && c.h > 8);
   if (earlyCues.length < 6) return [];
 
   const canvas = document.createElement("canvas");
@@ -269,7 +299,37 @@ function setCachedEpisodeHashes(
 ): void {
   if (hashes.length < 6) return;
   try {
-    localStorage.setItem(episodeHashKey(mediaId, season, episode), JSON.stringify(hashes));
+    const key = episodeHashKey(mediaId, season, episode);
+    localStorage.setItem(key, JSON.stringify(hashes));
+    recordEpisodeHashLru(key);
+  } catch {}
+}
+
+function getCachedOutroHashes(
+  mediaId: string,
+  season: number,
+  episode: number
+): CueHashEntry[] | null {
+  try {
+    const raw = localStorage.getItem(episodeOutroHashKey(mediaId, season, episode));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length >= 6) return parsed;
+  } catch {}
+  return null;
+}
+
+function setCachedOutroHashes(
+  mediaId: string,
+  season: number,
+  episode: number,
+  hashes: CueHashEntry[]
+): void {
+  if (hashes.length < 6) return;
+  try {
+    const key = episodeOutroHashKey(mediaId, season, episode);
+    localStorage.setItem(key, JSON.stringify(hashes));
+    recordEpisodeHashLru(key);
   } catch {}
 }
 
@@ -430,4 +490,158 @@ export async function detectSeriesIntro(params: {
   }
 
   return saved;
+}
+
+/**
+ * Matches a shared ending/credits sequence in the last 5 minutes between two episodes.
+ */
+function matchOutroBetweenEpisodes(
+  curr: CueHashEntry[],
+  other: CueHashEntry[],
+  currTotalDur: number,
+  otherTotalDur: number
+): IntroSegment | null {
+  let bestStart = -1;
+  let bestEnd = -1;
+  let bestDuration = 0;
+
+  for (let i = 0; i < curr.length; i++) {
+    const currDistFromEnd = currTotalDur - curr[i].s;
+    for (let j = 0; j < other.length; j++) {
+      const otherDistFromEnd = otherTotalDur - other[j].s;
+      // Outros in two episodes usually sit at a similar distance from the end (within 2.5 min)
+      if (Math.abs(currDistFromEnd - otherDistFromEnd) > 150) continue;
+      if (hammingDistance64(curr[i].h1, curr[i].h2, other[j].h1, other[j].h2) > 11) {
+        continue;
+      }
+
+      let ci = i;
+      let oj = j;
+      let misses = 0;
+      let matchedFrames = 0;
+      let lastMatchedCi = i;
+
+      while (ci < curr.length && oj < other.length) {
+        const dist = hammingDistance64(
+          curr[ci].h1,
+          curr[ci].h2,
+          other[oj].h1,
+          other[oj].h2
+        );
+        if (dist <= 12) {
+          matchedFrames++;
+          lastMatchedCi = ci;
+          misses = 0;
+        } else {
+          misses++;
+          if (misses > 2) break;
+        }
+        ci++;
+        oj++;
+      }
+
+      const segStart = curr[i].s;
+      const segEnd = curr[lastMatchedCi].e;
+      const duration = segEnd - segStart;
+
+      if (
+        matchedFrames >= 5 &&
+        duration >= MIN_OUTRO_DURATION_SEC &&
+        duration <= MAX_OUTRO_DURATION_SEC &&
+        duration > bestDuration
+      ) {
+        bestDuration = duration;
+        bestStart = segStart;
+        bestEnd = segEnd;
+      }
+    }
+  }
+
+  if (bestStart >= 0 && bestEnd > bestStart) {
+    return { start: bestStart, end: bestEnd, source: "auto" };
+  }
+  return null;
+}
+
+/**
+ * Detects shared ending/credits (ED/Outro) in the last 5 minutes of an episode
+ * using WebVTT sprite perceptual dHash comparison against sibling episodes.
+ */
+export async function detectSeriesOutro(params: {
+  mediaId: string;
+  mediaUrl: string;
+  season: number;
+  episode: number;
+  translatorId?: string;
+  availableEpisodesInSeason: number[];
+  currentCues: IntroCueInput[];
+}): Promise<IntroSegment | null> {
+  const {
+    mediaId,
+    mediaUrl,
+    season,
+    episode,
+    translatorId,
+    availableEpisodesInSeason,
+    currentCues,
+  } = params;
+
+  if (currentCues.length < 12) return null;
+  const currTotalDur = currentCues[currentCues.length - 1]?.end || 0;
+  if (currTotalDur < 600) return null; // Only scan episodes >= 10 minutes
+
+  const tailCutoff = Math.max(MAX_SCAN_SEC, currTotalDur - OUTRO_TAIL_SCAN_SEC);
+  let currHashes = getCachedOutroHashes(mediaId, season, episode);
+  if (!currHashes) {
+    currHashes = await computeEpisodeCueHashes(currentCues, (c) => c.start >= tailCutoff);
+    setCachedOutroHashes(mediaId, season, episode, currHashes);
+  }
+  if (currHashes.length < 6) return null;
+
+  const otherEpisodes = availableEpisodesInSeason.filter((ep) => ep !== episode);
+  for (const candEp of otherEpisodes) {
+    const cachedOther = getCachedOutroHashes(mediaId, season, candEp);
+    if (cachedOther && cachedOther.length >= 6) {
+      const otherDur = cachedOther[cachedOther.length - 1]?.e || currTotalDur;
+      const match = matchOutroBetweenEpisodes(currHashes, cachedOther, currTotalDur, otherDur);
+      if (match) return match;
+    }
+  }
+
+  const neighborEp =
+    otherEpisodes.find((ep) => ep === episode - 1) ??
+    otherEpisodes.find((ep) => ep === episode + 1) ??
+    otherEpisodes[0];
+  if (neighborEp === undefined) return null;
+
+  try {
+    const neighborStream = await api.getStream(
+      mediaId,
+      mediaUrl,
+      true,
+      translatorId,
+      season,
+      neighborEp
+    );
+    if (!neighborStream?.thumbnails) return null;
+    const resp = await fetch(neighborStream.thumbnails);
+    const vttText = await resp.text();
+    const neighborCues = parseVttCuesMinimal(vttText, neighborStream.thumbnails, true);
+    const neighborDur = neighborCues[neighborCues.length - 1]?.end || 0;
+    if (neighborDur < 600) return null;
+
+    const neighborTailCutoff = Math.max(MAX_SCAN_SEC, neighborDur - OUTRO_TAIL_SCAN_SEC);
+    const neighborHashes = await computeEpisodeCueHashes(
+      neighborCues,
+      (c) => c.start >= neighborTailCutoff
+    );
+    if (neighborHashes.length >= 6) {
+      setCachedOutroHashes(mediaId, season, neighborEp, neighborHashes);
+      return matchOutroBetweenEpisodes(currHashes, neighborHashes, currTotalDur, neighborDur);
+    }
+  } catch {
+    // Silent fallback
+  }
+
+  return null;
 }
