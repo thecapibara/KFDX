@@ -826,6 +826,18 @@ export const api = {
     return "";
   },
 
+  /** Native OS battery status fallback (needed on Linux WebKitGTK / macOS WKWebView). */
+  getBatteryStatus: async (): Promise<{ level: number; charging: boolean } | null> => {
+    if (isTauri) {
+      try {
+        return await invoke<{ level: number; charging: boolean } | null>("get_battery_status");
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  },
+
   getTmdbRecommendations: async (
     title: string,
     origTitle?: string,

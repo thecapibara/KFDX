@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { api } from "./api";
 import { initThemes } from "./theme";
 
 export type VideoEnhanceMode = "off" | "deband" | "cas" | "max" | "cinema_hdr";
@@ -198,7 +199,30 @@ function ensureBatteryMonitor() {
         bat.addEventListener("chargingchange", update);
       })
       .catch(() => {});
+    return;
   }
+
+  // WebKitGTK (Linux) & WKWebView (macOS) do not expose navigator.getBattery():
+  // poll the native Rust `get_battery_status` command instead.
+  const pollNativeBattery = () => {
+    api
+      .getBatteryStatus()
+      .then((bat) => {
+        if (!bat) return;
+        const changed =
+          currentBatteryLevel !== bat.level || currentBatteryCharging !== bat.charging;
+        currentBatteryLevel = bat.level;
+        currentBatteryCharging = bat.charging;
+        if (changed) {
+          syncEcoDomTheme(isEcoCurrentlyTriggered(getLabsSettings()));
+          window.dispatchEvent(new Event(CHANGE_EVENT));
+        }
+      })
+      .catch(() => {});
+  };
+
+  pollNativeBattery();
+  window.setInterval(pollNativeBattery, 60_000);
 }
 
 export function getEffectiveLabsState(): EffectiveLabsState {

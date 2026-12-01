@@ -161,6 +161,7 @@ pub fn run() {
             commands::get_stream,
             commands::get_episodes,
             commands::fetch_subtitle,
+            commands::get_battery_status,
             commands::set_mini_player_mode,
             commands::set_fullscreen_mode,
             commands::start_drag_window,
