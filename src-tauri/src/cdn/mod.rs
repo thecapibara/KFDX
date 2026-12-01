@@ -71,6 +71,24 @@ impl CdnSelector {
             None => return,
         };
 
+        // CDN hosts are often blocked at the DNS level by ISPs even when the site
+        // itself works through DoH. Resolve the media host through DoH first (cached,
+        // cheap) so the latency ping below already uses the override.
+        if let Some(host) = Url::parse(&target_url)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
+        {
+            client.ensure_hosts_resolved(&[host.clone()]).await;
+
+            if client.is_doh_routed(&host) {
+                stream.cdn_doh_bypass = true;
+                eprintln!(
+                    "[RDX DoH] CDN host {} is DNS-spoofed/blocked at ISP level → routed via DoH (Turbo proxy recommended)",
+                    host
+                );
+            }
+        }
+
         let (cdn_host, ping_ms) = Self::select_fastest_cdn(client, &target_url).await;
 
         if !cdn_host.is_empty() && cdn_host != "auto" {

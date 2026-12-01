@@ -61,11 +61,12 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
 
-            // 0. Start local loopback CORS stream proxy (127.0.0.1:<port>)
+            // 0. Start local loopback CORS stream proxy (127.0.0.1:<port>) backed by shared HttpClient (DoH + SOCKS5)
+            let state: tauri::State<AppState> = app.state();
+            crate::stream_proxy::set_http_client(state.client.clone());
             let _ = crate::stream_proxy::ensure_started();
 
             // 1. Initialize native Rust MPRIS while DBUS_SESSION_BUS_ADDRESS is valid
-            let state: tauri::State<AppState> = app.state();
             state.mpris.init(&app.handle());
 
             // 1b. Bridge the anti-bot layer to the UI: emit `captcha-required`

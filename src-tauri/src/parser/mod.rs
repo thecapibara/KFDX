@@ -874,6 +874,7 @@ impl RezkaParser {
                     is_premium: true,
                     cdn_host: None,
                     cdn_ping_ms: None,
+                    cdn_doh_bypass: false,
                 });
             }
             let msg = json.get("message").and_then(|v| v.as_str()).unwrap_or("Stream fetch failed");
@@ -1022,6 +1023,7 @@ impl RezkaParser {
                 is_premium: true,
                 cdn_host: None,
                 cdn_ping_ms: None,
+                cdn_doh_bypass: false,
             })
         } else {
             None

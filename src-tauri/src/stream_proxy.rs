@@ -1,6 +1,6 @@
 use std::io::ErrorKind;
 use std::net::TcpListener as StdTcpListener;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use reqwest::{Client, Method};
@@ -8,10 +8,17 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
-use crate::client::DEFAULT_USER_AGENT;
+use crate::client::{HttpClient, DEFAULT_USER_AGENT};
 use crate::parser::models::StreamData;
 
 static PROXY_PORT: OnceLock<u16> = OnceLock::new();
+static SHARED_HTTP_CLIENT: OnceLock<Arc<HttpClient>> = OnceLock::new();
+
+/// Attaches the shared anti-bot [`HttpClient`] so every proxied CDN request
+/// automatically inherits DoH host overrides and configured SOCKS5/HTTP proxies.
+pub fn set_http_client(client: Arc<HttpClient>) {
+    let _ = SHARED_HTTP_CLIENT.set(client);
+}
 
 /// Starts the local loopback (`127.0.0.1:<ephemeral>`) CORS & HLS/MP4 stream proxy once.
 /// Enables WebKitGTK / WebView2 / WKWebView to play HLS manifests, `.ts` segments, Range `.mp4`
@@ -323,7 +330,14 @@ async fn handle_connection(
         }
     }
 
-    let mut req_builder = client
+    // Pull the live reqwest::Client from the shared HttpClient so DoH host
+    // overrides and SOCKS5/HTTP proxy updates take effect immediately.
+    let upstream_client = SHARED_HTTP_CLIENT
+        .get()
+        .map(|shared| shared.current_reqwest())
+        .unwrap_or(client);
+
+    let mut req_builder = upstream_client
         .request(if is_head { Method::HEAD } else { Method::GET }, remote_url.clone())
         .header("Accept", "*/*")
         // Request identity encoding so binary Content-Length / Content-Range match byte-for-byte

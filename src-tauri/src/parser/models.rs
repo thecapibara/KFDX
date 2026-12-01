@@ -70,6 +70,10 @@ pub struct StreamData {
     pub cdn_host: Option<String>,
     #[serde(default)]
     pub cdn_ping_ms: Option<u64>,
+    /// `true` when the CDN host needed a DoH override (ISP DNS block/spoofing),
+    /// so media is routed through the local stream proxy with DoH/SOCKS5 support.
+    #[serde(default)]
+    pub cdn_doh_bypass: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

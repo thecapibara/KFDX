@@ -152,6 +152,7 @@ impl StreamDeobfuscator {
             is_premium: false,
             cdn_host: None,
             cdn_ping_ms: None,
+            cdn_doh_bypass: false,
         }
     }
 }
