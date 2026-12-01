@@ -1017,10 +1017,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
 
     let cancelled = false;
-    const seasonEps = details.episodes
+    const activeEpSource = episodes.length > 0 ? episodes : details.episodes;
+    let seasonEps = activeEpSource
       .filter((ep) => parseInt(ep.season_id, 10) === seasonNum)
       .map((ep) => parseInt(ep.episode_id, 10))
       .filter((n) => !Number.isNaN(n));
+    if (seasonEps.length < 2) {
+      seasonEps = [episodeNum - 1, episodeNum, episodeNum + 1].filter((n) => n >= 1);
+    }
 
     const mappedCues = thumbnailCues.map((c) => ({
       start: c.start,
@@ -1072,6 +1076,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     details.url,
     details.seasons.length,
     details.episodes,
+    episodes,
     activeSeason,
     activeEpisode,
     activeTranslatorId,

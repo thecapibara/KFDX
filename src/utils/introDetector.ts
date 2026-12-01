@@ -44,9 +44,9 @@ const EPISODE_HASH_LRU_KEY = "rdx_labs_ep_dhash_lru_v1";
 const MAX_CACHED_EPISODE_HASHES = 50;
 const MAX_SCAN_SEC = 450; // Scan first 7.5 minutes (covers cold open + 90s anime/series OP)
 const OUTRO_TAIL_SCAN_SEC = 300; // Scan last 5 minutes for shared anime ED / series credits
-const MIN_INTRO_DURATION_SEC = 24;
+const MIN_INTRO_DURATION_SEC = 20;
 const MAX_INTRO_DURATION_SEC = 135;
-const MIN_OUTRO_DURATION_SEC = 24;
+const MIN_OUTRO_DURATION_SEC = 20;
 const MAX_OUTRO_DURATION_SEC = 210;
 
 function seasonKey(mediaId: string, season: number): string {
@@ -349,7 +349,7 @@ function matchIntroBetweenEpisodes(
     for (let j = 0; j < other.length; j++) {
       // Intros in two episodes of the same season usually start within 4 minutes of each other
       if (Math.abs(curr[i].s - other[j].s) > 240) continue;
-      if (hammingDistance64(curr[i].h1, curr[i].h2, other[j].h1, other[j].h2) > 11) {
+      if (hammingDistance64(curr[i].h1, curr[i].h2, other[j].h1, other[j].h2) > 13) {
         continue;
       }
 
@@ -366,13 +366,13 @@ function matchIntroBetweenEpisodes(
           other[oj].h1,
           other[oj].h2
         );
-        if (dist <= 12) {
+        if (dist <= 14) {
           matchedFrames++;
           lastMatchedCi = ci;
           misses = 0;
         } else {
           misses++;
-          // Allow 1 brief title-card difference inside an opening sequence
+          // Allow 2 brief title-card / phase-offset differences inside an opening sequence
           if (misses > 2) break;
         }
         ci++;
@@ -384,7 +384,7 @@ function matchIntroBetweenEpisodes(
       const duration = segEnd - segStart;
 
       if (
-        matchedFrames >= 5 &&
+        matchedFrames >= 4 &&
         duration >= MIN_INTRO_DURATION_SEC &&
         duration <= MAX_INTRO_DURATION_SEC &&
         duration > bestDuration

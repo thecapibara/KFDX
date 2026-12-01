@@ -60,6 +60,8 @@ impl RezkaParser {
         let trimmed = url.trim();
         if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
             trimmed.to_string()
+        } else if trimmed.starts_with("//") {
+            format!("https:{}", trimmed)
         } else {
             let base = base_url.trim_end_matches('/');
             let path = trimmed.trim_start_matches('/');
@@ -509,7 +511,7 @@ impl RezkaParser {
         }
 
         // Extract initial embedded player streams from inline script
-        let initial_streams = Self::extract_inline_player_info(html);
+        let initial_streams = Self::extract_inline_player_info(html, base_url);
 
         // Extract "Similar / Watch Also" cards from the details page
         let mut related: Vec<MediaCard> = document
@@ -706,7 +708,7 @@ impl RezkaParser {
     }
 
     /// Extracts initial player_info JSON object from sof.tv.initCDN*Events script
-    fn extract_inline_player_info(html: &str) -> Option<StreamData> {
+    fn extract_inline_player_info(html: &str, base_url: &str) -> Option<StreamData> {
         let pattern = "sof.tv.initCDN";
         let start_pos = html.find(pattern)?;
         let remainder = &html[start_pos..];
@@ -733,14 +735,19 @@ impl RezkaParser {
             let raw_streams = val.get("streams").and_then(|v| v.as_str()).unwrap_or_default();
             let default_q = val.get("default_quality").and_then(|v| v.as_str());
             let subtitles = val.get("subtitle").and_then(|v| v.as_str());
-            let thumbnails = val.get("thumbnails").and_then(|v| v.as_str());
+            let thumbnails_norm = val
+                .get("thumbnails")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| Self::normalize_link(s, base_url));
 
             if !raw_streams.is_empty() {
                 return Some(StreamDeobfuscator::build_stream_data(
                     raw_streams,
                     default_q,
                     subtitles,
-                    thumbnails,
+                    thumbnails_norm.as_deref(),
                 ));
             }
         }
@@ -884,13 +891,18 @@ impl RezkaParser {
         let raw_url = json.get("url").and_then(|v| v.as_str()).unwrap_or_default();
         let default_q = json.get("quality").and_then(|v| v.as_str());
         let subtitles = json.get("subtitle").and_then(|v| v.as_str());
-        let thumbnails = json.get("thumbnails").and_then(|v| v.as_str());
+        let thumbnails_norm = json
+            .get("thumbnails")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| Self::normalize_link(s, base));
 
         let mut stream_data = StreamDeobfuscator::build_stream_data(
             raw_url,
             default_q,
             subtitles,
-            thumbnails,
+            thumbnails_norm.as_deref(),
         );
         stream_data.is_premium = is_premium;
 
@@ -1004,13 +1016,18 @@ impl RezkaParser {
         let stream_data = if let Some(raw_url) = json.get("url").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
             let default_q = json.get("quality").and_then(|v| v.as_str());
             let subtitles = json.get("subtitle").and_then(|v| v.as_str());
-            let thumbnails = json.get("thumbnails").and_then(|v| v.as_str());
+            let thumbnails_norm = json
+                .get("thumbnails")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| Self::normalize_link(s, base));
 
             let mut s = StreamDeobfuscator::build_stream_data(
                 raw_url,
                 default_q,
                 subtitles,
-                thumbnails,
+                thumbnails_norm.as_deref(),
             );
             s.is_premium = is_premium;
             Some(s)
@@ -1141,6 +1158,22 @@ mod tests {
         // Default 'last' filter does not append redundant query param
         let url5 = RezkaParser::build_category_url(base, "series", Some("action"), Some("last"), Some(1));
         assert_eq!(url5, "https://rezka-tv.org/series/action/");
+    }
+
+    #[test]
+    fn test_normalize_link_handles_relative_and_protocol_relative() {
+        assert_eq!(
+            RezkaParser::normalize_link("/i/2024/01/thumbs.vtt", "https://rezka-tv.org"),
+            "https://rezka-tv.org/i/2024/01/thumbs.vtt"
+        );
+        assert_eq!(
+            RezkaParser::normalize_link("//static.hdrezka.ac/i/thumbs.vtt", "https://rezka-tv.org"),
+            "https://static.hdrezka.ac/i/thumbs.vtt"
+        );
+        assert_eq!(
+            RezkaParser::normalize_link("https://cdn.test/a.vtt", "https://rezka-tv.org"),
+            "https://cdn.test/a.vtt"
+        );
     }
 
     #[test]

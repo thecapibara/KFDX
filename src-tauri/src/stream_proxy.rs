@@ -576,7 +576,8 @@ async fn handle_connection(
     let is_vtt = !is_head
         && (200..300).contains(&status_code)
         && (final_url.path().ends_with(".vtt")
-            || remote_str.ends_with(".vtt")
+            || remote_url.path().ends_with(".vtt")
+            || remote_str.contains(".vtt")
             || content_type.to_ascii_lowercase().contains("text/vtt"));
 
     if is_vtt {
