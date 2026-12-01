@@ -19,6 +19,8 @@ import { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane"
 import { MediaCard } from "./components/MediaCard";
 import type { PlayerMode } from "./components/VideoPlayer";
 import { CategoryFilterBar } from "./components/CategoryFilterBar";
+import { CaptchaBanner, CaptchaToast } from "./components/CaptchaBanner";
+import { useCaptchaBridge } from "./hooks/useCaptchaBridge";
 import { playButtonClickSound } from "./services/sound";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { downloadsStore, OPEN_DOWNLOADS_EVENT } from "./services/downloadsStore";
@@ -250,6 +252,24 @@ export default function App() {
   useEffect(() => {
     loadCatalog();
   }, [loadCatalog]);
+
+  // Captcha Bridge: react to `captcha-required` / `captcha-solved` / `mirror-status-updated`
+  const handleCaptchaSolved = useCallback(() => {
+    // The previous catalog request was most likely blocked by the challenge: retry it.
+    if (catalogError) loadCatalogRef.current();
+  }, [catalogError]);
+
+  const {
+    captchaMirror,
+    captchaOpening,
+    toast: captchaToast,
+    dismissCaptcha,
+    openCaptcha,
+  } = useCaptchaBridge({
+    activeMirror: settings?.active_mirror,
+    onMirrorStatus: (status) => setMirrorStatus(status),
+    onCaptchaSolved: handleCaptchaSolved,
+  });
 
   // Load initial settings and mirror status once on mount (Happy Eyeballs Startup & Auto-Pilot)
   const initializeApp = useCallback(async () => {
@@ -854,6 +874,16 @@ export default function App() {
         />
       )}
 
+      {/* Cloudflare / Captcha Bridge Banner (event-driven, hidden behind full-screen overlays) */}
+      {!isBackgroundHidden && (
+        <CaptchaBanner
+          mirror={captchaMirror}
+          opening={captchaOpening}
+          onOpen={openCaptcha}
+          onDismiss={dismissCaptcha}
+        />
+      )}
+
       {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
       <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
         {activeTab === "bookmarks" ? (
@@ -1237,6 +1267,9 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Captcha solved toast (auto-dismiss, event-driven) */}
+      <CaptchaToast message={isBackgroundHidden ? null : captchaToast} />
     </div>
   );
 }
