@@ -473,7 +473,7 @@ impl UafixParser {
         let description = doc
             .select(&DESC_SEL)
             .next()
-            .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(crate::parser::clean_element_text)
             .filter(|s| !s.is_empty())
             .or_else(|| {
                 doc.select(&META_DESC_SEL)

@@ -958,7 +958,7 @@ impl UaserialsParser {
             let description = doc
                 .select(&FTEXT_SEL)
                 .next()
-                .map(|el| el.text().collect::<String>().trim().to_string())
+                .map(crate::parser::clean_element_text)
                 .unwrap_or_default();
 
             let imdb_rating = doc
