@@ -506,6 +506,23 @@ impl Storage {
         Ok(())
     }
 
+    pub fn heal_uafix_poster_by_title(&self, title: &str, poster_url: &str) -> SqlResult<()> {
+        let trimmed = poster_url.trim();
+        let trimmed_title = title.trim();
+        if trimmed.is_empty() || trimmed_title.is_empty() || trimmed.to_lowercase().contains("uafix.") {
+            return Ok(());
+        }
+        let conn = self.conn.lock().unwrap();
+        for table in ["watch_progress", "bookmarks"] {
+            let sql = format!(
+                "UPDATE {} SET poster_url = ?1 WHERE LOWER(TRIM(title)) = LOWER(TRIM(?2)) AND LOWER(poster_url) LIKE '%uafix.%'",
+                table
+            );
+            let _ = conn.execute(&sql, params![trimmed, trimmed_title]);
+        }
+        Ok(())
+    }
+
     pub fn save_media_alt_urls(&self, primary_url: &str, alt_urls: &[String]) -> SqlResult<()> {
         let trimmed = primary_url.trim();
         if trimmed.is_empty() || alt_urls.is_empty() {

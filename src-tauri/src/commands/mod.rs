@@ -1109,6 +1109,14 @@ fn merge_alt_provider_details(
         let _ = state
             .storage
             .heal_missing_poster(&details.id, &details.url, &details.poster);
+        for alt_url in &effective_alts {
+            let _ = state
+                .storage
+                .heal_missing_poster("", alt_url, &details.poster);
+        }
+        let _ = state
+            .storage
+            .heal_uafix_poster_by_title(&details.title, &details.poster);
     }
 
     populate_provider_caches(&state, &details.id, &all_streams, &all_lazy).await;
