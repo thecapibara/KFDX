@@ -9,11 +9,15 @@ use crate::client::HttpClient;
 pub const PRESET_MIRRORS: &[&str] = &[
     "https://uaserials.com",
     "https://eneyida.tv",
+    "https://uafix.net",
+    "https://anitube.in.ua",
 ];
 
 pub const DISCOVERY_CANDIDATES: &[&str] = &[
     "https://uaserials.com",
     "https://eneyida.tv",
+    "https://uafix.net",
+    "https://anitube.in.ua",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -179,7 +183,10 @@ impl MirrorManager {
 
                 let has_catalog = body_text.contains("short_title")
                     || body_text.contains("movie-item")
-                    || body_text.contains("short-item");
+                    || body_text.contains("short-item")
+                    || body_text.contains("video-item")
+                    || body_text.contains("story_post")
+                    || body_text.contains("class=\"story\"");
                 let is_login_wall = false;
 
                 if status_code.is_success() && has_catalog {

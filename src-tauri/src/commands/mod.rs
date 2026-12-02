@@ -945,7 +945,11 @@ fn merge_alt_provider_details(
     if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
         details.episodes = alt_det.episodes;
     }
-    if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
+    let weak_poster = details.poster.trim().is_empty()
+        || details.poster.to_lowercase().contains("uafix.");
+    let better_poster = !alt_det.poster.trim().is_empty()
+        && !alt_det.poster.to_lowercase().contains("uafix.");
+    if weak_poster && better_poster {
         details.poster = alt_det.poster;
     }
     if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
@@ -957,7 +961,17 @@ fn merge_alt_provider_details(
     if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
         details.imdb_rating = alt_det.imdb_rating;
     }
-    if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
+    let is_seo_boilerplate = |s: &str| {
+        let low = s.trim().to_lowercase();
+        low.starts_with("дивитись нові серії")
+            || low.starts_with("дивитися нові серії")
+            || low.starts_with("дивитись онлайн")
+            || low.starts_with("дивитися онлайн")
+    };
+    let weak_desc = details.description.trim().is_empty() || is_seo_boilerplate(&details.description);
+    let better_desc =
+        !alt_det.description.trim().is_empty() && !is_seo_boilerplate(&alt_det.description);
+    if weak_desc && better_desc {
         details.description = alt_det.description;
     }
     if details.initial_streams.is_none() {

@@ -541,7 +541,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
               </div>
               <div className="hidden md:block">
                 <div className="text-xs font-bold leading-tight">Джерела та мережа</div>
-                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">UASerials + Eneyida, проксі</div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">4 джерела, проксі</div>
               </div>
               <span className="md:hidden text-xs font-bold">Джерела</span>
             </button>
