@@ -15,7 +15,7 @@ pub const MAX_CONCURRENT_DOWNLOADS: usize = 3;
 
 pub fn get_downloads_dir() -> PathBuf {
     if let Some(dir) = dirs::data_local_dir() {
-        let target = dir.join("rdx").join("downloads");
+        let target = dir.join("udx").join("downloads");
         let _ = std::fs::create_dir_all(&target);
         target
     } else {

@@ -9,7 +9,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
-const DEFAULT_REMOTE_PORT: u16 = 17420;
+const DEFAULT_REMOTE_PORT: u16 = 17421;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RemotePlaybackState {

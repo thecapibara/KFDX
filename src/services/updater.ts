@@ -15,7 +15,7 @@ export interface UpdateInfo {
   allAssets: ReleaseAsset[];
 }
 
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.1.1";
 
 const GITHUB_REPO = "thecapibara/UDX";
 const DISMISSED_KEY = "udx_dismissed_update";
