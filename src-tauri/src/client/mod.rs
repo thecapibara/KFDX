@@ -587,6 +587,12 @@ impl HttpClient {
         Ok(text)
     }
 
+    pub async fn get_ajax(&self, url: &str, referer: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let resp = self.execute_with_anti_bot(Method::GET, url, None, referer, true).await?;
+        let text = resp.text().await?;
+        Ok(text)
+    }
+
     pub async fn post_ajax(
         &self,
         url: &str,

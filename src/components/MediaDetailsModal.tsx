@@ -161,7 +161,10 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       details?.orig_title ||
       (media as any).orig_title ||
       miscParts.find((p) => /[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/.test(p)) ||
-      (media.url.includes("uaserials.") || media.url.includes("eneyida.")
+      (media.url.includes("uaserials.") ||
+        media.url.includes("eneyida.") ||
+        media.url.includes("uafix.net") ||
+        media.url.includes("anitube.")
         ? miscParts[0]
         : undefined);
     const yearFromTable = details?.info_table?.find(([k]) => {

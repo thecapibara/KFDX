@@ -45,6 +45,7 @@ pub fn run() {
     let discord = Arc::new(discord_rpc::DiscordRpcState::new());
     let remote = Arc::new(remote::RemoteControlState::new());
     let stream_cache = Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
+    let lazy_episode_urls = Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
 
     let state = AppState {
         storage,
@@ -55,6 +56,7 @@ pub fn run() {
         discord,
         remote,
         stream_cache,
+        lazy_episode_urls,
     };
 
     tauri::Builder::default()

@@ -19,6 +19,7 @@ pub struct AppState {
     pub discord: Arc<crate::discord_rpc::DiscordRpcState>,
     pub remote: Arc<crate::remote::RemoteControlState>,
     pub stream_cache: Arc<tokio::sync::RwLock<std::collections::HashMap<String, StreamData>>>,
+    pub lazy_episode_urls: Arc<tokio::sync::RwLock<std::collections::HashMap<String, String>>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,7 +81,7 @@ pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usi
             }
         } else {
             match fetch_provider_details(&state.client, &item.media_url).await {
-                Ok((det, _)) => det.poster,
+                Ok((det, _, _)) => det.poster,
                 Err(_) => String::new(),
             }
         };
@@ -140,7 +141,7 @@ pub async fn check_pending_bookmark_releases(state: State<'_, AppState>) -> Resu
         let permit_sem = sem.clone();
         set.spawn(async move {
             let _permit = permit_sem.acquire_owned().await.ok();
-            let (det, _) = fetch_provider_details(&client, &bm.media_url).await.ok()?;
+            let (det, _, _) = fetch_provider_details(&client, &bm.media_url).await.ok()?;
             let has_release = !det.translators.is_empty() || det.initial_streams.is_some();
             if has_release {
                 if !det.poster.is_empty() {
@@ -453,6 +454,23 @@ pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -
 
 // ==================== Parser & Streaming Commands ====================
 
+fn round_robin_mix(mut iters: Vec<std::vec::IntoIter<MediaCard>>) -> Vec<MediaCard> {
+    let mut mixed = Vec::new();
+    loop {
+        let mut added = false;
+        for it in &mut iters {
+            if let Some(c) = it.next() {
+                mixed.push(c);
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    mixed
+}
+
 #[tauri::command]
 pub async fn get_home_catalog(
     state: State<'_, AppState>,
@@ -461,9 +479,20 @@ pub async fn get_home_catalog(
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+    use crate::parser::uafix::{UafixParser, UAFIX_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let (en_res, uas_films, uas_series, uas_cartoons, uas_anime) = tokio::join!(
+    let (
+        en_res,
+        uas_films,
+        uas_series,
+        uas_cartoons,
+        uas_anime,
+        uf_films,
+        uf_series,
+        uf_cartoons,
+        uf_anime,
+    ) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
             ENEYIDA_BASE,
@@ -472,72 +501,41 @@ pub async fn get_home_catalog(
             filter.as_deref(),
             page,
         ),
-        UaserialsParser::get_catalog(
-            &state.client,
-            UASERIALS_BASE,
-            "films",
-            None,
-            filter.as_deref(),
-            page,
-        ),
-        UaserialsParser::get_catalog(
-            &state.client,
-            UASERIALS_BASE,
-            "series",
-            None,
-            filter.as_deref(),
-            page,
-        ),
-        UaserialsParser::get_catalog(
-            &state.client,
-            UASERIALS_BASE,
-            "cartoons",
-            None,
-            filter.as_deref(),
-            page,
-        ),
-        UaserialsParser::get_catalog(
-            &state.client,
-            UASERIALS_BASE,
-            "anime",
-            None,
-            filter.as_deref(),
-            page,
-        )
+        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "films", None, filter.as_deref(), page),
+        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "series", None, filter.as_deref(), page),
+        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "cartoons", None, filter.as_deref(), page),
+        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "anime", None, filter.as_deref(), page),
+        UafixParser::get_catalog(&state.client, UAFIX_BASE, "films", None, filter.as_deref(), page),
+        UafixParser::get_catalog(&state.client, UAFIX_BASE, "series", None, filter.as_deref(), page),
+        UafixParser::get_catalog(&state.client, UAFIX_BASE, "cartoons", None, filter.as_deref(), page),
+        UafixParser::get_catalog(&state.client, UAFIX_BASE, "anime", None, filter.as_deref(), page)
     );
 
     if let Err(ref e) = en_res {
         eprintln!("[UDX] Eneyida home error: {}", e);
     }
 
-    // Round-robin mix across UASerials categories so Home has films, series, cartoons, and anime
-    let mut uas_iters = [
+    let uas_cards = round_robin_mix(vec![
         uas_films.unwrap_or_default().into_iter(),
         uas_series.unwrap_or_default().into_iter(),
         uas_cartoons.unwrap_or_default().into_iter(),
         uas_anime.unwrap_or_default().into_iter(),
-    ];
-    let mut uas_cards = Vec::new();
-    loop {
-        let mut added = false;
-        for it in &mut uas_iters {
-            if let Some(c) = it.next() {
-                uas_cards.push(c);
-                added = true;
-            }
-        }
-        if !added {
-            break;
-        }
-    }
+    ]);
+    let uf_cards = round_robin_mix(vec![
+        uf_films.unwrap_or_default().into_iter(),
+        uf_series.unwrap_or_default().into_iter(),
+        uf_cartoons.unwrap_or_default().into_iter(),
+        uf_anime.unwrap_or_default().into_iter(),
+    ]);
 
-    let combined = crate::parser::dedup::interleave_tandem(
+    let combined = crate::parser::dedup::interleave_multi(vec![
         en_res.unwrap_or_default(),
         uas_cards,
-    );
+        uf_cards,
+    ]);
 
     if combined.is_empty() {
-        return Err("Не вдалося завантажити каталог з Eneyida та UASerials".to_string());
+        return Err("Не вдалося завантажити каталог з джерел".to_string());
     }
 
     Ok(combined)
@@ -551,10 +549,53 @@ pub async fn get_category_catalog(
     filter: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
+    use crate::parser::anitube::{AnitubeParser, ANITUBE_BASE};
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+    use crate::parser::uafix::{UafixParser, UAFIX_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let (en_res, uas_res) = tokio::join!(
+    let is_anime = category == "animation" || category == "anime" || genre.as_deref() == Some("animation");
+
+    if is_anime {
+        let (en_res, uas_res, uf_res, at_res) = tokio::join!(
+            EneyidaParser::get_catalog(
+                &state.client,
+                ENEYIDA_BASE,
+                &category,
+                genre.as_deref(),
+                filter.as_deref(),
+                page,
+            ),
+            UaserialsParser::get_catalog(
+                &state.client,
+                UASERIALS_BASE,
+                &category,
+                genre.as_deref(),
+                filter.as_deref(),
+                page,
+            ),
+            UafixParser::get_catalog(
+                &state.client,
+                UAFIX_BASE,
+                &category,
+                genre.as_deref(),
+                filter.as_deref(),
+                page,
+            ),
+            AnitubeParser::get_catalog(&state.client, ANITUBE_BASE, page)
+        );
+        if let Err(ref e) = at_res {
+            eprintln!("[UDX] AniTube category '{}' error: {}", category, e);
+        }
+        return Ok(crate::parser::dedup::interleave_multi(vec![
+            en_res.unwrap_or_default(),
+            uas_res.unwrap_or_default(),
+            uf_res.unwrap_or_default(),
+            at_res.unwrap_or_default(),
+        ]));
+    }
+
+    let (en_res, uas_res, uf_res) = tokio::join!(
         EneyidaParser::get_catalog(
             &state.client,
             ENEYIDA_BASE,
@@ -570,6 +611,14 @@ pub async fn get_category_catalog(
             genre.as_deref(),
             filter.as_deref(),
             page,
+        ),
+        UafixParser::get_catalog(
+            &state.client,
+            UAFIX_BASE,
+            &category,
+            genre.as_deref(),
+            filter.as_deref(),
+            page,
         )
     );
 
@@ -579,24 +628,28 @@ pub async fn get_category_catalog(
     if let Err(ref e) = uas_res {
         eprintln!("[UDX] UASerials category '{}' error: {}", category, e);
     }
+    if let Err(ref e) = uf_res {
+        eprintln!("[UDX] UAFLIX category '{}' error: {}", category, e);
+    }
 
-    Ok(crate::parser::dedup::interleave_tandem(
+    Ok(crate::parser::dedup::interleave_multi(vec![
         en_res.unwrap_or_default(),
         uas_res.unwrap_or_default(),
-    ))
+        uf_res.unwrap_or_default(),
+    ]))
 }
 
-#[tauri::command]
-pub async fn search_media(
-    state: State<'_, AppState>,
-    query: String,
-) -> Result<Vec<MediaCard>, String> {
+async fn search_all_providers(client: &HttpClient, query: &str) -> Vec<MediaCard> {
+    use crate::parser::anitube::{AnitubeParser, ANITUBE_BASE};
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+    use crate::parser::uafix::{UafixParser, UAFIX_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let (en_res, uas_res) = tokio::join!(
-        EneyidaParser::search_media(&state.client, ENEYIDA_BASE, &query),
-        UaserialsParser::search_media(&state.client, UASERIALS_BASE, &query)
+    let (en_res, uas_res, uf_res, at_res) = tokio::join!(
+        EneyidaParser::search_media(client, ENEYIDA_BASE, query),
+        UaserialsParser::search_media(client, UASERIALS_BASE, query),
+        UafixParser::search_media(client, UAFIX_BASE, query),
+        AnitubeParser::search_media(client, ANITUBE_BASE, query)
     );
 
     if let Err(ref e) = en_res {
@@ -605,11 +658,44 @@ pub async fn search_media(
     if let Err(ref e) = uas_res {
         eprintln!("[UDX] UASerials search '{}' error: {}", query, e);
     }
+    if let Err(ref e) = uf_res {
+        eprintln!("[UDX] UAFLIX search '{}' error: {}", query, e);
+    }
+    if let Err(ref e) = at_res {
+        eprintln!("[UDX] AniTube search '{}' error: {}", query, e);
+    }
 
-    Ok(crate::parser::dedup::interleave_tandem(
+    crate::parser::dedup::interleave_multi(vec![
         en_res.unwrap_or_default(),
         uas_res.unwrap_or_default(),
-    ))
+        uf_res.unwrap_or_default(),
+        at_res.unwrap_or_default(),
+    ])
+}
+
+#[tauri::command]
+pub async fn search_media(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<MediaCard>, String> {
+    let mut results = search_all_providers(&state.client, &query).await;
+
+    // Fuzzy typo-tolerant fallback (e.g. "Ганстер" -> "гангстер", "Гарри Потер" -> "гаррі поттер")
+    if results.len() < 3 && query.trim().chars().count() >= 3 {
+        let corrections = crate::parser::fuzzy::suggest_typo_corrections(
+            &state.client,
+            &state.tmdb,
+            &query,
+        )
+        .await;
+        for corr in corrections {
+            let extra = search_all_providers(&state.client, &corr).await;
+            results.extend(extra);
+        }
+        results = crate::parser::dedup::deduplicate_cards(results);
+    }
+
+    Ok(results)
 }
 
 #[tauri::command]
@@ -617,40 +703,75 @@ pub async fn search_autocomplete(
     state: State<'_, AppState>,
     query: String,
 ) -> Result<Vec<SearchItem>, String> {
+    use crate::parser::anitube::{AnitubeParser, ANITUBE_BASE};
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
+    use crate::parser::uafix::{UafixParser, UAFIX_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
 
-    let (en_res, uas_res) = tokio::join!(
+    let (en_res, uas_res, uf_res, at_res) = tokio::join!(
         EneyidaParser::search_autocomplete(&state.client, ENEYIDA_BASE, &query),
-        UaserialsParser::search_autocomplete(&state.client, UASERIALS_BASE, &query)
+        UaserialsParser::search_autocomplete(&state.client, UASERIALS_BASE, &query),
+        UafixParser::search_autocomplete(&state.client, UAFIX_BASE, &query),
+        AnitubeParser::search_autocomplete(&state.client, ANITUBE_BASE, &query)
     );
 
-    if let Err(ref e) = en_res {
-        eprintln!("[UDX] Eneyida autocomplete '{}' error: {}", query, e);
-    }
-    if let Err(ref e) = uas_res {
-        eprintln!("[UDX] UASerials autocomplete '{}' error: {}", query, e);
-    }
-
-    Ok(crate::parser::dedup::interleave_and_dedup_search_items(
-        en_res.unwrap_or_default(),
-        uas_res.unwrap_or_default(),
-        10,
+    Ok(crate::parser::dedup::interleave_and_dedup_search_items_multi(
+        vec![
+            en_res.unwrap_or_default(),
+            uas_res.unwrap_or_default(),
+            uf_res.unwrap_or_default(),
+            at_res.unwrap_or_default(),
+        ],
+        12,
     ))
 }
 
 async fn fetch_provider_details(
     client: &HttpClient,
     url: &str,
-) -> Result<(MediaDetails, std::collections::HashMap<String, StreamData>), String> {
+) -> Result<
+    (
+        MediaDetails,
+        std::collections::HashMap<String, StreamData>,
+        std::collections::HashMap<String, String>,
+    ),
+    String,
+> {
+    use crate::parser::anitube::AnitubeParser;
     use crate::parser::eneyida::EneyidaParser;
+    use crate::parser::uafix::UafixParser;
     use crate::parser::uaserials::UaserialsParser;
 
     if url.contains("uaserials.") {
-        UaserialsParser::get_details_with_streams(client, url).await
+        let (det, streams) = UaserialsParser::get_details_with_streams(client, url).await?;
+        Ok((det, streams, std::collections::HashMap::new()))
+    } else if url.contains("uafix.net") {
+        UafixParser::get_details_with_streams(client, url).await
+    } else if url.contains("anitube.in.ua") {
+        AnitubeParser::get_details_with_streams(client, url).await
     } else {
-        EneyidaParser::get_details_with_streams(client, url).await
+        let (det, streams) = EneyidaParser::get_details_with_streams(client, url).await?;
+        Ok((det, streams, std::collections::HashMap::new()))
     }
+}
+
+async fn resolve_lazy_stream(
+    client: &HttpClient,
+    payload: &str,
+    referer_url: &str,
+) -> Result<StreamData, String> {
+    use crate::parser::anitube::AnitubeParser;
+    use crate::parser::uafix::UafixParser;
+
+    if let Some(rest) = payload.strip_prefix("page|") {
+        if let Some((tab_str, ep_url)) = rest.split_once('|') {
+            let tab_idx = tab_str.parse::<usize>().unwrap_or(0);
+            return UafixParser::resolve_episode_page(client, ep_url, tab_idx).await;
+        }
+    } else if let Some(embed_url) = payload.strip_prefix("embed|") {
+        return AnitubeParser::resolve_embed_url(client, embed_url, referer_url).await;
+    }
+    Err("Невідомий формат потоку".to_string())
 }
 
 #[tauri::command]
@@ -659,15 +780,18 @@ pub async fn get_media_details(
     item_url: String,
     alt_urls: Option<Vec<String>>,
 ) -> Result<MediaDetails, String> {
-    let (mut details, mut all_streams) = fetch_provider_details(&state.client, &item_url).await?;
+    let (mut details, mut all_streams, mut all_lazy) =
+        fetch_provider_details(&state.client, &item_url).await?;
 
-    // If this card was merged from both Eneyida & UASerials, fetch translators from alt_urls too
+    // Merge translators & streams across all linked provider URLs (Eneyida + UASerials + UAFLIX + AniTube)
     if let Some(alts) = alt_urls {
-        for alt_url in alts.into_iter().take(2) {
+        for alt_url in alts.into_iter().take(3) {
             if alt_url == item_url {
                 continue;
             }
-            if let Ok((alt_det, alt_streams)) = fetch_provider_details(&state.client, &alt_url).await {
+            if let Ok((alt_det, alt_streams, alt_lazy)) =
+                fetch_provider_details(&state.client, &alt_url).await
+            {
                 for mut tr in alt_det.translators {
                     tr.is_active = false;
                     if !details.translators.iter().any(|t| t.id == tr.id) {
@@ -699,6 +823,7 @@ pub async fn get_media_details(
                     details.initial_streams = alt_det.initial_streams;
                 }
                 all_streams.extend(alt_streams);
+                all_lazy.extend(alt_lazy);
             }
         }
     }
@@ -719,6 +844,18 @@ pub async fn get_media_details(
         for (k, v) in all_streams {
             cache.insert(format!("{}|{}", details.id, k), v.clone());
             cache.insert(k, v);
+        }
+    }
+    if !all_lazy.is_empty() {
+        let mut lazy = state.lazy_episode_urls.write().await;
+        if lazy.len() > 4000 {
+            lazy.clear();
+        }
+        for (k, v) in all_lazy {
+            if k.matches('|').count() == 2 {
+                lazy.insert(format!("{}|{}", details.id, k), v.clone());
+            }
+            lazy.insert(k, v);
         }
     }
 
@@ -755,14 +892,53 @@ pub async fn get_stream(
         }
     }
 
-    // Cache miss (e.g. direct resume from history): fetch details and populate cache
-    if let Ok((det, streams_map)) = fetch_provider_details(&state.client, &referer_url).await {
-        let mut cache = state.stream_cache.write().await;
-        for (k, v) in &streams_map {
-            cache.insert(format!("{}|{}", det.id, k), v.clone());
-            cache.insert(k.clone(), v.clone());
+    let lazy_payload = {
+        let lazy = state.lazy_episode_urls.read().await;
+        lazy.get(&full_key).or_else(|| lazy.get(&short_key)).cloned()
+    };
+    if let Some(payload) = lazy_payload {
+        if let Ok(resolved) = resolve_lazy_stream(&state.client, &payload, &referer_url).await {
+            {
+                let mut cache = state.stream_cache.write().await;
+                cache.insert(full_key, resolved.clone());
+                cache.insert(short_key, resolved.clone());
+            }
+            let mut wrapped = resolved;
+            crate::stream_proxy::wrap_stream_data(&mut wrapped);
+            return Ok(wrapped);
         }
-        if let Some(found) = streams_map.get(&short_key).or(det.initial_streams.as_ref()) {
+    }
+
+    // Cache miss (e.g. direct resume from history): fetch details and populate cache
+    if let Ok((det, streams_map, lazy_urls)) = fetch_provider_details(&state.client, &referer_url).await {
+        {
+            let mut cache = state.stream_cache.write().await;
+            for (k, v) in &streams_map {
+                cache.insert(format!("{}|{}", det.id, k), v.clone());
+                cache.insert(k.clone(), v.clone());
+            }
+        }
+        if !lazy_urls.is_empty() {
+            let mut lazy = state.lazy_episode_urls.write().await;
+            for (k, v) in &lazy_urls {
+                lazy.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(found) = streams_map.get(&short_key) {
+            let mut wrapped = found.clone();
+            crate::stream_proxy::wrap_stream_data(&mut wrapped);
+            return Ok(wrapped);
+        }
+        if let Some(payload) = lazy_urls.get(&full_key).or_else(|| lazy_urls.get(&short_key)) {
+            if let Ok(resolved) = resolve_lazy_stream(&state.client, payload, &referer_url).await {
+                let mut wrapped = resolved.clone();
+                crate::stream_proxy::wrap_stream_data(&mut wrapped);
+                let mut cache = state.stream_cache.write().await;
+                cache.insert(full_key, resolved);
+                return Ok(wrapped);
+            }
+        }
+        if let Some(found) = det.initial_streams.as_ref() {
             let mut wrapped = found.clone();
             crate::stream_proxy::wrap_stream_data(&mut wrapped);
             return Ok(wrapped);
@@ -772,12 +948,12 @@ pub async fn get_stream(
     Err("Потоки відтворення недоступні для обраного перекладу".to_string())
 }
 
-fn collect_cached_episodes(
-    cache: &std::collections::HashMap<String, StreamData>,
+fn collect_keyed_episodes<V: Clone>(
+    map: &std::collections::HashMap<String, V>,
     prefix: &str,
-) -> Vec<(i32, i32, StreamData)> {
+) -> Vec<(i32, i32, V)> {
     let mut entries = Vec::new();
-    for (k, v) in cache {
+    for (k, v) in map {
         if let Some(rest) = k.strip_prefix(prefix) {
             let mut parts = rest.split('|');
             if let (Some(s_str), Some(e_str), None) = (parts.next(), parts.next(), parts.next()) {
@@ -790,29 +966,12 @@ fn collect_cached_episodes(
     entries
 }
 
-fn build_episodes_from_cache(
-    cache: &std::collections::HashMap<String, StreamData>,
-    media_id: &str,
-    translator_id: &str,
-) -> Option<EpisodesData> {
-    let full_prefix = format!("{}|{}|", media_id, translator_id);
-    let mut entries = collect_cached_episodes(cache, &full_prefix);
-    if entries.is_empty() {
-        let short_prefix = format!("{}|", translator_id);
-        entries = collect_cached_episodes(cache, &short_prefix);
-    }
-    if entries.is_empty() {
-        return None;
-    }
-
-    entries.sort_by_key(|(s, e, _)| (*s, *e));
-    entries.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
-
+fn build_tabs_from_entries<V>(entries: &[(i32, i32, V)]) -> (Vec<SeasonTab>, Vec<EpisodeTab>) {
     let mut seasons = Vec::new();
     let mut seen_seasons = std::collections::HashSet::new();
     let mut episodes = Vec::with_capacity(entries.len());
 
-    for (s_num, e_num, _) in &entries {
+    for (s_num, e_num, _) in entries {
         if seen_seasons.insert(*s_num) {
             seasons.push(SeasonTab {
                 id: s_num.to_string(),
@@ -826,6 +985,35 @@ fn build_episodes_from_cache(
         });
     }
 
+    (seasons, episodes)
+}
+
+fn collect_sorted_by_translator<V: Clone>(
+    map: &std::collections::HashMap<String, V>,
+    media_id: &str,
+    translator_id: &str,
+) -> Vec<(i32, i32, V)> {
+    let full_prefix = format!("{}|{}|", media_id, translator_id);
+    let mut entries = collect_keyed_episodes(map, &full_prefix);
+    if entries.is_empty() {
+        let short_prefix = format!("{}|", translator_id);
+        entries = collect_keyed_episodes(map, &short_prefix);
+    }
+    entries.sort_by_key(|(s, e, _)| (*s, *e));
+    entries.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    entries
+}
+
+fn build_episodes_from_cache(
+    cache: &std::collections::HashMap<String, StreamData>,
+    media_id: &str,
+    translator_id: &str,
+) -> Option<EpisodesData> {
+    let entries = collect_sorted_by_translator(cache, media_id, translator_id);
+    if entries.is_empty() {
+        return None;
+    }
+    let (seasons, episodes) = build_tabs_from_entries(&entries);
     let first_stream = entries.into_iter().next().map(|(_, _, stream)| stream);
 
     Some(EpisodesData {
@@ -852,12 +1040,48 @@ pub async fn get_episodes(
         }
     }
 
-    let (det, streams_map) = fetch_provider_details(&state.client, &referer_url).await?;
+    // Check lazy_episode_urls (populated for UAFLIX / AniTube series translators)
+    let lazy_entries = {
+        let lazy = state.lazy_episode_urls.read().await;
+        collect_sorted_by_translator(&lazy, &media_id, &translator_id)
+    };
+    if !lazy_entries.is_empty() {
+        let (seasons, episodes) = build_tabs_from_entries(&lazy_entries);
+        let first_payload = &lazy_entries[0].2;
+        let mut first_stream = resolve_lazy_stream(&state.client, first_payload, &referer_url).await.ok();
+        if let Some(ref stream) = first_stream {
+            let mut cache = state.stream_cache.write().await;
+            cache.insert(
+                format!("{}|{}|{}|{}", media_id, translator_id, lazy_entries[0].0, lazy_entries[0].1),
+                stream.clone(),
+            );
+            cache.insert(
+                format!("{}|{}|{}", translator_id, lazy_entries[0].0, lazy_entries[0].1),
+                stream.clone(),
+            );
+        }
+        if let Some(ref mut s) = first_stream {
+            crate::stream_proxy::wrap_stream_data(s);
+        }
+        return Ok(EpisodesData {
+            seasons,
+            episodes,
+            stream_data: first_stream,
+        });
+    }
+
+    let (det, streams_map, lazy_urls) = fetch_provider_details(&state.client, &referer_url).await?;
     {
         let mut cache = state.stream_cache.write().await;
         for (k, v) in &streams_map {
             cache.insert(format!("{}|{}", det.id, k), v.clone());
             cache.insert(k.clone(), v.clone());
+        }
+    }
+    if !lazy_urls.is_empty() {
+        let mut lazy = state.lazy_episode_urls.write().await;
+        for (k, v) in &lazy_urls {
+            lazy.insert(k.clone(), v.clone());
         }
     }
 
@@ -1193,27 +1417,10 @@ pub async fn get_tmdb_recommendations(
         let expected_type = media_type.clone();
 
         join_set.spawn(async move {
-            use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
-            use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
-
-            let (en_res, uas_res) = tokio::join!(
-                EneyidaParser::search_media(&client, ENEYIDA_BASE, &rec.title),
-                UaserialsParser::search_media(&client, UASERIALS_BASE, &rec.title)
-            );
-            let mut results = crate::parser::dedup::interleave_tandem(
-                en_res.unwrap_or_default(),
-                uas_res.unwrap_or_default(),
-            );
+            let mut results = search_all_providers(&client, &rec.title).await;
             if results.is_empty() {
                 if let Some(ref orig) = rec.orig_title {
-                    let (en_orig, uas_orig) = tokio::join!(
-                        EneyidaParser::search_media(&client, ENEYIDA_BASE, orig),
-                        UaserialsParser::search_media(&client, UASERIALS_BASE, orig)
-                    );
-                    results = crate::parser::dedup::interleave_tandem(
-                        en_orig.unwrap_or_default(),
-                        uas_orig.unwrap_or_default(),
-                    );
+                    results = search_all_providers(&client, orig).await;
                 }
             }
 

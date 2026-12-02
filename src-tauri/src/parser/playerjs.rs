@@ -11,6 +11,10 @@ static PLAYERJS_FILE_SINGLE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)Playerjs\s*\(\s*\{.*?file\s*:\s*'([^']+)'").unwrap());
 static PLAYERJS_FILE_DOUBLE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?s)Playerjs\s*\(\s*\{.*?file\s*:\s*"([^"]+)""#).unwrap());
+static PLAYERJS_SUB_SINGLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)Playerjs\s*\(\s*\{.*?subtitle\s*:\s*'([^']+)'").unwrap());
+static PLAYERJS_SUB_DOUBLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)Playerjs\s*\(\s*\{.*?subtitle\s*:\s*"([^"]+)""#).unwrap());
 static DIRECT_M3U8_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s'"\\]+\.m3u8[^\s'"\\]*"#).unwrap());
 static QUALITY_PREFIX_RE: LazyLock<Regex> =
@@ -83,7 +87,22 @@ fn parse_stream_value(raw_file: &str, raw_sub: Option<&str>) -> Option<StreamDat
     if let Some(sub_str) = raw_sub {
         for part in sub_str.split(',') {
             let p = part.trim();
-            if p.starts_with("http://") || p.starts_with("https://") {
+            if p.starts_with('[') {
+                if let Some((lbl_raw, url_raw)) = p[1..].split_once(']') {
+                    let url = url_raw.trim();
+                    if url.starts_with("http://") || url.starts_with("https://") {
+                        let label = lbl_raw.trim();
+                        subtitles.push(SubtitleTrack {
+                            label: if label.is_empty() {
+                                "Українська".to_string()
+                            } else {
+                                label.to_string()
+                            },
+                            url: url.to_string(),
+                        });
+                    }
+                }
+            } else if p.starts_with("http://") || p.starts_with("https://") {
                 subtitles.push(SubtitleTrack {
                     label: "Українська".to_string(),
                     url: p.to_string(),
@@ -126,7 +145,12 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
 
     let unescaped = raw_file.replace("\\/", "/");
     if !unescaped.starts_with('[') {
-        let stream = parse_stream_value(&unescaped, None)?;
+        let raw_sub = PLAYERJS_SUB_SINGLE_RE
+            .captures(html)
+            .and_then(|c| c.get(1))
+            .or_else(|| PLAYERJS_SUB_DOUBLE_RE.captures(html).and_then(|c| c.get(1)))
+            .map(|m| m.as_str().replace("\\/", "/"));
+        let stream = parse_stream_value(&unescaped, raw_sub.as_deref())?;
         let tid = format!("{}:0", provider_prefix);
         let mut streams_map = HashMap::new();
         streams_map.insert(format!("{}|1|1", tid), stream.clone());

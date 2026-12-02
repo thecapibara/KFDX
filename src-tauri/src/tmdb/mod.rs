@@ -858,6 +858,47 @@ impl TmdbService {
         out.truncate(3);
         out
     }
+
+    /// Lightweight title-only suggestions from TMDB `/search/multi` (used as a fuzzy-search signal).
+    pub async fn suggest_titles_for_query(&self, query: &str) -> Vec<String> {
+        let trimmed = query.trim();
+        if trimmed.chars().count() < 2 {
+            return vec![];
+        }
+        let url = format!(
+            "{}?api_key={}&query={}&include_adult=false&language=uk-UA",
+            TMDB_SEARCH_URL,
+            self.api_key,
+            urlencoding::encode(trimmed)
+        );
+        let Ok(Ok(resp)) = tokio::time::timeout(
+            Duration::from_millis(2000),
+            self.client.get(&url).send(),
+        )
+        .await
+        else {
+            return vec![];
+        };
+        let Ok(data) = resp.json::<TmdbSearchResponse>().await else {
+            return vec![];
+        };
+        let mut out = Vec::new();
+        for item in data
+            .results
+            .into_iter()
+            .filter(|i| i.media_type.as_deref() != Some("person"))
+            .take(5)
+        {
+            for cand in [item.title, item.name, item.original_title, item.original_name] {
+                if let Some(t) = cand.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                    if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&t)) {
+                        out.push(t);
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

@@ -1,8 +1,11 @@
+pub mod anitube;
 pub mod dedup;
 pub mod deobfuscator;
 pub mod eneyida;
+pub mod fuzzy;
 pub mod models;
 pub mod playerjs;
+pub mod uafix;
 pub mod uaserials;
 
 use chrono::Utc;

@@ -75,10 +75,13 @@ fn extract_all_dedup_keys(card: &MediaCard) -> Vec<String> {
 fn card_kind(card: &MediaCard) -> &'static str {
     let et = card.entity_type.to_lowercase();
     let url = card.url.to_lowercase();
-    if card.series_info.is_some()
+    if et.contains("аніме") || url.contains("/anime/") || url.contains("anitube.") {
+        "anime"
+    } else if card.series_info.is_some()
         || et.contains("серіал")
         || et.contains("сезон")
         || url.contains("/series/")
+        || url.contains("/serials/")
         || SERIES_SLUG_RE.is_match(&url)
     {
         "series"
@@ -93,12 +96,32 @@ fn extract_year(card: &MediaCard) -> Option<String> {
         .map(|m| m.as_str().to_string())
 }
 
-/// Deduplicates cards across providers (Eneyida + UASerials), keeping a single card per release
+fn provider_tag(url: &str) -> &'static str {
+    let low = url.to_lowercase();
+    if low.contains("uaserials.") {
+        "uaserials"
+    } else if low.contains("eneyida.") {
+        "eneyida"
+    } else if low.contains("uafix.") {
+        "uafix"
+    } else if low.contains("anitube.") {
+        "anitube"
+    } else {
+        "other"
+    }
+}
+
+fn is_strong_cross_kind_key(k: &str) -> bool {
+    k.chars().any(|c| c.is_ascii_alphabetic()) || k.split_whitespace().count() >= 2
+}
+
+/// Deduplicates cards across providers, keeping a single card per release
 /// and merging alternate provider URLs into `alt_urls`.
-/// Matches across all `/`-separated title variants and original titles in `misc_info`.
+/// Matches across all `/`-separated title variants and original titles in `misc_info`,
+/// including cross-provider kind mismatches when guarded by year or strong multi-word/original keys.
 pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
     let mut result: Vec<MediaCard> = Vec::with_capacity(cards.len());
-    let mut by_key_kind: HashMap<String, Vec<(Option<String>, usize)>> = HashMap::new();
+    let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
     let mut by_url: HashMap<String, usize> = HashMap::new();
 
     for card in cards {
@@ -115,32 +138,53 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
         let keys = extract_all_dedup_keys(&card);
         let kind = card_kind(&card);
         let year = extract_year(&card);
+        let prov = provider_tag(&card.url);
 
-        let mut matched_idx: Option<usize> = None;
-        let mut fallback_idx: Option<usize> = None;
+        let mut best_match: Option<(u8, usize)> = None;
 
-        'key_search: for k in &keys {
-            let key_kind = format!("{}|{}", k, kind);
-            if let Some(candidates) = by_key_kind.get(&key_kind) {
-                for (existing_year, idx) in candidates {
-                    match (&year, existing_year) {
-                        (Some(y1), Some(y2)) if y1 == y2 => {
-                            matched_idx = Some(*idx);
-                            break 'key_search;
-                        }
-                        (Some(_), Some(_)) => {}
-                        _ => {
-                            if fallback_idx.is_none() {
-                                fallback_idx = Some(*idx);
-                            }
-                        }
+        for k in &keys {
+            let Some(candidates) = by_key.get(k) else {
+                continue;
+            };
+            for &idx in candidates {
+                let existing = &result[idx];
+                let ex_year = extract_year(existing);
+                let ex_kind = card_kind(existing);
+
+                if let (Some(y1), Some(y2)) = (&year, &ex_year) {
+                    if y1 != y2 {
+                        continue;
+                    }
+                }
+
+                let same_prov = prov != "other" && prov == provider_tag(&existing.url);
+                let both_years = year.is_some() && ex_year.is_some();
+
+                let rank = if kind == ex_kind {
+                    if both_years { 0 } else { 1 }
+                } else if same_prov {
+                    continue;
+                } else if both_years {
+                    2
+                } else if is_strong_cross_kind_key(k) {
+                    3
+                } else {
+                    continue;
+                };
+
+                if best_match.is_none_or(|(best_rank, _)| rank < best_rank) {
+                    best_match = Some((rank, idx));
+                    if rank == 0 {
+                        break;
                     }
                 }
             }
+            if best_match.is_some_and(|(rank, _)| rank == 0) {
+                break;
+            }
         }
-        let matched_idx = matched_idx.or(fallback_idx);
 
-        if let Some(idx) = matched_idx {
+        if let Some((_, idx)) = best_match {
             let existing = &mut result[idx];
             if existing.url != card.url && !existing.alt_urls.contains(&card.url) {
                 existing.alt_urls.push(card.url.clone());
@@ -160,10 +204,9 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
                 existing.misc_info = card.misc_info;
             }
             for k in &keys {
-                let key_kind = format!("{}|{}", k, kind);
-                let entries = by_key_kind.entry(key_kind).or_default();
-                if !entries.iter().any(|(ey, i)| *i == idx && *ey == year) {
-                    entries.push((year.clone(), idx));
+                let entries = by_key.entry(k.clone()).or_default();
+                if !entries.contains(&idx) {
+                    entries.push(idx);
                 }
             }
             by_url.insert(card.url, idx);
@@ -171,11 +214,10 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             let idx = result.len();
             by_url.insert(card.url.clone(), idx);
             for k in &keys {
-                let key_kind = format!("{}|{}", k, kind);
-                by_key_kind
-                    .entry(key_kind)
-                    .or_default()
-                    .push((year.clone(), idx));
+                let entries = by_key.entry(k.clone()).or_default();
+                if !entries.contains(&idx) {
+                    entries.push(idx);
+                }
             }
             result.push(card);
         }
@@ -184,33 +226,25 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
     result
 }
 
-/// Interleaves search autocomplete items 1:1 round-robin and deduplicates across title & original title variants.
-pub fn interleave_and_dedup_search_items(
-    a: Vec<SearchItem>,
-    b: Vec<SearchItem>,
+/// Interleaves search autocomplete items round-robin across N providers and deduplicates across title variants.
+pub fn interleave_and_dedup_search_items_multi(
+    lists: Vec<Vec<SearchItem>>,
     limit: usize,
 ) -> Vec<SearchItem> {
-    let mut mixed = Vec::with_capacity(a.len() + b.len());
-    let mut it_a = a.into_iter();
-    let mut it_b = b.into_iter();
+    let total: usize = lists.iter().map(|l| l.len()).sum();
+    let mut mixed = Vec::with_capacity(total);
+    let mut iters: Vec<_> = lists.into_iter().map(|l| l.into_iter()).collect();
 
     loop {
-        match (it_a.next(), it_b.next()) {
-            (Some(sa), Some(sb)) => {
-                mixed.push(sa);
-                mixed.push(sb);
+        let mut pushed = false;
+        for it in &mut iters {
+            if let Some(item) = it.next() {
+                mixed.push(item);
+                pushed = true;
             }
-            (Some(sa), None) => {
-                mixed.push(sa);
-                mixed.extend(it_a);
-                break;
-            }
-            (None, Some(sb)) => {
-                mixed.push(sb);
-                mixed.extend(it_b);
-                break;
-            }
-            (None, None) => break,
+        }
+        if !pushed {
+            break;
         }
     }
 
@@ -253,36 +287,43 @@ pub fn interleave_and_dedup_search_items(
     out
 }
 
-/// Interleaves two provider lists 1:1 round-robin (equal tandem) and deduplicates shared titles.
-pub fn interleave_tandem(a: Vec<MediaCard>, b: Vec<MediaCard>) -> Vec<MediaCard> {
-    let mut mixed = Vec::with_capacity(a.len() + b.len());
-    let mut it_a = a.into_iter();
-    let mut it_b = b.into_iter();
+/// Interleaves search autocomplete items 1:1 round-robin and deduplicates across title & original title variants.
+pub fn interleave_and_dedup_search_items(
+    a: Vec<SearchItem>,
+    b: Vec<SearchItem>,
+    limit: usize,
+) -> Vec<SearchItem> {
+    interleave_and_dedup_search_items_multi(vec![a, b], limit)
+}
+
+/// Interleaves cards from N providers round-robin (equal tandem) and deduplicates shared titles.
+pub fn interleave_multi(lists: Vec<Vec<MediaCard>>) -> Vec<MediaCard> {
+    let total: usize = lists.iter().map(|l| l.len()).sum();
+    let mut mixed = Vec::with_capacity(total);
+    let mut iters: Vec<_> = lists.into_iter().map(|l| l.into_iter()).collect();
 
     loop {
-        match (it_a.next(), it_b.next()) {
-            (Some(ca), Some(cb)) => {
-                mixed.push(ca);
-                mixed.push(cb);
+        let mut pushed = false;
+        for it in &mut iters {
+            if let Some(card) = it.next() {
+                mixed.push(card);
+                pushed = true;
             }
-            (Some(ca), None) => {
-                mixed.push(ca);
-                mixed.extend(it_a);
-                break;
-            }
-            (None, Some(cb)) => {
-                mixed.push(cb);
-                mixed.extend(it_b);
-                break;
-            }
-            (None, None) => break,
+        }
+        if !pushed {
+            break;
         }
     }
 
     deduplicate_cards(mixed)
 }
 
-/// Appends ` • Eneyida` / ` • UASerials` ONLY when two or more translators share the same normalized name.
+/// Interleaves two provider lists 1:1 round-robin (equal tandem) and deduplicates shared titles.
+pub fn interleave_tandem(a: Vec<MediaCard>, b: Vec<MediaCard>) -> Vec<MediaCard> {
+    interleave_multi(vec![a, b])
+}
+
+/// Appends provider suffix ONLY when two or more translators share the same normalized name.
 pub fn disambiguate_translator_names(translators: &mut [Translator]) {
     let mut counts: HashMap<String, usize> = HashMap::new();
     for tr in translators.iter() {
@@ -298,6 +339,10 @@ pub fn disambiguate_translator_names(translators: &mut [Translator]) {
                 Some("UASerials")
             } else if tr.id.starts_with("eneyida:") {
                 Some("Eneyida")
+            } else if tr.id.starts_with("uafix:") {
+                Some("UAFLIX")
+            } else if tr.id.starts_with("anitube:") {
+                Some("AniTube")
             } else {
                 None
             };
@@ -516,5 +561,128 @@ mod tests {
         assert_eq!(translators[0].name, "Дубляж • Eneyida");
         assert_eq!(translators[1].name, "Дубляж • UASerials");
         assert_eq!(translators[2].name, "Цікава Ідея");
+    }
+
+    #[test]
+    fn test_interleave_multi_dedups_four_providers_cleanly() {
+        let mut c_en = make_card("en-1", "https://eneyida.tv/1.html", "Монолог травниці", "2024 • Kusuriya", Some("1 сезон"));
+        c_en.entity_type = "Аніме".to_string();
+        let mut c_uas = make_card("ua-1", "https://uaserials.com/1.html", "Монолог фармацевта", "2024 • Kusuriya", Some("1 сезон"));
+        c_uas.entity_type = "Аніме".to_string();
+        let c_uf1 = make_card("uf-1", "https://uafix.net/films/whalefall/", "Падіння кита", "Whalefall", None);
+        let mut c_uf2 = make_card("uf-2", "https://uafix.net/anime/kusuriya/", "Монолог травниці", "Kusuriya", None);
+        c_uf2.entity_type = "Аніме".to_string();
+        let mut c_at = make_card("at-1", "https://anitube.in.ua/6085-kusuriya.html", "Монолог травниці", "2024", None);
+        c_at.entity_type = "Аніме".to_string();
+
+        let merged = interleave_multi(vec![vec![c_en], vec![c_uas], vec![c_uf1, c_uf2], vec![c_at]]);
+        // Only 2 unique titles: Kusuriya (all 4 merged!) + Whalefall
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].alt_urls.len(), 3);
+        assert_eq!(merged[1].id, "uf-1");
+    }
+
+    #[test]
+    fn test_dedup_merges_cross_provider_anime_and_series_variants() {
+        let mut uf_anime = make_card(
+            "uf-rayearth",
+            "https://uafix.net/serials/magic-knight-rayearth/",
+            "Чарівний лицар Рейарт",
+            "Magic Knight Rayearth",
+            None,
+        );
+        uf_anime.entity_type = "Серіал".to_string();
+        let mut at_anime = make_card(
+            "at-rayearth",
+            "https://anitube.in.ua/100-rayearth.html",
+            "Чарівний лицар Рейарт",
+            "2026",
+            None,
+        );
+        at_anime.entity_type = "Аніме".to_string();
+
+        let en_dune = make_card(
+            "en-dune",
+            "https://eneyida.tv/101-dune-prophecy.html",
+            "Дюна: Пророцтво",
+            "2024 • Dune: Prophecy",
+            None,
+        );
+        let mut uf_dune = make_card(
+            "uf-dune",
+            "https://uafix.net/serials/dune-prophecy/",
+            "Дюна. Пророцтво",
+            "Dune: Prophecy",
+            None,
+        );
+        uf_dune.entity_type = "Серіал".to_string();
+
+        let mut uas_inv = make_card(
+            "uas-inv",
+            "https://uaserials.com/invincible.html",
+            "Невколупний",
+            "Invincible",
+            None,
+        );
+        uas_inv.entity_type = "Мультфільм".to_string();
+        let mut uf_inv = make_card(
+            "uf-inv",
+            "https://uafix.net/serials/invincible/",
+            "Невколупний / Невразливий",
+            "Невразливий / Invincible",
+            None,
+        );
+        uf_inv.entity_type = "Серіал".to_string();
+
+        let deduped = deduplicate_cards(vec![
+            uf_anime, at_anime, en_dune, uf_dune, uas_inv, uf_inv,
+        ]);
+        assert_eq!(deduped.len(), 3);
+        assert_eq!(deduped[0].alt_urls.len(), 1);
+        assert_eq!(deduped[1].alt_urls.len(), 1);
+        assert_eq!(deduped[2].alt_urls.len(), 1);
+    }
+
+    #[test]
+    fn test_dedup_keeps_single_cyrillic_cross_kind_and_same_provider_separate() {
+        let uf_gangs = make_card(
+            "uf-hoods",
+            "https://uafix.net/films/hoods/",
+            "Гангстери",
+            "Громили / Hoods",
+            None,
+        );
+        let mut at_gangsta = make_card(
+            "at-gangsta",
+            "https://anitube.in.ua/200-gangsta.html",
+            "Ґанґста / Гангстери",
+            "2015",
+            None,
+        );
+        at_gangsta.entity_type = "Аніме".to_string();
+
+        let en_batman_movie = make_card(
+            "en-batman-film",
+            "https://eneyida.tv/1-the-batman.html",
+            "Бетмен",
+            "2022 • The Batman",
+            None,
+        );
+        let mut en_batman_series = make_card(
+            "en-batman-series",
+            "https://eneyida.tv/2-the-batman.html",
+            "Бетмен",
+            "The Batman",
+            Some("1 сезон"),
+        );
+        en_batman_series.entity_type = "Серіал".to_string();
+
+        let deduped = deduplicate_cards(vec![
+            uf_gangs,
+            at_gangsta,
+            en_batman_movie,
+            en_batman_series,
+        ]);
+        assert_eq!(deduped.len(), 4);
     }
 }

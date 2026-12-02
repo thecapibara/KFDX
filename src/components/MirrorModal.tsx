@@ -77,6 +77,18 @@ const PROVIDERS = [
     host: "eneyida.tv",
     description: "Фільми, серіали, мультфільми та аніме",
   },
+  {
+    url: "https://uafix.net",
+    name: "UAFLIX",
+    host: "uafix.net",
+    description: "Фільми, серіали, мультфільми та аніме",
+  },
+  {
+    url: "https://anitube.in.ua",
+    name: "AniTube",
+    host: "anitube.in.ua",
+    description: "Аніме з українською озвучкою та субтитрами",
+  },
 ] as const;
 
 export const MirrorModal: React.FC<MirrorModalProps> = ({
