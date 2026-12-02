@@ -1058,6 +1058,7 @@ export default function App() {
             isOpen={isSearchOpen}
             onClose={() => setIsSearchOpen(false)}
             onSelectMedia={handleOpenDetails}
+            onPlayDirect={handleDirectPlay}
           />
         )}
 

@@ -28,43 +28,77 @@ interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectMedia: (card: MediaCard) => void;
+  onPlayDirect?: (card: MediaCard) => void;
 }
 
 export const SearchModal: React.FC<SearchModalProps> = ({
   isOpen,
   onClose,
   onSelectMedia,
+  onPlayDirect,
 }) => {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MediaCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestIdRef = useRef(0);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const saveToHistory = (term: string) => {
     const clean = term.trim();
     if (clean.length < 2) return;
-    setHistory((prev) => {
-      const next = [clean, ...prev.filter((h) => h.toLowerCase() !== clean.toLowerCase())].slice(
-        0,
-        MAX_HISTORY_ITEMS
-      );
-      persistSearchHistory(next);
-      return next;
-    });
+    const current = loadSearchHistory();
+    const next = [clean, ...current.filter((h) => h.toLowerCase() !== clean.toLowerCase())].slice(
+      0,
+      MAX_HISTORY_ITEMS
+    );
+    persistSearchHistory(next);
+    setHistory(next);
   };
 
   const removeHistoryItem = (term: string) => {
-    setHistory((prev) => {
-      const next = prev.filter((h) => h !== term);
-      persistSearchHistory(next);
-      return next;
-    });
+    const current = loadSearchHistory();
+    const next = current.filter((h) => h !== term);
+    persistSearchHistory(next);
+    setHistory(next);
   };
 
   const clearHistory = () => {
-    setHistory([]);
     persistSearchHistory([]);
+    setHistory([]);
+  };
+
+  const runSearch = async (rawQuery: string) => {
+    const clean = rawQuery.trim();
+    if (clean.length < 2) {
+      requestIdRef.current++;
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+
+    const reqId = ++requestIdRef.current;
+    setLoading(true);
+    try {
+      const items = await api.searchMedia(clean);
+      if (reqId === requestIdRef.current) {
+        setResults(items);
+      }
+    } catch (err) {
+      console.error("Search media error:", err);
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleClose = () => {
+    if (results.length > 0 && query.trim().length >= 2) {
+      saveToHistory(query);
+    }
+    onClose();
   };
 
   useEffect(() => {
@@ -72,6 +106,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       setHistory(loadSearchHistory());
       setTimeout(() => inputRef.current?.focus(), 50);
     } else {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      requestIdRef.current++;
       setQuery("");
       setResults([]);
       setLoading(false);
@@ -80,25 +119,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   // Live search debounced 350ms
   useEffect(() => {
-    if (!query.trim() || query.trim().length < 2) {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    const clean = query.trim();
+    if (!clean || clean.length < 2) {
+      requestIdRef.current++;
       setResults([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const items = await api.searchMedia(query.trim());
-        setResults(items);
-      } catch (err) {
-        console.error("Search media error:", err);
-      } finally {
-        setLoading(false);
-      }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      runSearch(clean);
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      requestIdRef.current++;
+    };
   }, [query]);
 
   useEffect(() => {
@@ -106,12 +151,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [isOpen, onClose]);
+  });
 
   useEffect(() => {
     if (isOpen) {
@@ -129,9 +174,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
-      onClose();
+      handleClose();
     } else if (e.key === "Enter" && query.trim().length >= 2) {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
       saveToHistory(query);
+      runSearch(query);
     }
   };
 
@@ -139,7 +189,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      onClick={onClose}
+      onClick={handleClose}
       data-modal-open="true"
       className="fixed inset-0 z-50 bg-[var(--bg-base,#000000)]/98 flex flex-col overflow-y-auto select-none backdrop-blur-md transition-colors duration-250"
     >
@@ -166,6 +216,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {query && !loading && (
             <button
               onClick={() => {
+                if (results.length > 0 && query.trim().length >= 2) {
+                  saveToHistory(query);
+                }
                 setQuery("");
                 inputRef.current?.focus();
               }}
@@ -177,7 +230,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             </button>
           )}
           <button
-            onClick={onClose}
+            onClick={handleClose}
             title="Закрити пошук (Esc)"
             className="p-2 rounded-full bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white transition-colors cursor-pointer"
           >
@@ -210,6 +263,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     onSelectMedia(c);
                     onClose();
                   }}
+                  onPlayDirect={
+                    onPlayDirect
+                      ? (c) => {
+                          saveToHistory(query);
+                          onPlayDirect(c);
+                          onClose();
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </div>

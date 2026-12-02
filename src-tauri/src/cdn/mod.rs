@@ -12,9 +12,10 @@ impl CdnSelector {
         let start = Instant::now();
 
         // 1.5s timeout for fast micro-ping
+        let referer = format!("https://{}/", host);
         let request = client
             .head(&test_url)
-            .header("Referer", "https://rezka-tv.org/")
+            .header("Referer", referer)
             .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
             .timeout(std::time::Duration::from_millis(1500));
 

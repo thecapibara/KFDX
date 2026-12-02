@@ -9,7 +9,122 @@ use tokio::fs::OpenOptions;
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::watch;
 
+use url::Url;
+
 use crate::storage::{DownloadItem, Storage};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HlsVariant {
+    width: u32,
+    height: u32,
+    bandwidth: u64,
+    url: String,
+}
+
+fn resolve_hls_url(base_url: &Url, raw_ref: &str) -> String {
+    let t = raw_ref.trim();
+    if t.starts_with("http://") || t.starts_with("https://") {
+        return t.to_string();
+    }
+    let safe_rel = if !t.starts_with('/') && !t.starts_with("./") && !t.starts_with("../") && t.contains(':') {
+        format!("./{}", t)
+    } else {
+        t.to_string()
+    };
+    base_url
+        .join(&safe_rel)
+        .map(|u| u.to_string())
+        .unwrap_or_else(|_| t.to_string())
+}
+
+fn parse_hls_master_variants(manifest: &str, base_url: &Url) -> Vec<HlsVariant> {
+    let mut variants = Vec::new();
+    let mut pending: Option<(u32, u32, u64)> = None;
+
+    for raw_line in manifest.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("#EXT-X-STREAM-INF:") {
+            let mut width = 0u32;
+            let mut height = 0u32;
+            let mut bandwidth = 0u64;
+            for part in line.trim_start_matches("#EXT-X-STREAM-INF:").split(',') {
+                let p = part.trim();
+                if let Some(res) = p.strip_prefix("RESOLUTION=") {
+                    if let Some((w, h)) = res.split_once('x') {
+                        width = w.trim().parse().unwrap_or(0);
+                        height = h.trim().parse().unwrap_or(0);
+                    }
+                } else if let Some(bw) = p.strip_prefix("BANDWIDTH=") {
+                    bandwidth = bw.trim().parse().unwrap_or(0);
+                }
+            }
+            pending = Some((width, height, bandwidth));
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some((width, height, bandwidth)) = pending.take() {
+            variants.push(HlsVariant {
+                width,
+                height,
+                bandwidth,
+                url: resolve_hls_url(base_url, line),
+            });
+        }
+    }
+
+    variants
+}
+
+fn variant_resolution_bucket(width: u32, height: u32) -> u32 {
+    if width >= 3800 || height >= 2000 {
+        2160
+    } else if width >= 2500 || height >= 1400 {
+        1440
+    } else if width >= 1800 || height >= 1000 {
+        1080
+    } else if width >= 1200 || height >= 700 {
+        720
+    } else if width >= 800 || height >= 460 {
+        480
+    } else if width >= 600 || height >= 340 {
+        360
+    } else {
+        height
+    }
+}
+
+fn select_hls_variant<'a>(variants: &'a [HlsVariant], preferred_quality: &str) -> Option<&'a HlsVariant> {
+    if variants.is_empty() {
+        return None;
+    }
+    let digits: String = preferred_quality.chars().filter(|c| c.is_ascii_digit()).collect();
+    if let Ok(target) = digits.parse::<u32>() {
+        if let Some(best_match) = variants
+            .iter()
+            .filter(|v| variant_resolution_bucket(v.width, v.height) == target)
+            .max_by_key(|v| v.bandwidth)
+        {
+            return Some(best_match);
+        }
+    }
+    variants
+        .iter()
+        .max_by_key(|v| (variant_resolution_bucket(v.width, v.height), v.bandwidth))
+}
+
+fn parse_hls_media_segments(manifest: &str, base_url: &Url) -> Vec<String> {
+    manifest
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| resolve_hls_url(base_url, l))
+        .collect()
+}
 
 pub const MAX_CONCURRENT_DOWNLOADS: usize = 3;
 
@@ -239,11 +354,15 @@ impl DownloadManager {
             p_guard.remove(id);
         }
 
-        // Remove .part file if exists
+        // Remove .part and .seg files if they exist
         if let Ok(Some(item)) = self.storage.get_download_by_id(id) {
             let temp_path = PathBuf::from(&item.temp_path);
             if temp_path.exists() {
                 let _ = tokio::fs::remove_file(&temp_path).await;
+            }
+            let seg_path = PathBuf::from(format!("{}.seg", item.temp_path));
+            if seg_path.exists() {
+                let _ = tokio::fs::remove_file(&seg_path).await;
             }
         }
 
@@ -285,6 +404,10 @@ impl DownloadManager {
             let temp_path = PathBuf::from(&item.temp_path);
             if temp_path.exists() {
                 let _ = tokio::fs::remove_file(&temp_path).await;
+            }
+            let seg_path = PathBuf::from(format!("{}.seg", item.temp_path));
+            if seg_path.exists() {
+                let _ = tokio::fs::remove_file(&seg_path).await;
             }
         }
 
@@ -441,6 +564,383 @@ impl DownloadManager {
         }
     }
 
+    fn record_download_state(
+        progress: &Arc<Mutex<HashMap<String, ActiveDownloadProgress>>>,
+        storage: &Arc<Storage>,
+        app: &AppHandle,
+        id: &str,
+        downloaded: u64,
+        total: u64,
+        speed: u64,
+        status: &str,
+        err_msg: Option<&str>,
+    ) {
+        {
+            let mut p_guard = progress.lock().unwrap();
+            if let Some(p) = p_guard.get_mut(id) {
+                p.downloaded_bytes = downloaded;
+                p.total_bytes = total;
+                p.speed_bytes_sec = speed;
+                p.status = status.to_string();
+            }
+        }
+        let _ = storage.update_download_progress(id, downloaded, total, status, err_msg);
+        let _ = app.emit(
+            "download://progress",
+            serde_json::json!({
+                "id": id,
+                "downloaded_bytes": downloaded,
+                "total_bytes": total,
+                "speed_bytes_sec": speed,
+                "status": status,
+            }),
+        );
+    }
+
+    async fn fetch_text_with_referer(
+        client: &reqwest::Client,
+        url: &str,
+        referer: &str,
+    ) -> Result<(String, Url), String> {
+        let resp = client
+            .get(url)
+            .header("Referer", referer)
+            .send()
+            .await
+            .map_err(|e| format!("Network error: {e}"))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(format!("HTTP error: {status}"));
+        }
+        let final_url = resp.url().clone();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| format!("Playlist read error: {e}"))?;
+        Ok((body, final_url))
+    }
+
+    async fn run_hls_download(
+        item: &DownloadItem,
+        client: &reqwest::Client,
+        storage: &Arc<Storage>,
+        progress: &Arc<Mutex<HashMap<String, ActiveDownloadProgress>>>,
+        abort_rx: &watch::Receiver<bool>,
+        app: &AppHandle,
+        temp_path: &PathBuf,
+    ) -> Option<u64> {
+        let id = &item.id;
+        let seg_state_path = PathBuf::from(format!("{}.seg", item.temp_path));
+        let Ok(parsed_root) = Url::parse(&item.stream_url) else {
+            Self::record_download_state(
+                progress,
+                storage,
+                app,
+                id,
+                0,
+                0,
+                0,
+                "error",
+                Some("Invalid HLS stream URL"),
+            );
+            return None;
+        };
+        let referer = parsed_root
+            .host_str()
+            .map(|h| format!("https://{}/", h))
+            .unwrap_or_default();
+
+        let (initial_body, initial_final_url) =
+            match Self::fetch_text_with_referer(client, &item.stream_url, &referer).await {
+                Ok(res) => res,
+                Err(msg) => {
+                    Self::record_download_state(
+                        progress,
+                        storage,
+                        app,
+                        id,
+                        0,
+                        0,
+                        0,
+                        "error",
+                        Some(&msg),
+                    );
+                    return None;
+                }
+            };
+
+        let (media_body, media_base_url) = if initial_body.contains("#EXT-X-STREAM-INF:") {
+            let variants = parse_hls_master_variants(&initial_body, &initial_final_url);
+            let Some(chosen) = select_hls_variant(&variants, &item.quality) else {
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    0,
+                    0,
+                    0,
+                    "error",
+                    Some("No playable quality variant found in HLS playlist"),
+                );
+                return None;
+            };
+            match Self::fetch_text_with_referer(client, &chosen.url, &referer).await {
+                Ok(res) => res,
+                Err(msg) => {
+                    Self::record_download_state(
+                        progress,
+                        storage,
+                        app,
+                        id,
+                        0,
+                        0,
+                        0,
+                        "error",
+                        Some(&msg),
+                    );
+                    return None;
+                }
+            }
+        } else {
+            (initial_body, initial_final_url)
+        };
+
+        let segments = parse_hls_media_segments(&media_body, &media_base_url);
+        if segments.is_empty() {
+            Self::record_download_state(
+                progress,
+                storage,
+                app,
+                id,
+                0,
+                0,
+                0,
+                "error",
+                Some("HLS playlist contains no segments"),
+            );
+            return None;
+        }
+
+        let total_segments = segments.len();
+        let saved_idx: usize = tokio::fs::read_to_string(&seg_state_path)
+            .await
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0);
+
+        let part_exists = tokio::fs::metadata(temp_path).await.is_ok();
+        let (start_idx, mut downloaded_bytes, append_mode) =
+            if part_exists && saved_idx > 0 && saved_idx <= total_segments {
+                let bytes = tokio::fs::metadata(temp_path)
+                    .await
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                (saved_idx, bytes, true)
+            } else {
+                (0usize, 0u64, false)
+            };
+
+        let open_res = if append_mode {
+            OpenOptions::new().create(true).append(true).write(true).open(temp_path).await
+        } else {
+            OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .open(temp_path)
+                .await
+        };
+
+        let mut writer = match open_res {
+            Ok(f) => BufWriter::with_capacity(256 * 1024, f),
+            Err(e) => {
+                let msg = format!("File open error: {e}");
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    downloaded_bytes,
+                    item.total_bytes,
+                    0,
+                    "error",
+                    Some(&msg),
+                );
+                return None;
+            }
+        };
+
+        let mut est_total_bytes = item.total_bytes.max(downloaded_bytes);
+        let mut speed_calc_time = Instant::now();
+        let mut bytes_since_calc: u64 = 0;
+        let mut last_emit_time = Instant::now();
+        let mut last_db_save = Instant::now();
+
+        for (idx, seg_url) in segments.iter().enumerate().skip(start_idx) {
+            if *abort_rx.borrow() {
+                let _ = writer.flush().await;
+                let _ = tokio::fs::write(&seg_state_path, idx.to_string()).await;
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    downloaded_bytes,
+                    est_total_bytes,
+                    0,
+                    "paused",
+                    None,
+                );
+                return None;
+            }
+
+            let mut seg_bytes_opt = None;
+            let mut last_err = String::new();
+            for attempt in 0..3 {
+                if *abort_rx.borrow() {
+                    break;
+                }
+                match client.get(seg_url).header("Referer", &referer).send().await {
+                    Ok(resp) if resp.status().is_success() => match resp.bytes().await {
+                        Ok(b) => {
+                            seg_bytes_opt = Some(b);
+                            break;
+                        }
+                        Err(e) => last_err = format!("Segment read error: {e}"),
+                    },
+                    Ok(resp) => last_err = format!("HTTP error on segment: {}", resp.status()),
+                    Err(e) => last_err = format!("Connection error on segment: {e}"),
+                }
+                if attempt < 2 {
+                    tokio::time::sleep(Duration::from_millis((attempt as u64 + 1) * 800)).await;
+                }
+            }
+
+            if *abort_rx.borrow() {
+                let _ = writer.flush().await;
+                let _ = tokio::fs::write(&seg_state_path, idx.to_string()).await;
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    downloaded_bytes,
+                    est_total_bytes,
+                    0,
+                    "paused",
+                    None,
+                );
+                return None;
+            }
+
+            let Some(seg_bytes) = seg_bytes_opt else {
+                let _ = writer.flush().await;
+                let _ = tokio::fs::write(&seg_state_path, idx.to_string()).await;
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    downloaded_bytes,
+                    est_total_bytes,
+                    0,
+                    "error",
+                    Some(&last_err),
+                );
+                return None;
+            };
+
+            if let Err(e) = writer.write_all(&seg_bytes).await {
+                let msg = format!("Download write error: {e}");
+                Self::record_download_state(
+                    progress,
+                    storage,
+                    app,
+                    id,
+                    downloaded_bytes,
+                    est_total_bytes,
+                    0,
+                    "error",
+                    Some(&msg),
+                );
+                return None;
+            }
+
+            let len = seg_bytes.len() as u64;
+            downloaded_bytes += len;
+            bytes_since_calc += len;
+
+            let completed_segments = (idx + 1) as f64;
+            est_total_bytes = if idx + 1 >= total_segments {
+                downloaded_bytes
+            } else {
+                ((downloaded_bytes as f64 / completed_segments) * total_segments as f64)
+                    .round() as u64
+            }
+            .max(downloaded_bytes);
+
+            if last_emit_time.elapsed() >= Duration::from_millis(350) || idx + 1 == total_segments {
+                let elapsed = speed_calc_time.elapsed().as_secs_f64().max(0.05);
+                let current_speed = (bytes_since_calc as f64 / elapsed) as u64;
+                speed_calc_time = Instant::now();
+                bytes_since_calc = 0;
+                last_emit_time = Instant::now();
+
+                let _ = tokio::fs::write(&seg_state_path, (idx + 1).to_string()).await;
+                {
+                    let mut p_guard = progress.lock().unwrap();
+                    if let Some(p) = p_guard.get_mut(id) {
+                        p.downloaded_bytes = downloaded_bytes;
+                        p.total_bytes = est_total_bytes;
+                        p.speed_bytes_sec = current_speed;
+                        p.status = "downloading".to_string();
+                    }
+                }
+                let _ = app.emit(
+                    "download://progress",
+                    serde_json::json!({
+                        "id": id,
+                        "downloaded_bytes": downloaded_bytes,
+                        "total_bytes": est_total_bytes,
+                        "speed_bytes_sec": current_speed,
+                        "status": "downloading",
+                    }),
+                );
+            }
+
+            if last_db_save.elapsed() >= Duration::from_secs(2) {
+                last_db_save = Instant::now();
+                let _ = tokio::fs::write(&seg_state_path, (idx + 1).to_string()).await;
+                let _ = storage.update_download_progress(
+                    id,
+                    downloaded_bytes,
+                    est_total_bytes,
+                    "downloading",
+                    None,
+                );
+            }
+        }
+
+        if let Err(e) = writer.flush().await {
+            let msg = format!("Download flush error: {e}");
+            Self::record_download_state(
+                progress,
+                storage,
+                app,
+                id,
+                downloaded_bytes,
+                downloaded_bytes,
+                0,
+                "error",
+                Some(&msg),
+            );
+            return None;
+        }
+        drop(writer);
+        Some(downloaded_bytes)
+    }
+
     async fn run_download_task(
         item: DownloadItem,
         client: reqwest::Client,
@@ -453,21 +953,41 @@ impl DownloadManager {
         let id = item.id.clone();
         let temp_path = PathBuf::from(&item.temp_path);
         let final_path = PathBuf::from(&item.file_path);
+        let seg_state_path = PathBuf::from(format!("{}.seg", item.temp_path));
+        let is_hls = item.stream_url.to_ascii_lowercase().contains(".m3u8");
 
         if let Some(parent) = temp_path.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
         }
 
-        // Check existing .part bytes for HTTP Range request resume
         let mut existing_bytes = tokio::fs::metadata(&temp_path)
             .await
             .map(|m| m.len())
             .unwrap_or(0);
 
-        let mut retry_count = 0;
-        const MAX_RETRIES: u32 = 3;
+        let success = if is_hls {
+            match Self::run_hls_download(
+                &item,
+                &client,
+                &storage,
+                &progress,
+                &abort_rx,
+                &app,
+                &temp_path,
+            )
+            .await
+            {
+                Some(bytes) => {
+                    existing_bytes = bytes;
+                    true
+                }
+                None => false,
+            }
+        } else {
+            let mut retry_count = 0;
+            const MAX_RETRIES: u32 = 3;
 
-        let success = loop {
+            loop {
             if *abort_rx.borrow() {
                 {
                     let mut p_guard = progress.lock().unwrap();
@@ -768,6 +1288,7 @@ impl DownloadManager {
                     break false;
                 }
             }
+            }
         };
 
         // Always remove token on task exit
@@ -782,21 +1303,62 @@ impl DownloadManager {
                 p_guard.remove(&id);
             }
 
-            // Rename .part file to final .mp4
-            if let Err(e) = tokio::fs::rename(&temp_path, &final_path).await {
-                eprintln!("Failed to rename part file: {e}");
+            let mut moved_ok = false;
+            if is_hls {
+                // Remux concatenated MPEG-TS segments into faststart MP4 if ffmpeg is available
+                let temp_str = temp_path.to_string_lossy().to_string();
+                let final_str = final_path.to_string_lossy().to_string();
+                let ffmpeg_res = tokio::process::Command::new("ffmpeg")
+                    .args([
+                        "-y",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        &temp_str,
+                        "-c",
+                        "copy",
+                        "-movflags",
+                        "+faststart",
+                        &final_str,
+                    ])
+                    .status()
+                    .await;
+                if matches!(ffmpeg_res, Ok(st) if st.success())
+                    && tokio::fs::metadata(&final_path)
+                        .await
+                        .map(|m| m.len() > 0)
+                        .unwrap_or(false)
+                {
+                    let _ = tokio::fs::remove_file(&temp_path).await;
+                    moved_ok = true;
+                }
+            }
+
+            if !moved_ok {
+                if let Err(e) = tokio::fs::rename(&temp_path, &final_path).await {
+                    eprintln!("Failed to finalize download file: {e}");
+                    let _ = storage.update_download_progress(
+                        &id,
+                        existing_bytes,
+                        existing_bytes,
+                        "error",
+                        Some("Failed to rename completed file"),
+                    );
+                } else {
+                    moved_ok = true;
+                }
+            }
+
+            if moved_ok {
+                let _ = tokio::fs::remove_file(&seg_state_path).await;
+                let final_size = tokio::fs::metadata(&final_path)
+                    .await
+                    .map(|m| m.len())
+                    .unwrap_or(existing_bytes);
                 let _ = storage.update_download_progress(
                     &id,
-                    existing_bytes,
-                    existing_bytes,
-                    "error",
-                    Some("Failed to rename completed file"),
-                );
-            } else {
-                let _ = storage.update_download_progress(
-                    &id,
-                    existing_bytes,
-                    existing_bytes,
+                    final_size,
+                    final_size,
                     "completed",
                     None,
                 );
@@ -813,8 +1375,8 @@ impl DownloadManager {
                     "download://progress",
                     serde_json::json!({
                         "id": &id,
-                        "downloaded_bytes": existing_bytes,
-                        "total_bytes": existing_bytes,
+                        "downloaded_bytes": final_size,
+                        "total_bytes": final_size,
                         "speed_bytes_sec": 0,
                         "status": "completed",
                     }),
@@ -841,5 +1403,63 @@ impl DownloadManager {
 
         // Trigger next queued download!
         Self::spawn_check_next(storage, tokens, progress, client, app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_hls_master_variants, parse_hls_media_segments, select_hls_variant};
+    use url::Url;
+
+    #[test]
+    fn test_parse_hls_master_variants_and_select() {
+        let base = Url::parse("https://s30.hdvbua.pro/media2/hls/index.m3u8").unwrap();
+        let master = "\
+#EXTM3U
+#EXT-X-STREAM-INF:RESOLUTION=1920x796,BANDWIDTH=2128000
+https://s30.hdvbua.pro/media2/1080/index.m3u8
+#EXT-X-STREAM-INF:RESOLUTION=1280x530,BANDWIDTH=1096000
+https://s30.hdvbua.pro/media2/720/index.m3u8
+#EXT-X-STREAM-INF:RESOLUTION=854x354,BANDWIDTH=714000
+480/index.m3u8
+";
+        let variants = parse_hls_master_variants(master, &base);
+        assert_eq!(variants.len(), 3);
+        assert_eq!(variants[2].url, "https://s30.hdvbua.pro/media2/hls/480/index.m3u8");
+
+        // Widescreen 1920x796 matches "1080p"
+        let picked_1080 = select_hls_variant(&variants, "1080p").unwrap();
+        assert_eq!(picked_1080.width, 1920);
+        assert_eq!(picked_1080.url, "https://s30.hdvbua.pro/media2/1080/index.m3u8");
+
+        // "720p" picks 1280x530
+        let picked_720 = select_hls_variant(&variants, "720p").unwrap();
+        assert_eq!(picked_720.width, 1280);
+
+        // "Auto" falls back to highest resolution/bandwidth
+        let picked_auto = select_hls_variant(&variants, "Auto").unwrap();
+        assert_eq!(picked_auto.width, 1920);
+    }
+
+    #[test]
+    fn test_parse_hls_media_segments() {
+        let base = Url::parse("https://s30.hdvbua.pro/media2/1080/index.m3u8").unwrap();
+        let playlist = "\
+#EXTM3U
+#EXT-X-VERSION:3
+#EXTINF:5.17,
+segment1.ts
+#EXTINF:4.96,
+/media2/1080/segment2.ts
+#EXT-X-ENDLIST
+";
+        let segs = parse_hls_media_segments(playlist, &base);
+        assert_eq!(
+            segs,
+            vec![
+                "https://s30.hdvbua.pro/media2/1080/segment1.ts",
+                "https://s30.hdvbua.pro/media2/1080/segment2.ts",
+            ]
+        );
     }
 }

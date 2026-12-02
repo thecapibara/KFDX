@@ -772,6 +772,69 @@ pub async fn get_stream(
     Err("Потоки відтворення недоступні для обраного перекладу".to_string())
 }
 
+fn collect_cached_episodes(
+    cache: &std::collections::HashMap<String, StreamData>,
+    prefix: &str,
+) -> Vec<(i32, i32, StreamData)> {
+    let mut entries = Vec::new();
+    for (k, v) in cache {
+        if let Some(rest) = k.strip_prefix(prefix) {
+            let mut parts = rest.split('|');
+            if let (Some(s_str), Some(e_str), None) = (parts.next(), parts.next(), parts.next()) {
+                if let (Ok(s_num), Ok(e_num)) = (s_str.parse::<i32>(), e_str.parse::<i32>()) {
+                    entries.push((s_num, e_num, v.clone()));
+                }
+            }
+        }
+    }
+    entries
+}
+
+fn build_episodes_from_cache(
+    cache: &std::collections::HashMap<String, StreamData>,
+    media_id: &str,
+    translator_id: &str,
+) -> Option<EpisodesData> {
+    let full_prefix = format!("{}|{}|", media_id, translator_id);
+    let mut entries = collect_cached_episodes(cache, &full_prefix);
+    if entries.is_empty() {
+        let short_prefix = format!("{}|", translator_id);
+        entries = collect_cached_episodes(cache, &short_prefix);
+    }
+    if entries.is_empty() {
+        return None;
+    }
+
+    entries.sort_by_key(|(s, e, _)| (*s, *e));
+    entries.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+
+    let mut seasons = Vec::new();
+    let mut seen_seasons = std::collections::HashSet::new();
+    let mut episodes = Vec::with_capacity(entries.len());
+
+    for (s_num, e_num, _) in &entries {
+        if seen_seasons.insert(*s_num) {
+            seasons.push(SeasonTab {
+                id: s_num.to_string(),
+                title: format!("{} сезон", s_num),
+            });
+        }
+        episodes.push(EpisodeTab {
+            season_id: s_num.to_string(),
+            episode_id: e_num.to_string(),
+            title: format!("Серія {}", e_num),
+        });
+    }
+
+    let first_stream = entries.into_iter().next().map(|(_, _, stream)| stream);
+
+    Some(EpisodesData {
+        seasons,
+        episodes,
+        stream_data: first_stream,
+    })
+}
+
 #[tauri::command]
 pub async fn get_episodes(
     state: State<'_, AppState>,
@@ -779,6 +842,16 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
+    {
+        let cache = state.stream_cache.read().await;
+        if let Some(mut cached) = build_episodes_from_cache(&cache, &media_id, &translator_id) {
+            if let Some(ref mut s) = cached.stream_data {
+                crate::stream_proxy::wrap_stream_data(s);
+            }
+            return Ok(cached);
+        }
+    }
+
     let (det, streams_map) = fetch_provider_details(&state.client, &referer_url).await?;
     {
         let mut cache = state.stream_cache.write().await;
@@ -786,6 +859,13 @@ pub async fn get_episodes(
             cache.insert(format!("{}|{}", det.id, k), v.clone());
             cache.insert(k.clone(), v.clone());
         }
+    }
+
+    if let Some(mut built) = build_episodes_from_cache(&streams_map, &det.id, &translator_id) {
+        if let Some(ref mut s) = built.stream_data {
+            crate::stream_proxy::wrap_stream_data(s);
+        }
+        return Ok(built);
     }
 
     let mut first_stream = streams_map
@@ -798,7 +878,6 @@ pub async fn get_episodes(
         crate::stream_proxy::wrap_stream_data(s);
     }
 
-    let _ = media_id;
     Ok(EpisodesData {
         seasons: det.seasons,
         episodes: det.episodes,
@@ -1315,18 +1394,61 @@ pub fn is_tiling_wm() -> bool {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
-    use super::resolve_appimage_path;
+    use super::build_episodes_from_cache;
+    use crate::parser::{StreamData, StreamQuality};
+    use std::collections::HashMap;
 
     #[test]
+    fn test_build_episodes_from_cache_filters_by_translator_and_sorts() {
+        let mk_stream = |url: &str| StreamData {
+            qualities: vec![StreamQuality {
+                label: "1080p".to_string(),
+                hls_url: Some(url.to_string()),
+                mp4_url: None,
+            }],
+            subtitles: vec![],
+            default_quality: "1080p".to_string(),
+            thumbnails: None,
+            is_premium: false,
+            cdn_host: None,
+            cdn_ping_ms: None,
+        };
+
+        let mut cache = HashMap::new();
+        cache.insert("en-100|eneyida:0|1|2".to_string(), mk_stream("https://a.test/en_s1e2.m3u8"));
+        cache.insert("en-100|eneyida:0|1|1".to_string(), mk_stream("https://a.test/en_s1e1.m3u8"));
+        cache.insert("en-100|uaserials:1|2|1".to_string(), mk_stream("https://b.test/ua_s2e1.m3u8"));
+        cache.insert("en-100|uaserials:1|1|10".to_string(), mk_stream("https://b.test/ua_s1e10.m3u8"));
+        cache.insert("en-100|uaserials:1|1|2".to_string(), mk_stream("https://b.test/ua_s1e2.m3u8"));
+
+        let ua_data = build_episodes_from_cache(&cache, "en-100", "uaserials:1").unwrap();
+        assert_eq!(ua_data.seasons.len(), 2);
+        assert_eq!(ua_data.seasons[0].id, "1");
+        assert_eq!(ua_data.seasons[1].id, "2");
+        assert_eq!(ua_data.episodes.len(), 3);
+        assert_eq!(ua_data.episodes[0].season_id, "1");
+        assert_eq!(ua_data.episodes[0].episode_id, "2");
+        assert_eq!(ua_data.episodes[1].season_id, "1");
+        assert_eq!(ua_data.episodes[1].episode_id, "10");
+        assert_eq!(ua_data.episodes[2].season_id, "2");
+        assert_eq!(ua_data.episodes[2].episode_id, "1");
+        assert_eq!(
+            ua_data.stream_data.unwrap().qualities[0].hls_url.as_deref(),
+            Some("https://b.test/ua_s1e2.m3u8")
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn test_resolve_appimage_path() {
-        assert_eq!(resolve_appimage_path(None), None);
-        assert_eq!(resolve_appimage_path(Some("   ")), None);
-        assert_eq!(resolve_appimage_path(Some("/non/existent/UDX.AppImage")), None);
+        assert_eq!(super::resolve_appimage_path(None), None);
+        assert_eq!(super::resolve_appimage_path(Some("   ")), None);
+        assert_eq!(super::resolve_appimage_path(Some("/non/existent/UDX.AppImage")), None);
 
         let exe = std::env::current_exe().unwrap();
-        let resolved = resolve_appimage_path(exe.to_str());
+        let resolved = super::resolve_appimage_path(exe.to_str());
         assert_eq!(resolved, Some(exe));
     }
 }
