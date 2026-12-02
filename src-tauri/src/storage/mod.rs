@@ -489,15 +489,20 @@ impl Storage {
         if trimmed.is_empty() || (trimmed_id.is_empty() && trimmed_url.is_empty()) {
             return Ok(());
         }
+        let upgrade_uafix = !trimmed.to_lowercase().contains("uafix.");
+        let cond = if upgrade_uafix {
+            "(poster_url IS NULL OR TRIM(poster_url) = '' OR LOWER(poster_url) LIKE '%uafix.%')"
+        } else {
+            "(poster_url IS NULL OR TRIM(poster_url) = '')"
+        };
         let conn = self.conn.lock().unwrap();
-        let _ = conn.execute(
-            "UPDATE watch_progress SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND (poster_url IS NULL OR TRIM(poster_url) = '')",
-            params![trimmed, trimmed_id, trimmed_url],
-        );
-        let _ = conn.execute(
-            "UPDATE bookmarks SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND (poster_url IS NULL OR TRIM(poster_url) = '')",
-            params![trimmed, trimmed_id, trimmed_url],
-        );
+        for table in ["watch_progress", "bookmarks"] {
+            let sql = format!(
+                "UPDATE {} SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND {}",
+                table, cond
+            );
+            let _ = conn.execute(&sql, params![trimmed, trimmed_id, trimmed_url]);
+        }
         Ok(())
     }
 
