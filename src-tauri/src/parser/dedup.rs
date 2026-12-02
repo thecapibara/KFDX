@@ -200,6 +200,13 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             if existing.series_info.is_none() && card.series_info.is_some() {
                 existing.series_info = card.series_info;
             }
+            let existing_weak_poster = existing.poster.trim().is_empty()
+                || existing.poster.to_lowercase().contains("uafix.");
+            let incoming_better_poster = !card.poster.trim().is_empty()
+                && !card.poster.to_lowercase().contains("uafix.");
+            if existing_weak_poster && incoming_better_poster {
+                existing.poster = card.poster;
+            }
             if card.misc_info.len() > existing.misc_info.len() {
                 existing.misc_info = card.misc_info;
             }
@@ -775,5 +782,35 @@ mod tests {
         assert_eq!(ranked[2].id, "uf-hp3");
         assert_eq!(ranked[3].id, "uf-hp2");
         assert_eq!(ranked[4].id, "at-noise");
+    }
+
+    #[test]
+    fn test_dedup_prefers_vertical_poster_over_uafix_thumbnail() {
+        let mut uf_card = make_card(
+            "uf-sword",
+            "https://uafix.net/anime/reincarnated-as-a-sword/",
+            "Моє переродження в меч",
+            "Reincarnated as a Sword",
+            None,
+        );
+        uf_card.poster = "https://uafix.net/uploads/posts/2026-01/banner.jpg".to_string();
+        uf_card.entity_type = "Аніме".to_string();
+
+        let mut at_card = make_card(
+            "at-sword",
+            "https://anitube.in.ua/5000-sword.html",
+            "Моє переродження в меч",
+            "2026",
+            None,
+        );
+        at_card.poster = "https://anitube.in.ua/uploads/mini/full-news-poster/sword.jpg".to_string();
+        at_card.entity_type = "Аніме".to_string();
+
+        let deduped = deduplicate_cards(vec![uf_card, at_card]);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(
+            deduped[0].poster,
+            "https://anitube.in.ua/uploads/mini/full-news-poster/sword.jpg"
+        );
     }
 }
