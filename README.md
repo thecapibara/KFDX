@@ -123,3 +123,9 @@ See [docs/SPEC.md](docs/SPEC.md) and [docs/TASKS.md](docs/TASKS.md) for architec
 ## ⚠️ Disclaimer
 
 **UDX** is an unofficial, open-source third-party desktop client created strictly for educational and personal use. It is not affiliated with, endorsed by, or connected to **Eneyida**, **UASerials**, **UAFLIX**, or **AniTube**. The application does **not** host, store, or distribute copyrighted content — all metadata and media streams are fetched directly from publicly accessible websites.
+
+---
+
+## 📄 License
+
+Distributed under the **GNU General Public License v3.0** (`GPL-3.0-only`). See [LICENSE](LICENSE) for full details.

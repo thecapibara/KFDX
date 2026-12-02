@@ -3,6 +3,7 @@ name = "udx"
 version = "1.2.0"
 description = "UDX Ukrainian Cinema Streaming Desktop Client"
 authors = ["justgl"]
+license = "GPL-3.0-only"
 edition = "2021"
 
 [lib]
