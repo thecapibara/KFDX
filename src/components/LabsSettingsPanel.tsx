@@ -5,7 +5,6 @@ import {
   Sparkles,
   Sun,
   SkipForward,
-  Mic,
   BatteryCharging,
   RotateCcw,
   ShieldCheck,
@@ -15,7 +14,6 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { playHoverSound } from "../services/sound";
-import { unlockSharedAudioContext } from "../utils/dialogueEnhancer";
 import {
   useLabsSettings,
   updateLabsSettings,
@@ -453,47 +451,6 @@ export const LabsSettingsPanel: React.FC = () => {
             </button>
           </div>
 
-          {/* Dialogue Boost 2.0 */}
-          <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/10 flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 flex-shrink-0 mt-0.5">
-                <Mic className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h4 className="text-xs font-bold text-white">Чіткі діалоги 2.0</h4>
-                  <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 text-[9px] font-bold">
-                    Safe DSP
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
-                  Підсилює тиху мову (+6.5 дБ) та стискає вибухи зі збереженням стерео
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={raw.dialogueBoost}
-              onClick={() => {
-                const next = !raw.dialogueBoost;
-                if (next) unlockSharedAudioContext();
-                updateLabsSettings({ dialogueBoost: next });
-                playHoverSound();
-              }}
-              className={cn(
-                "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 mt-0.5",
-                raw.dialogueBoost ? "bg-rose-600" : "bg-zinc-700"
-              )}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200",
-                  raw.dialogueBoost ? "translate-x-5" : "translate-x-0"
-                )}
-              />
-            </button>
-          </div>
         </div>
 
         {/* CARD 4: Smart Intro Skip */}

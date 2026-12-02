@@ -36,8 +36,6 @@ export interface LabsSettings {
   smartVibrance: boolean;
   /** WebVTT sprite perceptual dHash intro detection + manual season memory */
   introSkip: IntroSkipMode;
-  /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
-  dialogueBoost: boolean;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -55,7 +53,6 @@ export interface EffectiveLabsState {
   hdrToneMap: boolean;
   smartVibrance: boolean;
   introSkip: IntroSkipMode;
-  dialogueBoost: boolean;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -70,7 +67,6 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   hdrToneMap: false,
   smartVibrance: false,
   introSkip: "off",
-  dialogueBoost: false,
   ecoMode: "off",
 };
 
@@ -112,7 +108,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     hdrToneMap: Boolean(input.hdrToneMap),
     smartVibrance: Boolean(input.smartVibrance),
     introSkip,
-    dialogueBoost: Boolean(input.dialogueBoost),
     ecoMode,
   };
 }
@@ -215,7 +210,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       hdrToneMap: false,
       smartVibrance: false,
       introSkip: "off",
-      dialogueBoost: false,
     };
   }
 
@@ -236,7 +230,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     introSkip: raw.introSkip,
-    dialogueBoost: raw.dialogueBoost,
   };
 }
 
@@ -263,7 +256,6 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     hdrToneMap: true,
     smartVibrance: true,
     introSkip: "button",
-    dialogueBoost: false,
     ecoMode: "auto_battery",
   });
 }
@@ -289,7 +281,6 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.introSkip !== "off") count++;
-  if (state.dialogueBoost) count++;
   if (state.raw.ecoMode !== "off") count++;
   return count;
 }

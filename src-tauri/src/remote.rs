@@ -22,7 +22,6 @@ pub struct RemotePlaybackState {
     pub duration_sec: f64,
     pub volume: f64,
     pub muted: bool,
-    pub audio_preset: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -376,17 +375,6 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="card">
-    <div class="label">Аудіо-пресет (Еквалайзер)</div>
-    <div class="eq-row" id="eqRow">
-      <button class="eq-btn" data-eq="off" onclick="cmd('set_audio_preset', null, 'off')">Станд.</button>
-      <button class="eq-btn" data-eq="dialogue" onclick="cmd('set_audio_preset', null, 'dialogue')">Діалоги</button>
-      <button class="eq-btn" data-eq="cinema" onclick="cmd('set_audio_preset', null, 'cinema')">Кіно</button>
-      <button class="eq-btn" data-eq="night" onclick="cmd('set_audio_preset', null, 'night')">Ніч</button>
-      <button class="eq-btn" data-eq="headphones" onclick="cmd('set_audio_preset', null, 'headphones')">Навушн.</button>
-    </div>
-  </div>
-
   <div class="grid2">
     <button class="btn-sm" onclick="cmd('seek_delta', -30)">⏪ -30с</button>
     <button class="btn-sm" onclick="cmd('toggle_fullscreen')">⛶ На весь екран</button>
@@ -445,9 +433,6 @@ async function poll() {
       $('volVal').textContent = (s.muted ? 0 : vp) + '%';
     }
     $('muteBtn').textContent = s.muted || s.volume === 0 ? '🔇' : '🔊';
-    document.querySelectorAll('.eq-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.eq === (s.audio_preset || 'off'));
-    });
   } catch {
     $('dot').style.background = '#ef4444';
     $('statusPill').textContent = 'Немає зв\'язку';

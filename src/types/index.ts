@@ -39,7 +39,6 @@ export interface RemotePlaybackState {
   duration_sec: number;
   volume: number;
   muted: boolean;
-  audio_preset: string;
 }
 
 export interface RemoteCommandEvent {
