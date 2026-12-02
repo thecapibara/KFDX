@@ -67,11 +67,21 @@ struct EncryptedTag {
 }
 
 #[derive(Debug, Deserialize)]
+struct PlayerTabEpisode {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    url: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct PlayerTab {
     #[serde(rename = "tabName", default)]
     tab_name: String,
     #[serde(default)]
     url: String,
+    #[serde(default)]
+    episodes: Vec<PlayerTabEpisode>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -909,7 +919,7 @@ impl UaserialsParser {
             info_table,
             default_dub,
             related,
-            embed_urls,
+            embed_targets,
         ) = {
             let doc = Html::parse_document(&html);
 
@@ -995,7 +1005,8 @@ impl UaserialsParser {
                 .take(12)
                 .collect::<Vec<_>>();
 
-            let mut embed_urls: Vec<String> = Vec::new();
+            let mut embed_targets: Vec<(Option<String>, String)> = Vec::new();
+            let mut seen_urls: std::collections::HashSet<String> = std::collections::HashSet::new();
             if let Some(ctrl) = doc.select(&PLAYER_CONTROL_SEL).next() {
                 for attr in ["data-tag1", "data-tag2"] {
                     if let Some(raw_tag) = ctrl.value().attr(attr) {
@@ -1008,8 +1019,24 @@ impl UaserialsParser {
                                     }
                                     if !tab.url.trim().is_empty() {
                                         let norm = Self::normalize_url(&tab.url, UASERIALS_BASE);
-                                        if !embed_urls.contains(&norm) {
-                                            embed_urls.push(norm);
+                                        if seen_urls.insert(norm.clone()) {
+                                            embed_targets.push((None, norm));
+                                        }
+                                    }
+                                    for ep in tab.episodes {
+                                        let low_ep = ep.title.to_lowercase();
+                                        if low_ep.contains("трейлер") || low_ep.contains("trailer") {
+                                            continue;
+                                        }
+                                        if !ep.url.trim().is_empty() {
+                                            let norm = Self::normalize_url(&ep.url, UASERIALS_BASE);
+                                            if seen_urls.insert(norm.clone()) {
+                                                let dub = {
+                                                    let t = ep.title.trim();
+                                                    if t.is_empty() { None } else { Some(t.to_string()) }
+                                                };
+                                                embed_targets.push((dub, norm));
+                                            }
                                         }
                                     }
                                 }
@@ -1029,7 +1056,7 @@ impl UaserialsParser {
                 info_table,
                 default_dub,
                 related,
-                embed_urls,
+                embed_targets,
             )
         };
 
@@ -1039,17 +1066,65 @@ impl UaserialsParser {
         let mut initial_streams: Option<StreamData> = None;
         let mut streams_map: HashMap<String, StreamData> = HashMap::new();
 
-        for emb_url in embed_urls {
+        for (dub_label, emb_url) in embed_targets.into_iter().take(8) {
             if let Ok(emb_html) = client.get_html(&emb_url, Some(UASERIALS_BASE)).await {
-                if let Some((trs, seas, eps, map, def)) =
-                    Self::parse_tortuga_embed(&emb_html, default_dub.as_deref())
-                {
-                    translators = trs;
-                    seasons = seas;
-                    episodes = eps;
-                    streams_map = map;
-                    initial_streams = def;
-                    break;
+                if let Some((trs, seas, eps, map, def)) = Self::parse_tortuga_embed(
+                    &emb_html,
+                    dub_label.as_deref().or(default_dub.as_deref()),
+                ) {
+                    if !seas.is_empty() {
+                        translators = trs;
+                        seasons = seas;
+                        episodes = eps;
+                        streams_map = map;
+                        initial_streams = def;
+                        break;
+                    }
+
+                    for tr in trs {
+                        let old_prefix = format!("{}|", tr.id);
+                        let matching_entries: Vec<(String, StreamData)> = map
+                            .iter()
+                            .filter(|(k, _)| k.starts_with(&old_prefix))
+                            .map(|(k, v)| (k[old_prefix.len()..].to_string(), v.clone()))
+                            .collect();
+                        let sample_hls = matching_entries
+                            .first()
+                            .and_then(|(_, st)| st.qualities.first())
+                            .and_then(|q| q.hls_url.as_deref());
+                        let dup_name = translators
+                            .iter()
+                            .any(|t| t.name.eq_ignore_ascii_case(tr.name.trim()));
+                        let dup_hls = sample_hls.is_some_and(|hls| {
+                            streams_map.values().any(|st| {
+                                st.qualities
+                                    .iter()
+                                    .any(|q| q.hls_url.as_deref() == Some(hls))
+                            })
+                        });
+                        if dup_name && dup_hls {
+                            continue;
+                        }
+
+                        let new_tid = format!("uas:{}", translators.len());
+                        let is_active = translators.is_empty();
+                        translators.push(Translator {
+                            id: new_tid.clone(),
+                            name: tr.name,
+                            language: tr.language,
+                            is_active,
+                            is_premium: tr.is_premium,
+                        });
+                        for (rest, st) in matching_entries {
+                            streams_map.insert(format!("{}|{}", new_tid, rest), st);
+                        }
+                        if initial_streams.is_none() {
+                            initial_streams = streams_map
+                                .get(&format!("{}|1|1", new_tid))
+                                .cloned()
+                                .or_else(|| def.clone());
+                        }
+                    }
                 }
             }
         }
@@ -1278,5 +1353,27 @@ mod tests {
             ser_det.seasons.len(),
             ser_streams.len()
         );
+    }
+
+    #[test]
+    fn test_parse_uaserials_player_tab_with_episodes_array() {
+        let json = r#"[
+            {
+                "tabName": "Плеєр",
+                "autoswitch": false,
+                "episodes": [
+                    {"title": "1+1", "url": "https://tortuga.tw/vod/5775"},
+                    {"title": "Новий канал", "url": "https://tortuga.tw/vod/133067"},
+                    {"title": "Дубляж", "url": "https://tortuga.tw/vod/133066"}
+                ]
+            },
+            {"tabName": "Трейлер", "url": "https://tortuga.tw/vod/5774"}
+        ]"#;
+        let tabs: Vec<PlayerTab> = serde_json::from_str(json).expect("parse PlayerTab array");
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].episodes.len(), 3);
+        assert_eq!(tabs[0].episodes[0].title, "1+1");
+        assert_eq!(tabs[0].episodes[2].url, "https://tortuga.tw/vod/133066");
+        assert_eq!(tabs[1].url, "https://tortuga.tw/vod/5774");
     }
 }

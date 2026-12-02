@@ -302,5 +302,19 @@ mod tests {
         let corr = suggest_typo_corrections(&client, &tmdb, "Ганстер").await;
         println!("Fuzzy 'Ганстер' -> {:?}", corr);
         assert!(corr.iter().any(|c| c.to_lowercase().contains("гангстер")));
+
+        let (ha_det, ha_streams) = crate::parser::uaserials::UaserialsParser::get_details_with_streams(
+            &client,
+            "https://uaserials.com/1693-sam-udoma-film1990.html",
+        )
+        .await
+        .expect("Home Alone 1990 on UASerials");
+        println!(
+            "UASerials 'Сам удома' translators={} streams={}",
+            ha_det.translators.len(),
+            ha_streams.len()
+        );
+        assert!(ha_det.translators.len() >= 2);
+        assert!(ha_det.initial_streams.is_some());
     }
 }

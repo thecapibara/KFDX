@@ -896,7 +896,7 @@ pub async fn get_media_details(
 
     // Fetch primary + alternative providers concurrently (capped at 4s per alt source)
     let mut join_set = tokio::task::JoinSet::new();
-    for (idx, alt_url) in effective_alts.into_iter().enumerate() {
+    for (idx, alt_url) in effective_alts.iter().cloned().enumerate() {
         let alt_client = Arc::clone(&state.client);
         join_set.spawn(async move {
             let res = tokio::time::timeout(
@@ -925,40 +925,168 @@ pub async fn get_media_details(
     let (primary_res, alt_results) = tokio::join!(primary_fut, alts_fut);
     let (mut details, mut all_streams, mut all_lazy) = primary_res?;
 
+fn merge_alt_provider_details(
+    details: &mut MediaDetails,
+    all_streams: &mut std::collections::HashMap<String, StreamData>,
+    all_lazy: &mut std::collections::HashMap<String, String>,
+    alt_det: MediaDetails,
+    alt_streams: std::collections::HashMap<String, StreamData>,
+    alt_lazy: std::collections::HashMap<String, String>,
+) {
+    for mut tr in alt_det.translators {
+        tr.is_active = false;
+        if !details.translators.iter().any(|t| t.id == tr.id) {
+            details.translators.push(tr);
+        }
+    }
+    if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
+        details.seasons = alt_det.seasons;
+    }
+    if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
+        details.episodes = alt_det.episodes;
+    }
+    if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
+        details.poster = alt_det.poster;
+    }
+    if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
+        details.high_res_poster = alt_det.high_res_poster;
+    }
+    if details.orig_title.is_none() && alt_det.orig_title.is_some() {
+        details.orig_title = alt_det.orig_title;
+    }
+    if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
+        details.imdb_rating = alt_det.imdb_rating;
+    }
+    if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
+        details.description = alt_det.description;
+    }
+    if details.initial_streams.is_none() {
+        details.initial_streams = alt_det.initial_streams;
+    }
+    all_streams.extend(alt_streams);
+    all_lazy.extend(alt_lazy);
+}
+
     // Merge translators & streams across all linked provider URLs (Eneyida + UASerials + UAFLIX + AniTube)
     for (_, (alt_det, alt_streams, alt_lazy)) in alt_results {
-        for mut tr in alt_det.translators {
-            tr.is_active = false;
-            if !details.translators.iter().any(|t| t.id == tr.id) {
-                details.translators.push(tr);
+        merge_alt_provider_details(
+            &mut details,
+            &mut all_streams,
+            &mut all_lazy,
+            alt_det,
+            alt_streams,
+            alt_lazy,
+        );
+    }
+
+    // On-demand fallback if primary/known alts still yield zero playable streams (e.g. direct card without alt_urls)
+    if details.translators.is_empty() || details.initial_streams.is_none() {
+        let year_hint = details
+            .info_table
+            .iter()
+            .find(|(k, _)| {
+                let low = k.to_lowercase();
+                low.contains("рік") || low.contains("дата") || low.contains("год")
+            })
+            .map(|(_, v)| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let misc_info = match (&year_hint, &details.orig_title) {
+            (Some(y), Some(o)) => format!("{} • {}", y, o),
+            (Some(y), None) => y.clone(),
+            (None, Some(o)) => o.clone(),
+            (None, None) => String::new(),
+        };
+
+        let synthetic_card = MediaCard {
+            id: details.id.clone(),
+            url: details.url.clone(),
+            title: details.title.clone(),
+            poster: details.poster.clone(),
+            entity_type: if details.seasons.is_empty() {
+                "Фільм".to_string()
+            } else {
+                "Серіал".to_string()
+            },
+            series_info: None,
+            misc_info,
+            rating: details.imdb_rating.clone(),
+            alt_urls: vec![],
+        };
+
+        let mut search_pool = Vec::new();
+        if let Ok(found) = tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            search_all_providers(&state.client, &details.title),
+        )
+        .await
+        {
+            search_pool.extend(found);
+        }
+        if let Some(ref orig) = details.orig_title {
+            if search_pool.is_empty() && !orig.trim().is_empty() {
+                if let Ok(found) = tokio::time::timeout(
+                    std::time::Duration::from_secs(4),
+                    search_all_providers(&state.client, orig),
+                )
+                .await
+                {
+                    search_pool.extend(found);
+                }
             }
         }
-        if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
-            details.seasons = alt_det.seasons;
+
+        if !search_pool.is_empty() {
+            let mut combined = Vec::with_capacity(search_pool.len() + 1);
+            combined.push(synthetic_card);
+            combined.extend(search_pool);
+            let deduped = crate::parser::dedup::deduplicate_cards(combined);
+            if let Some(matched) = deduped.into_iter().find(|c| c.url == details.url) {
+                let fallback_urls: Vec<String> = matched
+                    .alt_urls
+                    .into_iter()
+                    .filter(|u| !u.is_empty() && *u != details.url && !effective_alts.contains(u))
+                    .take(2)
+                    .collect();
+
+                if !fallback_urls.is_empty() {
+                    let mut fb_join = tokio::task::JoinSet::new();
+                    for (idx, alt_url) in fallback_urls.iter().cloned().enumerate() {
+                        let alt_client = Arc::clone(&state.client);
+                        fb_join.spawn(async move {
+                            let res = tokio::time::timeout(
+                                std::time::Duration::from_secs(4),
+                                fetch_provider_details(&alt_client, &alt_url),
+                            )
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok());
+                            (idx, res)
+                        });
+                    }
+                    let mut fb_results = Vec::new();
+                    while let Some(res) = fb_join.join_next().await {
+                        if let Ok((idx, Some(val))) = res {
+                            fb_results.push((idx, val));
+                        }
+                    }
+                    fb_results.sort_by_key(|(idx, _)| *idx);
+                    for (_, (alt_det, alt_streams, alt_lazy)) in fb_results {
+                        merge_alt_provider_details(
+                            &mut details,
+                            &mut all_streams,
+                            &mut all_lazy,
+                            alt_det,
+                            alt_streams,
+                            alt_lazy,
+                        );
+                    }
+                    effective_alts.extend(fallback_urls);
+                    effective_alts.truncate(3);
+                    let _ = state.storage.save_media_alt_urls(&item_url, &effective_alts);
+                }
+            }
         }
-        if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
-            details.episodes = alt_det.episodes;
-        }
-        if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
-            details.poster = alt_det.poster;
-        }
-        if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
-            details.high_res_poster = alt_det.high_res_poster;
-        }
-        if details.orig_title.is_none() && alt_det.orig_title.is_some() {
-            details.orig_title = alt_det.orig_title;
-        }
-        if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
-            details.imdb_rating = alt_det.imdb_rating;
-        }
-        if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
-            details.description = alt_det.description;
-        }
-        if details.initial_streams.is_none() {
-            details.initial_streams = alt_det.initial_streams;
-        }
-        all_streams.extend(alt_streams);
-        all_lazy.extend(alt_lazy);
     }
 
     crate::parser::dedup::disambiguate_translator_names(&mut details.translators);
