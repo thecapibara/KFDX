@@ -80,6 +80,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         etLow.includes("сериал") ||
         Boolean(slide.series_info) ||
         slide.url.includes("/series/") ||
+        slide.url.includes("/serials/") ||
+        slide.url.includes("anitube.") ||
         /-s(?:19|20)\d{2}\.html$/i.test(slide.url);
       const slideMediaType: "movie" | "tv" = isSlideSeries ? "tv" : "movie";
       const miscParts = (slide.misc_info || "")
@@ -89,7 +91,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       const extractedOrigTitle =
         (slide as any).orig_title ||
         miscParts.find((p) => /[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/.test(p)) ||
-        (slide.url.includes("uaserials.") || slide.url.includes("eneyida.")
+        (slide.url.includes("uaserials.") ||
+          slide.url.includes("eneyida.") ||
+          slide.url.includes("uafix.net") ||
+          slide.url.includes("anitube.")
           ? miscParts[0]
           : undefined);
       api

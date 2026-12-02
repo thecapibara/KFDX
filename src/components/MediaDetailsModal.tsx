@@ -179,6 +179,8 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       Boolean(media.entity_type?.toLowerCase().includes("серіал")) ||
       Boolean(media.entity_type?.toLowerCase().includes("сериал")) ||
       media.url.includes("/series/") ||
+      media.url.includes("/serials/") ||
+      media.url.includes("anitube.") ||
       /-s(?:19|20)\d{2}\.html$/i.test(media.url);
     const mediaType: "movie" | "tv" = isSer ? "tv" : "movie";
 
@@ -220,7 +222,9 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       Boolean(details.seasons && details.seasons.length > 0) ||
       Boolean(media?.entity_type?.toLowerCase().includes("серіал")) ||
       Boolean(media?.entity_type?.toLowerCase().includes("сериал")) ||
-      details.url.includes("/series/");
+      details.url.includes("/series/") ||
+      details.url.includes("/serials/") ||
+      details.url.includes("anitube.");
     const mediaType: "movie" | "tv" = isSer ? "tv" : "movie";
 
     api
