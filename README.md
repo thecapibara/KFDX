@@ -1,97 +1,125 @@
-# UDX. — Український десктопний стрімінг-клієнт
+# UDX. — Ukrainian Desktop Streaming Client
 
 <p align="center">
   <img src="assets/banner.jpg" width="100%" alt="UDX Hero Banner" />
 </p>
 
 <p align="center">
-  <b>Нативний кросплатформний клієнт для перегляду фільмів і серіалів українською з інтерфейсом у стилі Android TV / Apple TV.</b><br/>
-  Контент надходить одночасно з <b>Eneyida</b> і <b>UASerials</b> у рівному співвідношенні 1:1 — з об'єднанням дублікатів.<br/>
-  Зроблено на <b>Rust (Tauri v2)</b>, <b>React 19</b>, <b>TypeScript</b> і <b>Tailwind CSS</b>.
+  <b>Native cross-platform desktop client for watching movies, series, cartoons, and anime in Ukrainian with an Android TV / Apple TV inspired interface.</b><br/>
+  Aggregates <b>4 Ukrainian streaming providers</b> (<b>Eneyida</b>, <b>UASerials</b>, <b>UAFLIX</b>, and <b>AniTube</b>) in parallel with smart cross-provider deduplication.<br/>
+  Built with <b>Rust (Tauri v2)</b>, <b>React 19</b>, <b>TypeScript</b>, and <b>Tailwind CSS</b>.
 </p>
 
 ---
 
 > [!IMPORTANT]
-> **🇺🇦 Мова інтерфейсу:** застосунок повністю українською (`Українська`). Локалізація іншими мовами поки не планується.
+> **🇺🇦 Interface Language:** The application UI is entirely in **Ukrainian (`Українська`)**. Other UI localizations are not planned at this time.
 
 ---
 
-## ✨ Можливості
+## 📸 Screenshots
 
-- **Два джерела в тандемі**
-  - [Eneyida](https://eneyida.tv) і [UASerials](https://uaserials.com) мерджаться в одну стрічку: чергування 1:1, пошук і каталог разом.
-  - Розумна дедуплікація: той самий тайтл з обох сайтів показується однією карткою (за назвою, оригінальною назвою та роком).
-  - Якщо однакова озвучка є на обох сайтах, вона підписується `• Eneyida` / `• UASerials`; унікальні озвучки лишаються чистими.
-- **Інтерфейс у стилі Smart TV**
-  - Матова темна тема з акцентами, постери `2:3`, бейджі серій, hero-банер з TMDB-бекдропами, повноекранні сторінки релізів.
-  - Вибір озвучки, сезонів і серій; налаштування вигляду (акцентний колір, тема, стиль картки).
-- **Власний відеоплеєр (`HLS` + `MP4`)**
-  - Адаптивна якість: `Auto` та всі доступні роздільності (`1080p` / `720p` / `480p`…) з миттєвим перемиканням без перезапуску відео.
-  - Контекстне меню по ПКМ: озвучка, серії, якість, швидкість `0.25x–2x`, пропорції, субтитри, звук.
-  - **Звукові пресети:** Стандарт, Чіткі діалоги, Кінотеатр, Нічний режим, Навушники.
-  - **Інструменти:** A–B повтор (`L`), скріншот кадру (`S`), таймер сну, діагностика потоку (`I`), Turbo-буфер.
-  - **UDX Labs (експериментально):** шейдерне покращення відео, Smart Upscale, Frame Boost, Ambilight, HDR Tone Map, пропуск заставки, Еко-режим.
-- **3 режими вікна** (один постійний `<video>`)
-  1. Повний кінотеатральний режим.
-  2. Міні-плеєр у кутку застосунку.
-  3. Плаваюче вікно поверх усіх вікон (`PiP`) — з підтримкою Wayland.
-- **Локальні дані (SQLite)**
-  - Прогрес перегляду (озвучка, сезон, серія, секунда) → «Продовжити перегляд» на головній.
-  - Закладки з категоріями, завантаження для офлайн-перегляду.
-- **Мережа**
-  - Вбудований Rust-проксі для HLS/MP4/VTT (CORS для WebView), підтримка `HTTP` / `SOCKS5` проксі.
-  - Anti-bot сесія (Anubis PoW solver) з постійним cookie-jar.
-- **OTA-оновлення** через GitHub Releases цього репозиторію.
-- **Discord Rich Presence** — _у розробці_.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/home.jpg" alt="UDX Home and Continue Watching" /><br/>
+      <sub><b>Home, Hero Banner & Continue Watching</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/details.jpg" alt="UDX Release Details and Voiceover Picker" /><br/>
+      <sub><b>Release Details, TMDB Backdrop & Voiceovers</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/anime.jpg" alt="UDX Anime Catalog across 4 providers" /><br/>
+      <sub><b>Anime Catalog (4-Provider Tandem)</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player.jpg" alt="UDX Custom HLS Video Player" /><br/>
+      <sub><b>Custom HLS Video Player & Controls</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## ⌨️ Гарячі клавіші плеєра
+## ✨ Features
 
-| Клавіша | Дія |
+- **4-Provider Tandem & Smart Deduplication**
+  - Searches and browses **Eneyida**, **UASerials**, **UAFLIX**, and **AniTube** concurrently (~25,000–30,000 unique titles across movies, series, cartoons, and anime), interleaved round-robin.
+  - Cross-provider deduplication merges shared titles by Ukrainian title, original title, and release year while preferring clean vertical `2:3` posters over landscape thumbnails.
+  - Combines voiceovers/dubs from all matched providers inside each release page (tagging provider names only when dub titles collide), persists alternate URLs in SQLite for Continue Watching, and automatically falls back across providers if a primary page has zero streams.
+- **Typo-Tolerant Fuzzy Search**
+  - Automatic typo correction when direct queries return fewer than 3 hits (combining Google Suggest `hl=uk`, Ukrainian Wikipedia suggestions, TMDB search, and Unicode Levenshtein filtering), paired with relevance ranking.
+- **Smart TV Inspired Interface**
+  - OLED dark theme with customizable accent colors and card styles, `2:3` poster grids, 1080p TMDB hero & release backdrops, TMDB recommendations, and fullscreen release pages.
+  - Fast selectors for voiceovers, seasons, and episodes.
+- **Custom Video Player (`HLS` + `MP4`)**
+  - Adaptive quality (`Auto` plus manual resolution tiers) with instant switching.
+  - Right-click context menu: voiceover, episodes, quality, playback speed (`0.25x–2x`), aspect ratio, subtitles, and audio settings.
+  - **Audio Presets:** Standard, Clear Dialogue, Cinema, Night Mode, Headphones.
+  - **Tools:** A–B repeat (`L`), frame screenshot (`S`), sleep timer, stream diagnostics (`I`), and Turbo buffer.
+  - **UDX Labs (Experimental):** shader video enhancement, Smart Upscale, Frame Boost, Ambilight, HDR Tone Map, intro skip, and Eco mode.
+- **3 Window Modes** (single persistent `<video>` instance)
+  1. Full theater mode.
+  2. Docked in-app mini-player.
+  3. Always-on-top floating PiP window (including Wayland support).
+- **Local SQLite Persistence**
+  - Watch progress (voiceover, season, episode, timestamp) powering Continue Watching on Home.
+  - Categorized bookmarks and offline download queue.
+- **Networking & OTA Updates**
+  - Built-in local Rust HLS/MP4/VTT proxy (`CORS` + header handling), `HTTP` / `SOCKS5` proxy support, and automatic Anubis PoW anti-bot solving with a persistent cookie jar.
+  - Signed OTA updates delivered via GitHub Releases (`tauri-plugin-updater`).
+  - **Discord Rich Presence** — _in development_.
+
+---
+
+## ⌨️ Player Keyboard Shortcuts
+
+| Shortcut | Action |
 | :--- | :--- |
-| `Space` / `K` / клік | Пауза / відтворення |
-| Подвійний клік / `F` | Повноекранний режим |
-| `←` / `→` | Перемотка **±5 с** |
-| `Shift + ←` / `Shift + →` | Перемотка **±30 с** |
-| `↑` / `↓` | Гучність **±5%** |
-| `M` | Вимкнути / увімкнути звук |
-| `L` | A–B повтор (`A` → `B` → скинути) |
-| `S` | Скріншот кадру (`.png`) |
-| `I` | Статистика й діагностика потоку |
-| ПКМ | Контекстне меню плеєра |
+| `Space` / `K` / Click | Play / Pause |
+| Double Click / `F` | Toggle fullscreen |
+| `←` / `→` | Seek **±5s** |
+| `Shift + ←` / `Shift + →` | Seek **±30s** |
+| `↑` / `↓` | Volume **±5%** |
+| `M` | Mute / Unmute |
+| `L` | A–B repeat (`A` → `B` → reset) |
+| `S` | Save frame screenshot (`.png`) |
+| `I` | Stream statistics & diagnostics |
+| Right Click | Player context menu |
 
 ---
 
-## 🛠 Розробка та збірка
+## 🛠 Development & Build
 
-### Вимоги
+### Prerequisites
 - **Rust** (`1.77+`)
 - **Node.js** (`20+`)
-- Залежності WebView і медіа (на Linux: `webkit2gtk-4.1` та плагіни `gstreamer1`)
+- Platform WebView & media dependencies (on Linux: `webkit2gtk-4.1` and `gstreamer1` plugins)
 
-### Запуск у режимі розробки
+### Run in Development Mode
 ```bash
 npm install
 npm run tauri dev
 ```
 
-### Збірка (`.AppImage`, `.deb`, `.rpm`, `.exe`, `.dmg`)
+### Build Release Packages (`.AppImage`, `.deb`, `.rpm`, `.exe`, `.dmg`)
 ```bash
 npm run tauri build
 ```
 
-### Перевірка
+### Verification
 ```bash
 cd src-tauri && cargo check && cargo test --lib
 cd .. && npm run build
 ```
 
-Архітектуру та план робіт дивись у [docs/SPEC.md](docs/SPEC.md) і [docs/TASKS.md](docs/TASKS.md).
+See [docs/SPEC.md](docs/SPEC.md) and [docs/TASKS.md](docs/TASKS.md) for architecture details and implementation history.
 
 ---
 
-## ⚠️ Застереження
+## ⚠️ Disclaimer
 
-**UDX** — неофіційний сторонній клієнт з відкритим кодом, створений виключно для навчальних та особистих цілей. Він не пов'язаний з Eneyida чи UASerials і не схвалений ними. Застосунок **не** зберігає та не розповсюджує захищені авторським правом матеріали — метадані й відеопотоки отримуються безпосередньо з публічно доступних сайтів.
+**UDX** is an unofficial, open-source third-party desktop client created strictly for educational and personal use. It is not affiliated with, endorsed by, or connected to **Eneyida**, **UASerials**, **UAFLIX**, or **AniTube**. The application does **not** host, store, or distribute copyrighted content — all metadata and media streams are fetched directly from publicly accessible websites.
