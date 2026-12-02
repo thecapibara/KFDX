@@ -679,6 +679,8 @@ pub async fn search_media(
     query: String,
 ) -> Result<Vec<MediaCard>, String> {
     let mut results = search_all_providers(&state.client, &query).await;
+    let had_direct = !results.is_empty();
+    let mut rank_query = query.clone();
 
     // Fuzzy typo-tolerant fallback (e.g. "Ганстер" -> "гангстер", "Гарри Потер" -> "гаррі поттер")
     if results.len() < 3 && query.trim().chars().count() >= 3 {
@@ -690,12 +692,20 @@ pub async fn search_media(
         .await;
         for corr in corrections {
             let extra = search_all_providers(&state.client, &corr).await;
-            results.extend(extra);
+            if !extra.is_empty() {
+                if !had_direct && rank_query == query {
+                    rank_query = corr.clone();
+                }
+                results.extend(extra);
+            }
         }
         results = crate::parser::dedup::deduplicate_cards(results);
     }
 
-    Ok(results)
+    Ok(crate::parser::dedup::rank_search_results(
+        results,
+        &rank_query,
+    ))
 }
 
 #[tauri::command]
@@ -774,58 +784,181 @@ async fn resolve_lazy_stream(
     Err("Невідомий формат потоку".to_string())
 }
 
+fn extract_short_stream_key(key: &str) -> &str {
+    if key.matches('|').count() >= 3 {
+        key.split_once('|').map(|(_, rest)| rest).unwrap_or(key)
+    } else {
+        key
+    }
+}
+
+fn provider_domain_hint(translator_id: &str) -> Option<&'static str> {
+    if translator_id.starts_with("uafix:") {
+        Some("uafix.")
+    } else if translator_id.starts_with("anitube:") {
+        Some("anitube.")
+    } else if translator_id.starts_with("uas:") {
+        Some("uaserials.")
+    } else if translator_id.starts_with("eneyida:") {
+        Some("eneyida.")
+    } else {
+        None
+    }
+}
+
+fn resolve_provider_url_for_translator(
+    storage: &Storage,
+    referer_url: &str,
+    translator_id: &str,
+) -> String {
+    let Some(hint) = provider_domain_hint(translator_id) else {
+        return referer_url.to_string();
+    };
+    if referer_url.to_lowercase().contains(hint) {
+        return referer_url.to_string();
+    }
+    if let Ok(alts) = storage.get_media_alt_urls(referer_url) {
+        if let Some(found) = alts.into_iter().find(|u| u.to_lowercase().contains(hint)) {
+            return found;
+        }
+    }
+    referer_url.to_string()
+}
+
+async fn populate_provider_caches(
+    state: &AppState,
+    media_id: &str,
+    streams_map: &std::collections::HashMap<String, StreamData>,
+    lazy_urls: &std::collections::HashMap<String, String>,
+) {
+    if !streams_map.is_empty() {
+        let mut cache = state.stream_cache.write().await;
+        if cache.len() > 2000 {
+            cache.clear();
+        }
+        for (k, v) in streams_map {
+            let short = extract_short_stream_key(k);
+            cache.insert(format!("{}|{}", media_id, short), v.clone());
+        }
+    }
+    if !lazy_urls.is_empty() {
+        let mut lazy = state.lazy_episode_urls.write().await;
+        if lazy.len() > 4000 {
+            lazy.clear();
+        }
+        for (k, v) in lazy_urls {
+            let short = extract_short_stream_key(k);
+            lazy.insert(format!("{}|{}", media_id, short), v.clone());
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_media_details(
     state: State<'_, AppState>,
     item_url: String,
     alt_urls: Option<Vec<String>>,
 ) -> Result<MediaDetails, String> {
-    let (mut details, mut all_streams, mut all_lazy) =
-        fetch_provider_details(&state.client, &item_url).await?;
-
-    // Merge translators & streams across all linked provider URLs (Eneyida + UASerials + UAFLIX + AniTube)
+    let mut effective_alts: Vec<String> = Vec::new();
     if let Some(alts) = alt_urls {
-        for alt_url in alts.into_iter().take(3) {
-            if alt_url == item_url {
-                continue;
-            }
-            if let Ok((alt_det, alt_streams, alt_lazy)) =
-                fetch_provider_details(&state.client, &alt_url).await
+        for raw in alts {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty()
+                && trimmed != item_url
+                && !effective_alts.iter().any(|u| u == trimmed)
             {
-                for mut tr in alt_det.translators {
-                    tr.is_active = false;
-                    if !details.translators.iter().any(|t| t.id == tr.id) {
-                        details.translators.push(tr);
-                    }
+                effective_alts.push(trimmed.to_string());
+                if effective_alts.len() >= 3 {
+                    break;
                 }
-                if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
-                    details.seasons = alt_det.seasons;
-                }
-                if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
-                    details.episodes = alt_det.episodes;
-                }
-                if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
-                    details.poster = alt_det.poster;
-                }
-                if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
-                    details.high_res_poster = alt_det.high_res_poster;
-                }
-                if details.orig_title.is_none() && alt_det.orig_title.is_some() {
-                    details.orig_title = alt_det.orig_title;
-                }
-                if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
-                    details.imdb_rating = alt_det.imdb_rating;
-                }
-                if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
-                    details.description = alt_det.description;
-                }
-                if details.initial_streams.is_none() {
-                    details.initial_streams = alt_det.initial_streams;
-                }
-                all_streams.extend(alt_streams);
-                all_lazy.extend(alt_lazy);
             }
         }
+        if !effective_alts.is_empty() {
+            let _ = state.storage.save_media_alt_urls(&item_url, &effective_alts);
+        }
+    }
+    if effective_alts.is_empty() {
+        if let Ok(saved_alts) = state.storage.get_media_alt_urls(&item_url) {
+            for raw in saved_alts {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty()
+                    && trimmed != item_url
+                    && !effective_alts.iter().any(|u| u == trimmed)
+                {
+                    effective_alts.push(trimmed.to_string());
+                    if effective_alts.len() >= 3 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Fetch primary + alternative providers concurrently (capped at 4s per alt source)
+    let mut join_set = tokio::task::JoinSet::new();
+    for (idx, alt_url) in effective_alts.into_iter().enumerate() {
+        let alt_client = Arc::clone(&state.client);
+        join_set.spawn(async move {
+            let res = tokio::time::timeout(
+                std::time::Duration::from_secs(4),
+                fetch_provider_details(&alt_client, &alt_url),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.ok());
+            (idx, res)
+        });
+    }
+
+    let primary_fut = fetch_provider_details(&state.client, &item_url);
+    let alts_fut = async {
+        let mut collected = Vec::new();
+        while let Some(res) = join_set.join_next().await {
+            if let Ok((idx, Some(val))) = res {
+                collected.push((idx, val));
+            }
+        }
+        collected.sort_by_key(|(idx, _)| *idx);
+        collected
+    };
+
+    let (primary_res, alt_results) = tokio::join!(primary_fut, alts_fut);
+    let (mut details, mut all_streams, mut all_lazy) = primary_res?;
+
+    // Merge translators & streams across all linked provider URLs (Eneyida + UASerials + UAFLIX + AniTube)
+    for (_, (alt_det, alt_streams, alt_lazy)) in alt_results {
+        for mut tr in alt_det.translators {
+            tr.is_active = false;
+            if !details.translators.iter().any(|t| t.id == tr.id) {
+                details.translators.push(tr);
+            }
+        }
+        if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
+            details.seasons = alt_det.seasons;
+        }
+        if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
+            details.episodes = alt_det.episodes;
+        }
+        if details.poster.trim().is_empty() && !alt_det.poster.trim().is_empty() {
+            details.poster = alt_det.poster;
+        }
+        if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
+            details.high_res_poster = alt_det.high_res_poster;
+        }
+        if details.orig_title.is_none() && alt_det.orig_title.is_some() {
+            details.orig_title = alt_det.orig_title;
+        }
+        if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
+            details.imdb_rating = alt_det.imdb_rating;
+        }
+        if details.description.trim().is_empty() && !alt_det.description.trim().is_empty() {
+            details.description = alt_det.description;
+        }
+        if details.initial_streams.is_none() {
+            details.initial_streams = alt_det.initial_streams;
+        }
+        all_streams.extend(alt_streams);
+        all_lazy.extend(alt_lazy);
     }
 
     crate::parser::dedup::disambiguate_translator_names(&mut details.translators);
@@ -836,28 +969,7 @@ pub async fn get_media_details(
             .heal_missing_poster(&details.id, &details.url, &details.poster);
     }
 
-    {
-        let mut cache = state.stream_cache.write().await;
-        if cache.len() > 2000 {
-            cache.clear();
-        }
-        for (k, v) in all_streams {
-            cache.insert(format!("{}|{}", details.id, k), v.clone());
-            cache.insert(k, v);
-        }
-    }
-    if !all_lazy.is_empty() {
-        let mut lazy = state.lazy_episode_urls.write().await;
-        if lazy.len() > 4000 {
-            lazy.clear();
-        }
-        for (k, v) in all_lazy {
-            if k.matches('|').count() == 2 {
-                lazy.insert(format!("{}|{}", details.id, k), v.clone());
-            }
-            lazy.insert(k, v);
-        }
-    }
+    populate_provider_caches(&state, &details.id, &all_streams, &all_lazy).await;
 
     if let Some(ref mut s) = details.initial_streams {
         crate::stream_proxy::wrap_stream_data(s);
@@ -892,16 +1004,17 @@ pub async fn get_stream(
         }
     }
 
+    let target_url = resolve_provider_url_for_translator(&state.storage, &referer_url, &tid);
+
     let lazy_payload = {
         let lazy = state.lazy_episode_urls.read().await;
         lazy.get(&full_key).or_else(|| lazy.get(&short_key)).cloned()
     };
     if let Some(payload) = lazy_payload {
-        if let Ok(resolved) = resolve_lazy_stream(&state.client, &payload, &referer_url).await {
+        if let Ok(resolved) = resolve_lazy_stream(&state.client, &payload, &target_url).await {
             {
                 let mut cache = state.stream_cache.write().await;
-                cache.insert(full_key, resolved.clone());
-                cache.insert(short_key, resolved.clone());
+                cache.insert(full_key.clone(), resolved.clone());
             }
             let mut wrapped = resolved;
             crate::stream_proxy::wrap_stream_data(&mut wrapped);
@@ -909,28 +1022,22 @@ pub async fn get_stream(
         }
     }
 
-    // Cache miss (e.g. direct resume from history): fetch details and populate cache
-    if let Ok((det, streams_map, lazy_urls)) = fetch_provider_details(&state.client, &referer_url).await {
+    // Cache miss (e.g. direct resume from history): fetch target provider details and populate cache
+    if let Ok((det, streams_map, lazy_urls)) = fetch_provider_details(&state.client, &target_url).await {
+        populate_provider_caches(&state, &media_id, &streams_map, &lazy_urls).await;
+        if let Some((_, found)) = streams_map
+            .iter()
+            .find(|(k, _)| extract_short_stream_key(k) == short_key)
         {
-            let mut cache = state.stream_cache.write().await;
-            for (k, v) in &streams_map {
-                cache.insert(format!("{}|{}", det.id, k), v.clone());
-                cache.insert(k.clone(), v.clone());
-            }
-        }
-        if !lazy_urls.is_empty() {
-            let mut lazy = state.lazy_episode_urls.write().await;
-            for (k, v) in &lazy_urls {
-                lazy.insert(k.clone(), v.clone());
-            }
-        }
-        if let Some(found) = streams_map.get(&short_key) {
             let mut wrapped = found.clone();
             crate::stream_proxy::wrap_stream_data(&mut wrapped);
             return Ok(wrapped);
         }
-        if let Some(payload) = lazy_urls.get(&full_key).or_else(|| lazy_urls.get(&short_key)) {
-            if let Ok(resolved) = resolve_lazy_stream(&state.client, payload, &referer_url).await {
+        if let Some((_, payload)) = lazy_urls
+            .iter()
+            .find(|(k, _)| extract_short_stream_key(k) == short_key)
+        {
+            if let Ok(resolved) = resolve_lazy_stream(&state.client, payload, &target_url).await {
                 let mut wrapped = resolved.clone();
                 crate::stream_proxy::wrap_stream_data(&mut wrapped);
                 let mut cache = state.stream_cache.write().await;
@@ -1030,35 +1137,35 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
-    {
-        let cache = state.stream_cache.read().await;
-        if let Some(mut cached) = build_episodes_from_cache(&cache, &media_id, &translator_id) {
-            if let Some(ref mut s) = cached.stream_data {
-                crate::stream_proxy::wrap_stream_data(s);
-            }
-            return Ok(cached);
-        }
-    }
+    let target_url = resolve_provider_url_for_translator(&state.storage, &referer_url, &translator_id);
 
-    // Check lazy_episode_urls (populated for UAFLIX / AniTube series translators)
+    let cached_entries = {
+        let cache = state.stream_cache.read().await;
+        collect_sorted_by_translator(&cache, &media_id, &translator_id)
+    };
     let lazy_entries = {
         let lazy = state.lazy_episode_urls.read().await;
         collect_sorted_by_translator(&lazy, &media_id, &translator_id)
     };
-    if !lazy_entries.is_empty() {
+
+    if lazy_entries.len() > cached_entries.len() {
         let (seasons, episodes) = build_tabs_from_entries(&lazy_entries);
-        let first_payload = &lazy_entries[0].2;
-        let mut first_stream = resolve_lazy_stream(&state.client, first_payload, &referer_url).await.ok();
-        if let Some(ref stream) = first_stream {
-            let mut cache = state.stream_cache.write().await;
-            cache.insert(
-                format!("{}|{}|{}|{}", media_id, translator_id, lazy_entries[0].0, lazy_entries[0].1),
-                stream.clone(),
-            );
-            cache.insert(
-                format!("{}|{}|{}", translator_id, lazy_entries[0].0, lazy_entries[0].1),
-                stream.clone(),
-            );
+        let (first_s, first_e, ref first_payload) = lazy_entries[0];
+        let mut first_stream = cached_entries
+            .iter()
+            .find(|(s, e, _)| *s == first_s && *e == first_e)
+            .map(|(_, _, st)| st.clone());
+        if first_stream.is_none() {
+            first_stream = resolve_lazy_stream(&state.client, first_payload, &target_url)
+                .await
+                .ok();
+            if let Some(ref stream) = first_stream {
+                let mut cache = state.stream_cache.write().await;
+                cache.insert(
+                    format!("{}|{}|{}|{}", media_id, translator_id, first_s, first_e),
+                    stream.clone(),
+                );
+            }
         }
         if let Some(ref mut s) = first_stream {
             crate::stream_proxy::wrap_stream_data(s);
@@ -1070,19 +1177,52 @@ pub async fn get_episodes(
         });
     }
 
-    let (det, streams_map, lazy_urls) = fetch_provider_details(&state.client, &referer_url).await?;
-    {
-        let mut cache = state.stream_cache.write().await;
-        for (k, v) in &streams_map {
-            cache.insert(format!("{}|{}", det.id, k), v.clone());
-            cache.insert(k.clone(), v.clone());
+    if !cached_entries.is_empty() {
+        let (seasons, episodes) = build_tabs_from_entries(&cached_entries);
+        let mut first_stream = cached_entries.into_iter().next().map(|(_, _, s)| s);
+        if let Some(ref mut s) = first_stream {
+            crate::stream_proxy::wrap_stream_data(s);
         }
+        return Ok(EpisodesData {
+            seasons,
+            episodes,
+            stream_data: first_stream,
+        });
     }
-    if !lazy_urls.is_empty() {
-        let mut lazy = state.lazy_episode_urls.write().await;
-        for (k, v) in &lazy_urls {
-            lazy.insert(k.clone(), v.clone());
+
+    let (det, streams_map, lazy_urls) = fetch_provider_details(&state.client, &target_url).await?;
+    populate_provider_caches(&state, &media_id, &streams_map, &lazy_urls).await;
+
+    let fetched_cached = collect_sorted_by_translator(&streams_map, &det.id, &translator_id);
+    let fetched_lazy = collect_sorted_by_translator(&lazy_urls, &det.id, &translator_id);
+
+    if fetched_lazy.len() > fetched_cached.len() {
+        let (seasons, episodes) = build_tabs_from_entries(&fetched_lazy);
+        let (first_s, first_e, ref first_payload) = fetched_lazy[0];
+        let mut first_stream = fetched_cached
+            .iter()
+            .find(|(s, e, _)| *s == first_s && *e == first_e)
+            .map(|(_, _, st)| st.clone());
+        if first_stream.is_none() {
+            first_stream = resolve_lazy_stream(&state.client, first_payload, &target_url)
+                .await
+                .ok();
+            if let Some(ref stream) = first_stream {
+                let mut cache = state.stream_cache.write().await;
+                cache.insert(
+                    format!("{}|{}|{}|{}", media_id, translator_id, first_s, first_e),
+                    stream.clone(),
+                );
+            }
         }
+        if let Some(ref mut s) = first_stream {
+            crate::stream_proxy::wrap_stream_data(s);
+        }
+        return Ok(EpisodesData {
+            seasons,
+            episodes,
+            stream_data: first_stream,
+        });
     }
 
     if let Some(mut built) = build_episodes_from_cache(&streams_map, &det.id, &translator_id) {
@@ -1094,7 +1234,7 @@ pub async fn get_episodes(
 
     let mut first_stream = streams_map
         .iter()
-        .find(|(k, _)| k.starts_with(&format!("{}|", translator_id)))
+        .find(|(k, _)| extract_short_stream_key(k).starts_with(&format!("{}|", translator_id)))
         .map(|(_, v)| v.clone())
         .or(det.initial_streams);
 
@@ -1657,6 +1797,26 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let resolved = super::resolve_appimage_path(exe.to_str());
         assert_eq!(resolved, Some(exe));
+    }
+
+    #[test]
+    fn test_extract_short_stream_key_normalizes_alt_provider_keys() {
+        assert_eq!(
+            super::extract_short_stream_key("uf-harry|uafix:0|1|1"),
+            "uafix:0|1|1"
+        );
+        assert_eq!(
+            super::extract_short_stream_key("at-6085|anitube:2|1|5"),
+            "anitube:2|1|5"
+        );
+        assert_eq!(
+            super::extract_short_stream_key("eneyida:0|1|1"),
+            "eneyida:0|1|1"
+        );
+        assert_eq!(
+            super::extract_short_stream_key("uas:1|2|3"),
+            "uas:1|2|3"
+        );
     }
 }
 

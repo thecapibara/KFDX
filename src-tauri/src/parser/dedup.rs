@@ -355,6 +355,48 @@ pub fn disambiguate_translator_names(translators: &mut [Translator]) {
     }
 }
 
+/// Stable-ranks deduplicated search results by title relevance while preserving round-robin order within each tier.
+pub fn rank_search_results(mut cards: Vec<MediaCard>, query: &str) -> Vec<MediaCard> {
+    let q_norm = normalize_key_part(query);
+    if q_norm.is_empty() {
+        return cards;
+    }
+    let q_words: Vec<&str> = q_norm.split_whitespace().collect();
+
+    let score_card = |card: &MediaCard| -> u8 {
+        let keys = extract_all_dedup_keys(card);
+        let mut best = 5u8;
+        for k in keys {
+            let tier = if k == q_norm {
+                0
+            } else if k.starts_with(&q_norm) {
+                1
+            } else if k.contains(&q_norm) {
+                2
+            } else if q_words.len() >= 2 && q_words.iter().all(|w| k.contains(w)) {
+                3
+            } else if q_words
+                .iter()
+                .any(|w| w.chars().count() >= 3 && k.contains(w))
+            {
+                4
+            } else {
+                5
+            };
+            if tier < best {
+                best = tier;
+                if best == 0 {
+                    break;
+                }
+            }
+        }
+        best
+    };
+
+    cards.sort_by_key(score_card);
+    cards
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -684,5 +726,54 @@ mod tests {
             en_batman_series,
         ]);
         assert_eq!(deduped.len(), 4);
+    }
+
+    #[test]
+    fn test_rank_search_results_prioritizes_exact_and_prefix_matches() {
+        let noisy_anime = make_card(
+            "at-noise",
+            "https://anitube.in.ua/999-mag.html",
+            "Магічна академія",
+            "2024",
+            None,
+        );
+        let prefix_hp = make_card(
+            "en-hp1",
+            "https://eneyida.tv/1-hp.html",
+            "Гаррі Поттер і філософський камінь",
+            "2001 • Harry Potter",
+            None,
+        );
+        let sub_hp = make_card(
+            "uf-hp2",
+            "https://uafix.net/films/world-harry/",
+            "Світ Гаррі Поттера",
+            "2026 • World of Harry Potter",
+            None,
+        );
+        let exact_hp = make_card(
+            "uas-hp",
+            "https://uaserials.com/hp.html",
+            "Гаррі Поттер",
+            "2001",
+            None,
+        );
+        let prefix_hp2 = make_card(
+            "uf-hp3",
+            "https://uafix.net/films/hp-2/",
+            "Гаррі Поттер і таємна кімната",
+            "2002",
+            None,
+        );
+
+        let ranked = rank_search_results(
+            vec![noisy_anime, prefix_hp, sub_hp, exact_hp, prefix_hp2],
+            "Гаррі Поттер",
+        );
+        assert_eq!(ranked[0].id, "uas-hp");
+        assert_eq!(ranked[1].id, "en-hp1");
+        assert_eq!(ranked[2].id, "uf-hp3");
+        assert_eq!(ranked[3].id, "uf-hp2");
+        assert_eq!(ranked[4].id, "at-noise");
     }
 }

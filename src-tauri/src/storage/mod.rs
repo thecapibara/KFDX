@@ -228,6 +228,12 @@ impl Storage {
                 completed_at INTEGER
             );
 
+            CREATE TABLE IF NOT EXISTS media_alt_urls (
+                primary_url TEXT PRIMARY KEY,
+                alt_urls_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_watch_progress_updated_at ON watch_progress (updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_bookmarks_category ON bookmarks (category);
             CREATE INDEX IF NOT EXISTS idx_episode_progress_media ON episode_progress (media_id);
@@ -493,6 +499,45 @@ impl Storage {
             params![trimmed, trimmed_id, trimmed_url],
         );
         Ok(())
+    }
+
+    pub fn save_media_alt_urls(&self, primary_url: &str, alt_urls: &[String]) -> SqlResult<()> {
+        let trimmed = primary_url.trim();
+        if trimmed.is_empty() || alt_urls.is_empty() {
+            return Ok(());
+        }
+        let json = serde_json::to_string(alt_urls).unwrap_or_else(|_| "[]".to_string());
+        let now = chrono::Utc::now().timestamp();
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"
+            INSERT INTO media_alt_urls (primary_url, alt_urls_json, updated_at)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT(primary_url) DO UPDATE SET
+                alt_urls_json = excluded.alt_urls_json,
+                updated_at = excluded.updated_at
+            "#,
+            params![trimmed, json, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_media_alt_urls(&self, primary_url: &str) -> SqlResult<Vec<String>> {
+        let trimmed = primary_url.trim();
+        if trimmed.is_empty() {
+            return Ok(vec![]);
+        }
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT alt_urls_json FROM media_alt_urls WHERE primary_url = ?1",
+        )?;
+        let mut rows = stmt.query(params![trimmed])?;
+        if let Some(row) = rows.next()? {
+            let json: String = row.get(0)?;
+            Ok(serde_json::from_str(&json).unwrap_or_default())
+        } else {
+            Ok(vec![])
+        }
     }
 
     pub fn get_watch_progress(&self, media_id: &str) -> SqlResult<Option<WatchProgress>> {
@@ -1300,5 +1345,23 @@ mod tests {
         storage.delete_watch_progress("series_1").expect("delete");
         let empty_list = storage.get_episode_progress("series_1").expect("get ep progress");
         assert!(empty_list.is_empty());
+    }
+
+    #[test]
+    fn test_storage_media_alt_urls_roundtrip() {
+        let storage = Storage::in_memory().expect("in memory db");
+        let primary = "https://eneyida.tv/100-harry-potter.html";
+        assert!(storage.get_media_alt_urls(primary).unwrap().is_empty());
+
+        let alts = vec![
+            "https://uafix.net/films/harry-potter/".to_string(),
+            "https://uaserials.com/100-harry-potter.html".to_string(),
+        ];
+        storage.save_media_alt_urls(primary, &alts).expect("save alts");
+        assert_eq!(storage.get_media_alt_urls(primary).unwrap(), alts);
+
+        let updated = vec!["https://uafix.net/films/harry-potter-2/".to_string()];
+        storage.save_media_alt_urls(primary, &updated).expect("update alts");
+        assert_eq!(storage.get_media_alt_urls(primary).unwrap(), updated);
     }
 }
