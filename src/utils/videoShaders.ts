@@ -1095,16 +1095,28 @@ export class VideoShaderRenderer {
     const gl = this.gl;
     if (!gl || !this.downscalePass || !this.flowPass) return false;
 
+    const created: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] = [];
     const makeTarget = (w: number, h: number) => {
       const tex = this.createLinearTexture();
+      if (!tex) return null;
       const fbo = gl.createFramebuffer();
-      if (!tex || !fbo) return null;
+      if (!fbo) {
+        gl.deleteTexture(tex);
+        return null;
+      }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      return { tex, fbo };
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(tex);
+        return null;
+      }
+      const target = { tex, fbo };
+      created.push(target);
+      return target;
     };
 
     const tCurr = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
@@ -1117,6 +1129,10 @@ export class VideoShaderRenderer {
     const tFlowSmooth = makeTarget(FLOW_WIDTH, FLOW_HEIGHT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!tCurr || !tPrev || !tCurrCoarse || !tPrevCoarse || !tCoarseFlow || !tFlow || !tFlowBwd || !tFlowSmooth) {
+      for (const target of created) {
+        gl.deleteTexture(target.tex);
+        gl.deleteFramebuffer(target.fbo);
+      }
       return false;
     }
 
@@ -1145,22 +1161,40 @@ export class VideoShaderRenderer {
     const gl = this.gl;
     if (!gl || !this.ambiPass) return false;
 
+    const created: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] = [];
     const makeAmbiTarget = () => {
       const tex = this.createLinearTexture();
+      if (!tex) return null;
       const fbo = gl.createFramebuffer();
-      if (!tex || !fbo) return null;
+      if (!fbo) {
+        gl.deleteTexture(tex);
+        return null;
+      }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, AMBI_WIDTH, AMBI_HEIGHT, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      return { tex, fbo };
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(tex);
+        return null;
+      }
+      const target = { tex, fbo };
+      created.push(target);
+      return target;
     };
 
     const aCurr = makeAmbiTarget();
     const aPrev = makeAmbiTarget();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!aCurr || !aPrev) return false;
+    if (!aCurr || !aPrev) {
+      for (const target of created) {
+        gl.deleteTexture(target.tex);
+        gl.deleteFramebuffer(target.fbo);
+      }
+      return false;
+    }
 
     this.ambiCurrTex = aCurr.tex;
     this.ambiCurrFbo = aCurr.fbo;
