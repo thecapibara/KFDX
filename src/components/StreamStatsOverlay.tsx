@@ -139,6 +139,8 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.smartVibrance && effectiveEnhanceMode !== "cinema_hdr" && "Vibrance",
       labs.ambilight && "Ambilight",
       labs.dialogueBoost && "Діалоги",
+      labs.autoLoudness && "Auto-RMS",
+      labs.headphoneCrossfeed && "Crossfeed",
     ]
       .filter(Boolean)
       .join(" • ");
