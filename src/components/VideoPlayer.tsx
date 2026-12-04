@@ -853,11 +853,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   // Cinema Audio EQ & Dialogue Boost lifecycle (5 presets: off, dialogue, cinema, night, headphones)
   const [audioPreset, setAudioPreset] = useState<AudioPreset>(() => getSavedAudioPreset());
-  const effectiveAudioPreset: AudioPreset =
-    audioPreset !== "off" ? audioPreset : labs.dialogueBoost ? "dialogue" : "off";
+  const effectiveAudioPreset: AudioPreset = !labs.isActive
+    ? "off"
+    : audioPreset !== "off"
+    ? audioPreset
+    : labs.dialogueBoost
+    ? "dialogue"
+    : "off";
 
   const handleSelectAudioPreset = useCallback((preset: AudioPreset) => {
-    if (preset !== "off") {
+    if (preset !== "off" && labs.isActive) {
       unlockSharedAudioContext();
     }
     setAudioPreset(preset);
@@ -867,7 +872,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
     const meta = AUDIO_PRESET_META.find((p) => p.id === preset);
     showHud(`🔊 Звук: ${meta ? meta.label : "Стандарт"}`);
-  }, [labs.raw.dialogueBoost]);
+  }, [labs.raw.dialogueBoost, labs.isActive]);
 
   const syncDialogueBoost = useCallback(() => {
     if (!videoRef.current) return;
