@@ -75,6 +75,10 @@ let currentBatteryLevel: number | null = null;
 let currentBatteryCharging: boolean | null = null;
 let wasEcoDomApplied = false;
 
+function asBool(value: unknown): boolean {
+  return value === true;
+}
+
 function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): LabsSettings {
   if (!input || typeof input !== "object") {
     return { ...DEFAULT_LABS_SETTINGS };
@@ -100,13 +104,13 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
 
   return {
-    enabled: Boolean(input.enabled),
+    enabled: asBool(input.enabled),
     videoEnhance,
     frameBoost,
     smartUpscale,
-    ambilight: Boolean(input.ambilight),
-    hdrToneMap: Boolean(input.hdrToneMap),
-    smartVibrance: Boolean(input.smartVibrance),
+    ambilight: asBool(input.ambilight),
+    hdrToneMap: asBool(input.hdrToneMap),
+    smartVibrance: asBool(input.smartVibrance),
     introSkip,
     ecoMode,
   };
@@ -192,7 +196,6 @@ function ensureBatteryMonitor() {
 }
 
 export function getEffectiveLabsState(): EffectiveLabsState {
-  ensureBatteryMonitor();
   const raw = getLabsSettings();
 
   if (!raw.enabled) {
@@ -213,6 +216,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     };
   }
 
+  ensureBatteryMonitor();
   const ecoActive = isEcoCurrentlyTriggered(raw);
   syncEcoDomTheme(ecoActive);
 
@@ -283,7 +287,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.introSkip !== "off") count++;
-  if (state.raw.ecoMode !== "off") count++;
+  if (state.ecoActive) count++;
   return count;
 }
 
