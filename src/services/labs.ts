@@ -247,9 +247,11 @@ export function updateLabsSettings(patch: Partial<LabsSettings>): EffectiveLabsS
 }
 
 export function applyRecommendedLabsPreset(): EffectiveLabsState {
+  // Balanced laptop/iGPU preset: CAS + smooth frame boost + auto upscale are
+  // noticeably cheaper than Deband 2.0 + Motion Flow while still looking good.
   return updateLabsSettings({
     enabled: true,
-    videoEnhance: "max",
+    videoEnhance: "cas",
     frameBoost: "smooth",
     smartUpscale: "auto",
     ambilight: true,
