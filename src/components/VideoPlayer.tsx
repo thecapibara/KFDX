@@ -1544,9 +1544,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   useEffect(() => {
     if (visibleQualities.length === 0) return;
 
-    const rawTarget =
-      selectedQuality?.label ||
-      (labs.ecoActive ? "720p" : preferredQualityLabel || "720p");
+    const rawTarget = labs.ecoActive
+      ? "720p"
+      : selectedQuality?.label || preferredQualityLabel || "720p";
     const targetLabel =
       hidePremium && isPremiumQuality(rawTarget) ? "" : rawTarget;
 
@@ -1564,7 +1564,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       visibleQualities[0];
 
     setSelectedQuality(preferred);
-  }, [visibleQualities, streamData?.default_quality, preferredQualityLabel, hidePremium]);
+  }, [visibleQualities, streamData?.default_quality, preferredQualityLabel, hidePremium, labs.ecoActive]);
 
   // Attach stream to video
   useEffect(() => {
