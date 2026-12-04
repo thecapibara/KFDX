@@ -181,3 +181,11 @@ html[data-oled-care="on"] h4 {
 html[data-oled-care="on"] video::cue {
   color: #d4d4dc !important;
 }
+
+/* RDX Labs Eco Mode: keep every themed surface on the OLED-black palette.
+   The base/surface/elevated variables are set inline by labs.ts; these two are
+   not, so without this rule cards stayed dark-grey in Eco Mode. */
+html[data-eco="true"] {
+  --bg-card: #050507;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+}
