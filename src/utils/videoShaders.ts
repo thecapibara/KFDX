@@ -836,6 +836,7 @@ export class VideoShaderRenderer {
   private bitmapEpoch = 0;
   private isDestroyed = false;
   private isRunning = false;
+  private contextLost = false;
   private listenersAttached = false;
   private hasReportedSuccess = false;
 
@@ -901,12 +902,75 @@ export class VideoShaderRenderer {
     }
 
     this.initWebGL();
+    this.canvas.addEventListener("webglcontextlost", this.handleContextLost, false);
+    this.canvas.addEventListener("webglcontextrestored", this.handleContextRestored, false);
     this.video.addEventListener("pause", this.onVideoPause);
   }
 
+  private forgetGlResources() {
+    this.quadBuffer = null;
+    this.mainPass = null;
+    this.downscalePass = null;
+    this.flowPass = null;
+    this.flowSmoothPass = null;
+    this.ambiPass = null;
+    this.currTexture = null;
+    this.prevTexture = null;
+    this.currLowTex = null;
+    this.prevLowTex = null;
+    this.currCoarseTex = null;
+    this.prevCoarseTex = null;
+    this.coarseFlowTex = null;
+    this.flowTex = null;
+    this.flowBwdTex = null;
+    this.flowSmoothTex = null;
+    this.ambiCurrTex = null;
+    this.ambiPrevTex = null;
+    this.currLowFbo = null;
+    this.prevLowFbo = null;
+    this.currCoarseFbo = null;
+    this.prevCoarseFbo = null;
+    this.coarseFlowFbo = null;
+    this.flowFbo = null;
+    this.flowBwdFbo = null;
+    this.flowSmoothFbo = null;
+    this.ambiCurrFbo = null;
+    this.ambiPrevFbo = null;
+    this.flowResourcesAllocated = false;
+    this.ambiResourcesAllocated = false;
+    this.allocatedSrcWidth = 0;
+    this.allocatedSrcHeight = 0;
+    this.allocatedOutWidth = 0;
+    this.allocatedOutHeight = 0;
+    this.hasPrevFrame = false;
+    this.lastRenderedMediaTime = -1;
+    this.newVideoFrameAvailable = true;
+    this.gl = null;
+  }
+
+  private handleContextLost = (event: Event) => {
+    event.preventDefault();
+    this.contextLost = true;
+    this.stop();
+    this.forgetGlResources();
+  };
+
+  private handleContextRestored = () => {
+    if (this.isDestroyed) return;
+    this.contextLost = false;
+    this.forgetGlResources();
+    this.initWebGL();
+    if (!this.isPipelineActive) return;
+    if (this.video.paused) {
+      this.renderFrame(true);
+    } else {
+      this.start();
+    }
+  };
+
   private onVideoPause = () => {
     // Snap paused still-frames to phase=1.0 and allow immediate bar re-check on paused/seeked frames
-    if (!this.isDestroyed && this.isPipelineActive && this.video.readyState >= 2) {
+    if (!this.isDestroyed && !this.contextLost && this.isPipelineActive && this.video.readyState >= 2) {
       this.lastBarScanTime = 0;
       this.newVideoFrameAvailable = true;
       this.renderFrame(true);
@@ -1471,7 +1535,7 @@ export class VideoShaderRenderer {
   }
 
   public start() {
-    if (!this.isPipelineActive || this.isDestroyed) return;
+    if (!this.isPipelineActive || this.isDestroyed || this.contextLost) return;
     if (this.isRunning && (this.animFrameId !== null || this.rvfcId !== null)) {
       if (this.effectiveBoostMode !== "off" && this.animFrameId === null && !document.hidden) {
         this.animFrameId = requestAnimationFrame(this.renderLoop);
@@ -1511,6 +1575,7 @@ export class VideoShaderRenderer {
     if (
       !this.isRunning ||
       this.isDestroyed ||
+      this.contextLost ||
       !this.isPipelineActive ||
       document.hidden ||
       this.video.paused ||
@@ -1824,7 +1889,7 @@ export class VideoShaderRenderer {
 
   public renderFrame(force = false, wallNow = performance.now()) {
     const gl = this.gl;
-    if (!gl || !this.mainPass || !this.currTexture || !this.prevTexture) return;
+    if (!gl || this.contextLost || gl.isContextLost() || !this.mainPass || !this.currTexture || !this.prevTexture) return;
     if (this.video.seeking || this.video.readyState < 2) return;
 
     const srcW = this.video.videoWidth || 1920;
@@ -2184,6 +2249,8 @@ export class VideoShaderRenderer {
 
   public destroy() {
     this.isDestroyed = true;
+    this.canvas.removeEventListener("webglcontextlost", this.handleContextLost, false);
+    this.canvas.removeEventListener("webglcontextrestored", this.handleContextRestored, false);
     this.stop();
     this.video.removeEventListener("pause", this.onVideoPause);
     if (this.resizeObserver) {
