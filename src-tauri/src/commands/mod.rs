@@ -678,34 +678,49 @@ pub async fn search_media(
     state: State<'_, AppState>,
     query: String,
 ) -> Result<Vec<MediaCard>, String> {
-    let mut results = search_all_providers(&state.client, &query).await;
-    let had_direct = !results.is_empty();
-    let mut rank_query = query.clone();
+    let raw_results = search_all_providers(&state.client, &query).await;
+    let (mut results, strong_count) =
+        crate::parser::dedup::filter_irrelevant_search_results(raw_results, &query);
+    let mut best_results = results.clone();
+    let mut best_strong = strong_count;
 
-    // Fuzzy typo-tolerant fallback (e.g. "Ганстер" -> "гангстер", "Гарри Потер" -> "гаррі поттер")
-    if results.len() < 3 && query.trim().chars().count() >= 3 {
+    // Fuzzy typo-tolerant fallback (e.g. "Ганстер" -> "гангстер", "Гарри Потер" -> "гаррі поттер").
+    // Run it when the provider search has fewer than three relevant hits, not merely when the
+    // raw (noisy) list is short.
+    if strong_count < 3 && query.trim().chars().count() >= 3 {
         let corrections = crate::parser::fuzzy::suggest_typo_corrections(
             &state.client,
             &state.tmdb,
             &query,
         )
         .await;
-        for corr in corrections {
-            let extra = search_all_providers(&state.client, &corr).await;
-            if !extra.is_empty() {
-                if !had_direct && rank_query == query {
-                    rank_query = corr.clone();
+        if !corrections.is_empty() {
+            for corr in &corrections {
+                let extra = search_all_providers(&state.client, corr).await;
+                if !extra.is_empty() {
+                    results.extend(extra);
                 }
-                results.extend(extra);
+            }
+            results = crate::parser::dedup::deduplicate_cards(results);
+
+            // Score the original query and each correction against the combined pool and keep
+            // the interpretation with the most strong matches. This prevents a typo query from
+            // returning dozens of unrelated titles just because its direct hits were weak.
+            let mut candidates = Vec::with_capacity(corrections.len() + 1);
+            candidates.push(query.clone());
+            candidates.extend(corrections);
+            for cand in candidates {
+                let (filtered, cand_strong) =
+                    crate::parser::dedup::filter_irrelevant_search_results(results.clone(), &cand);
+                if cand_strong > best_strong {
+                    best_strong = cand_strong;
+                    best_results = filtered;
+                }
             }
         }
-        results = crate::parser::dedup::deduplicate_cards(results);
     }
 
-    Ok(crate::parser::dedup::rank_search_results(
-        results,
-        &rank_query,
-    ))
+    Ok(best_results)
 }
 
 #[tauri::command]

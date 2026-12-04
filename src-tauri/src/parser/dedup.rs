@@ -31,6 +31,15 @@ fn fold_latin_diacritic(ch: char) -> char {
     }
 }
 
+fn fold_char(ch: char) -> char {
+    match ch {
+        // Ukrainian/Russian spelling variants that should compare equal.
+        'ґ' => 'г',
+        'ё' => 'е',
+        _ => fold_latin_diacritic(ch),
+    }
+}
+
 fn normalize_key_part(raw: &str) -> String {
     let without_season = SEASON_SUFFIX_RE.replace_all(raw.trim(), "");
 
@@ -39,7 +48,7 @@ fn normalize_key_part(raw: &str) -> String {
     for ch in without_season.chars() {
         if ch.is_alphanumeric() {
             for lc in ch.to_lowercase() {
-                out.push(fold_latin_diacritic(lc));
+                out.push(fold_char(lc));
             }
             prev_space = false;
         } else if !prev_space && !matches!(ch, '\'' | '’' | 'ʼ' | '`') {
@@ -372,6 +381,36 @@ pub fn disambiguate_translator_names(translators: &mut [Translator]) {
     }
 }
 
+fn search_relevance_tier(card: &MediaCard, q_norm: &str, q_words: &[&str]) -> u8 {
+    let keys = extract_all_dedup_keys(card);
+    let mut best = 5u8;
+    for k in keys {
+        let tier = if k == q_norm {
+            0
+        } else if k.starts_with(q_norm) {
+            1
+        } else if k.contains(q_norm) {
+            2
+        } else if q_words.len() >= 2 && q_words.iter().all(|w| k.contains(w)) {
+            3
+        } else if q_words
+            .iter()
+            .any(|w| w.chars().count() >= 3 && k.contains(w))
+        {
+            4
+        } else {
+            5
+        };
+        if tier < best {
+            best = tier;
+            if best == 0 {
+                break;
+            }
+        }
+    }
+    best
+}
+
 /// Stable-ranks deduplicated search results by title relevance while preserving round-robin order within each tier.
 pub fn rank_search_results(mut cards: Vec<MediaCard>, query: &str) -> Vec<MediaCard> {
     let q_norm = normalize_key_part(query);
@@ -379,39 +418,37 @@ pub fn rank_search_results(mut cards: Vec<MediaCard>, query: &str) -> Vec<MediaC
         return cards;
     }
     let q_words: Vec<&str> = q_norm.split_whitespace().collect();
-
-    let score_card = |card: &MediaCard| -> u8 {
-        let keys = extract_all_dedup_keys(card);
-        let mut best = 5u8;
-        for k in keys {
-            let tier = if k == q_norm {
-                0
-            } else if k.starts_with(&q_norm) {
-                1
-            } else if k.contains(&q_norm) {
-                2
-            } else if q_words.len() >= 2 && q_words.iter().all(|w| k.contains(w)) {
-                3
-            } else if q_words
-                .iter()
-                .any(|w| w.chars().count() >= 3 && k.contains(w))
-            {
-                4
-            } else {
-                5
-            };
-            if tier < best {
-                best = tier;
-                if best == 0 {
-                    break;
-                }
-            }
-        }
-        best
-    };
-
-    cards.sort_by_key(score_card);
+    cards.sort_by_key(|card| search_relevance_tier(card, &q_norm, &q_words));
     cards
+}
+
+/// Drops clearly unrelated provider hits (e.g. Harry Potter / Spider-Man when searching
+/// for "Гарфілд") once the query already has at least three strong matches.
+///
+/// Provider search engines are fuzzy and return lots of noise, but a typo query may only
+/// produce weak hits. In that case the full list is kept so the fuzzy-correction pass can
+/// still recover the intended title.
+pub fn filter_irrelevant_search_results(
+    mut cards: Vec<MediaCard>,
+    query: &str,
+) -> (Vec<MediaCard>, usize) {
+    let q_norm = normalize_key_part(query);
+    if q_norm.is_empty() {
+        return (cards, 0);
+    }
+    let q_words: Vec<&str> = q_norm.split_whitespace().collect();
+    let mut scored: Vec<(u8, MediaCard)> = cards
+        .drain(..)
+        .map(|card| (search_relevance_tier(&card, &q_norm, &q_words), card))
+        .collect();
+    scored.sort_by_key(|(tier, _)| *tier);
+
+    let strong = scored.iter().filter(|(tier, _)| *tier <= 3).count();
+    if strong >= 3 {
+        scored.retain(|(tier, _)| *tier <= 3);
+    }
+
+    (scored.into_iter().map(|(_, card)| card).collect(), strong)
 }
 
 #[cfg(test)]
@@ -767,6 +804,84 @@ mod tests {
             en_batman_series,
         ]);
         assert_eq!(deduped.len(), 4);
+    }
+
+    #[test]
+    fn test_filter_irrelevant_search_results_drops_noise_for_strong_query() {
+        let cards = vec![
+            make_card(
+                "uf-garfild",
+                "https://uaserials.com/4418-garfild.html",
+                "Гарфілд",
+                "2004 • Garfield",
+                None,
+            ),
+            make_card(
+                "uf-garfild-kino",
+                "https://uaserials.com/8872-garfild-u-kino.html",
+                "Ґарфілд у кіно",
+                "2024 • The Garfield Movie",
+                None,
+            ),
+            make_card(
+                "uf-garfild-2",
+                "https://uaserials.com/4419-garfild-2.html",
+                "Гарфілд 2",
+                "2006 • Garfield: A Tale of Two Kitties",
+                None,
+            ),
+            make_card(
+                "uas-hp",
+                "https://uaserials.com/1695-hp.html",
+                "Гаррі Поттер і філософський камінь",
+                "2001 • Harry Potter and the Sorcerer's Stone",
+                None,
+            ),
+            make_card(
+                "en-spider",
+                "https://eneyida.tv/6941-spider.html",
+                "Людина-павук: Додому шляху нема",
+                "2021 • Spider-Man: No Way Home",
+                None,
+            ),
+        ];
+
+        let (filtered, strong) = filter_irrelevant_search_results(cards, "Гарфілд");
+        assert_eq!(strong, 3);
+        assert_eq!(
+            filtered.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            vec!["uf-garfild", "uf-garfild-kino", "uf-garfild-2"]
+        );
+    }
+
+    #[test]
+    fn test_filter_irrelevant_search_results_keeps_weak_hits_for_typo_queries() {
+        let cards = vec![make_card(
+            "uas-gangster",
+            "https://uaserials.com/5882-gangster.html",
+            "Гангстер, коп і диявол",
+            "2019 • Akinjeon",
+            None,
+        )];
+
+        let (filtered, strong) = filter_irrelevant_search_results(cards, "Ганстер");
+        assert_eq!(strong, 0);
+        assert_eq!(filtered.len(), 1, "weak hits must survive for the fuzzy pass");
+    }
+
+    #[test]
+    fn test_rank_search_results_folds_ukrainian_ghe_variants() {
+        let cards = vec![make_card(
+            "uf-garfild-kino",
+            "https://uaserials.com/8872-garfild-u-kino.html",
+            "Ґарфілд у кіно",
+            "2024 • The Garfield Movie",
+            None,
+        )];
+
+        let (filtered, strong) = filter_irrelevant_search_results(cards, "Гарфілд");
+        assert_eq!(strong, 1);
+        assert_eq!(filtered.len(), 1);
     }
 
     #[test]
