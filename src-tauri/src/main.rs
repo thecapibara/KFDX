@@ -33,11 +33,15 @@ fn main() {
             }
         }
 
-        // 1. Disable WebKitGTK Bubblewrap sandbox in AppImage / FUSE mount namespaces.
-        // On Arch Linux, Ubuntu 24.04+, and modern kernels, unprivileged user namespaces inside
-        // a FUSE-mounted AppImage are blocked, causing WebKitWebProcess to abort with a fatal error.
-        // WebKitGTK >= 2.40 requires WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1.
-        if std::env::var_os("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS").is_none() {
+        // 1. Disable WebKitGTK Bubblewrap sandbox only inside AppImage / FUSE mount
+        // namespaces. On Arch Linux, Ubuntu 24.04+, and modern kernels, unprivileged
+        // user namespaces inside a FUSE-mounted AppImage are blocked, causing
+        // WebKitWebProcess to abort. Native .deb/.rpm/.tar.gz builds keep the sandbox;
+        // users on unusual kernels can still opt out by setting the variable manually.
+        let is_appimage = std::env::var_os("APPIMAGE").is_some();
+        if is_appimage
+            && std::env::var_os("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS").is_none()
+        {
             unsafe {
                 std::env::set_var("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1");
             }
