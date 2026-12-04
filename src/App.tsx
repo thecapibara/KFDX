@@ -758,8 +758,17 @@ export default function App() {
     refreshContinueWatching();
   }, [refreshContinueWatching]);
 
+  // Reset native document scroll when switching tabs or catalog pages
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, [activeTab, categoryPage]);
+
   return (
-    <div className="h-screen overflow-hidden bg-[var(--bg-base,#000000)] text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white">
+    <div
+      className={`${
+        isBackgroundHidden ? "h-screen overflow-hidden" : "min-h-screen overflow-x-clip"
+      } bg-[var(--bg-base,#000000)] text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white`}
+    >
       {/* Top Android TV Navigation Bar */}
       {!isBackgroundHidden && (
         <TopBar
@@ -779,7 +788,7 @@ export default function App() {
       )}
 
       {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
-      <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+      <main className={isBackgroundHidden ? "hidden" : "flex-1 flex flex-col pb-24"}>
         {activeTab === "bookmarks" ? (
           <Suspense fallback={null}>
             <BookmarksView
@@ -907,7 +916,7 @@ export default function App() {
                   onPlayDirect={handleDirectPlay}
                 />
 
-                {/* Categorized Swimlanes (Off-screen rows deferred via content-visibility: auto) */}
+                {/* Categorized Swimlanes */}
                 <Swimlane
                   title="Фільми"
                   subtitle="Кращі кінопрем'єри"
@@ -915,7 +924,6 @@ export default function App() {
                   onSelectCard={handleOpenDetails}
                   onPlayDirect={handleDirectPlay}
                   onMoreClick={handleMoreFilms}
-                  className="cv-auto"
                 />
 
                 <Swimlane
@@ -925,7 +933,6 @@ export default function App() {
                   onSelectCard={handleOpenDetails}
                   onPlayDirect={handleDirectPlay}
                   onMoreClick={handleMoreSeries}
-                  className="cv-auto"
                 />
 
                 <Swimlane
@@ -934,7 +941,6 @@ export default function App() {
                   onSelectCard={handleOpenDetails}
                   onPlayDirect={handleDirectPlay}
                   onMoreClick={handleMoreCartoons}
-                  className="cv-auto"
                 />
               </div>
             </>

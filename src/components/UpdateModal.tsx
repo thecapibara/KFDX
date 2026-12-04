@@ -164,7 +164,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 animate-in fade-in duration-200">
       <div
         className="relative w-full max-w-xl overflow-hidden rounded-3xl bg-zinc-950 border border-rose-500/30 shadow-2xl shadow-rose-950/60 flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}

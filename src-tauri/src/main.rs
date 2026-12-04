@@ -127,8 +127,8 @@ fn main() {
         if std::env::var_os("WEBKIT_SKIA_CPU_PAINTING_THREADS").is_none() {
             let cores = std::thread::available_parallelism()
                 .map(|n| n.get())
-                .unwrap_or(2);
-            let skia_threads = (cores / 2).clamp(1, 2);
+                .unwrap_or(4);
+            let skia_threads = (cores / 2).clamp(2, 6);
             unsafe {
                 std::env::set_var("WEBKIT_SKIA_CPU_PAINTING_THREADS", skia_threads.to_string());
             }
