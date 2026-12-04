@@ -1,0 +1,33 @@
+name: 🐛 Bug Report
+description: Report a playback, UI, or platform bug in RDX
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (AppImage)
+        - Linux (deb / rpm / source)
+        - Windows
+        - macOS
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly (steps to reproduce, movie/series URL or behavior).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Paste any terminal/console logs or drag-and-drop screenshots here.

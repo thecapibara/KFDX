@@ -1,0 +1,24 @@
+name: 🌐 Mirror / Parser Broken
+description: Report when a mirror stops loading catalog, details, or video streams
+title: "[Mirror]: "
+labels: ["mirror", "parser"]
+body:
+  - type: input
+    id: mirror
+    attributes:
+      label: Mirror URL
+      placeholder: https://rezka-tv.org/
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What stopped working?
+      description: Catalog loading, search, media details, voiceovers, or stream decryption?
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: RDX Version
+      placeholder: v1.5.1
