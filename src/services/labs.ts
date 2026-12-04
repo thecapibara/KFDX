@@ -312,10 +312,14 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     frameBoost: "smooth",
     smartUpscale: "auto",
     ambilight: true,
+    autoCrop: false,
     hdrToneMap: true,
     smartVibrance: true,
+    filmGrain: false,
     introSkip: "button",
     dialogueBoost: false,
+    autoLoudness: false,
+    headphoneCrossfeed: false,
     ecoMode: "auto_battery",
   });
 }
