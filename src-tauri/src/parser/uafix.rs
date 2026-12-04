@@ -520,6 +520,18 @@ impl UafixParser {
                     continue;
                 }
             }
+            // UAFLIX lists announced episodes with a "Прем'єра. DD.MM.YYYY" badge before they air.
+            // Those pages only contain a YouTube trailer, so treating them as playable produces
+            // empty/wrong streams (e.g. Dexter S2E6-E7). Skip them until they actually release.
+            let link_text = a.text().collect::<String>().to_lowercase();
+            let is_upcoming = link_text.contains("прем'єр")
+                || link_text.contains("прем’єр")
+                || link_text.contains("премʼєр")
+                || link_text.contains("премьер")
+                || link_text.contains("скоро");
+            if is_upcoming {
+                continue;
+            }
             if let Some(caps) = EPISODE_LINK_RE.captures(&full_href) {
                 if let (Some(s_m), Some(e_m)) = (caps.get(1), caps.get(2)) {
                     if let (Ok(s_num), Ok(e_num)) =
@@ -646,9 +658,9 @@ impl UafixParser {
                 }
             }
 
-            if ep_iframes.is_empty() {
-                ep_iframes.push(("Українська".to_string(), String::new()));
-            }
+            // If no real player iframe was found (only trailers / upcoming episode), leave
+            // `translators` empty so the UI can mark the title as "В очікуванні" instead of
+            // offering a broken play button.
 
             for (tab_idx, (label, ifr_url)) in ep_iframes.iter().enumerate() {
                 let tid = format!("uafix:{}", tab_idx);
@@ -829,5 +841,39 @@ mod tests {
         assert_eq!(iframes[0].0, "Українська");
         assert_eq!(iframes[1].0, "Субтитри");
         assert!(eps.is_empty());
+    }
+
+    #[test]
+    fn test_parse_uafix_skips_announced_episodes_with_premiere_badge() {
+        let html = r##"
+        <html><body>
+            <h1 id="ftitle">Декстер: Воскресіння</h1>
+            <div class="video-item with-mask">
+                <a class="vi-img img-resp-h" href="https://uafix.net/serials/dekster-voskresinnja/season-02-episode-05/">
+                    <div class="vi-desc"><div class="vi-title">Сезон 2 Серія 5</div></div>
+                </a>
+            </div>
+            <div class="video-item with-mask">
+                <a class="vi-img img-resp-h" href="https://uafix.net/serials/dekster-voskresinnja/season-02-episode-06/">
+                    <div class="vi-desc"><div class="vi-title">Прем'єра. 05.12.2026<br>Сезон 2 Серія 6</div></div>
+                </a>
+            </div>
+            <div class="video-item with-mask">
+                <a class="vi-img img-resp-h" href="https://uafix.net/serials/dekster-voskresinnja/season-02-episode-07/">
+                    <div class="vi-desc"><div class="vi-title">Прем'єра. 12.12.2026<br>Сезон 2 Серія 7</div></div>
+                </a>
+            </div>
+        </body></html>
+        "##;
+
+        let (_, _, _, _, _, _, _, eps, _) = UafixParser::parse_detail_html(
+            html,
+            "https://uafix.net/serials/dekster-voskresinnja/",
+            UAFIX_BASE,
+        );
+
+        assert_eq!(eps.len(), 1);
+        assert_eq!(eps[0].0, 2);
+        assert_eq!(eps[0].1, 5);
     }
 }

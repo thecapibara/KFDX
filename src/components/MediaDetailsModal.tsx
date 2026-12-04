@@ -485,6 +485,18 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
 
   const visibleDownloadQualities = downloadQualities;
 
+  // Keep the selected episode valid when the provider/translator no longer lists it
+  // (e.g. stale "continue watching" progress on an announced UAFLIX episode).
+  useEffect(() => {
+    const eps = details?.episodes.filter(
+      (ep) => Number(ep.season_id) === Number(selectedSeason)
+    );
+    if (!eps || eps.length === 0) return;
+    if (!eps.some((ep) => Number(ep.episode_id) === Number(selectedEpisode))) {
+      setSelectedEpisode(Number(eps[0].episode_id) || 1);
+    }
+  }, [details?.episodes, selectedSeason, selectedEpisode]);
+
   if (!isOpen || !media) return null;
 
   const isSeries = details
@@ -502,11 +514,12 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       (ep) => Number(ep.season_id) === Number(selectedSeason)
     ) || [];
 
-  // Check if media is actually available to stream (or is an upcoming unreleased title "В очікуванні")
+  // Check if media is actually available to stream (or is an upcoming unreleased title "В очікуванні").
+  // An episode list alone is not enough: providers like UAFLIX list announced episodes whose
+  // pages only contain a trailer until the release date.
   const hasAvailableStream = Boolean(
     (details?.translators && details.translators.length > 0) ||
-    (details?.initial_streams && details.initial_streams.qualities.length > 0) ||
-    (details?.episodes && details.episodes.length > 0)
+    (details?.initial_streams && details.initial_streams.qualities.length > 0)
   );
 
   const handleStartPlayback = (season?: number, ep?: number) => {

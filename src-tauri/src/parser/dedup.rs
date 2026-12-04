@@ -330,7 +330,8 @@ pub fn interleave_tandem(a: Vec<MediaCard>, b: Vec<MediaCard>) -> Vec<MediaCard>
     interleave_multi(vec![a, b])
 }
 
-/// Appends provider suffix ONLY when two or more translators share the same normalized name.
+/// Appends provider suffix ONLY when two or more translators share the same normalized name,
+/// plus always labels UAFLIX's generic single-dub names so it is clear which source it is.
 pub fn disambiguate_translator_names(translators: &mut [Translator]) {
     let mut counts: HashMap<String, usize> = HashMap::new();
     for tr in translators.iter() {
@@ -339,9 +340,18 @@ pub fn disambiguate_translator_names(translators: &mut [Translator]) {
             *counts.entry(key).or_insert(0) += 1;
         }
     }
+    let is_generic_uaflix_name = |name: &str| {
+        let key = normalize_key_part(name);
+        key == "українська"
+            || key == "український"
+            || key.starts_with("озвучення")
+            || key.starts_with("плеєр")
+    };
     for tr in translators.iter_mut() {
         let key = normalize_key_part(&tr.name);
-        if counts.get(&key).copied().unwrap_or(0) > 1 {
+        let needs_provider_tag = counts.get(&key).copied().unwrap_or(0) > 1
+            || (tr.id.starts_with("uafix:") && is_generic_uaflix_name(&tr.name));
+        if needs_provider_tag {
             let tag = if tr.id.starts_with("uas:") {
                 Some("UASerials")
             } else if tr.id.starts_with("eneyida:") {
@@ -610,6 +620,30 @@ mod tests {
         assert_eq!(translators[0].name, "Дубляж • Eneyida");
         assert_eq!(translators[1].name, "Дубляж • UASerials");
         assert_eq!(translators[2].name, "Цікава Ідея");
+    }
+
+    #[test]
+    fn test_disambiguate_labels_generic_uafix_translator_even_without_collision() {
+        let mut translators = vec![
+            Translator {
+                id: "uafix:0".to_string(),
+                name: "Українська".to_string(),
+                language: Some("uk".to_string()),
+                is_active: true,
+                is_premium: false,
+            },
+            Translator {
+                id: "uas:0".to_string(),
+                name: "Sunnysiders".to_string(),
+                language: Some("Українська".to_string()),
+                is_active: false,
+                is_premium: false,
+            },
+        ];
+
+        disambiguate_translator_names(&mut translators);
+        assert_eq!(translators[0].name, "Українська • UAFLIX");
+        assert_eq!(translators[1].name, "Sunnysiders");
     }
 
     #[test]

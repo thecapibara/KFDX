@@ -1135,7 +1135,7 @@ pub async fn get_stream(
     translator_id: Option<String>,
     season: Option<i32>,
     episode: Option<i32>,
-    _is_series: bool,
+    is_series: bool,
     referer_url: String,
 ) -> Result<StreamData, String> {
     let tid = translator_id.unwrap_or_else(|| "eneyida:0".to_string());
@@ -1195,14 +1195,18 @@ pub async fn get_stream(
                 return Ok(wrapped);
             }
         }
-        if let Some(found) = det.initial_streams.as_ref() {
+        if let Some(found) = det.initial_streams.as_ref().filter(|_| !is_series) {
             let mut wrapped = found.clone();
             crate::stream_proxy::wrap_stream_data(&mut wrapped);
             return Ok(wrapped);
         }
     }
 
-    Err("Потоки відтворення недоступні для обраного перекладу".to_string())
+    if is_series {
+        Err("Ця серія ще недоступна для обраного перекладу".to_string())
+    } else {
+        Err("Потоки відтворення недоступні для обраного перекладу".to_string())
+    }
 }
 
 fn collect_keyed_episodes<V: Clone>(

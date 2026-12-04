@@ -1550,11 +1550,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           setLoadedStreamKey(currentStreamTargetKey);
           loadedEpisodeKeyRef.current = currentEpisodeKey;
         } else if (
+          !isSeries &&
           isInitialMountRef.current &&
           initialStreams &&
           initialStreams.qualities.length > 0
         ) {
-          // Only fallback to initialStreams on the very first mount if current translator/episode match initial
+          // Only fall back to the page's initial stream for movies. For series the initial
+          // stream belongs to a different episode, so using it would play the wrong episode.
           setStreamData(initialStreams);
           setLoadedStreamKey(currentStreamTargetKey);
           loadedEpisodeKeyRef.current = currentEpisodeKey;
@@ -1565,6 +1567,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         if (isCancelled || reqId !== streamRequestIdRef.current) return;
         console.warn("Failed to fetch stream data:", err);
         if (
+          !isSeries &&
           isInitialMountRef.current &&
           initialStreams &&
           initialStreams.qualities.length > 0
@@ -1573,7 +1576,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           setLoadedStreamKey(currentStreamTargetKey);
           loadedEpisodeKeyRef.current = currentEpisodeKey;
         } else {
-          showHud("⚠️ Помилка завантаження відеопотоку");
+          const msg = typeof err === "string" ? err : (err as any)?.message;
+          showHud(
+            msg && msg.includes("недоступна")
+              ? "⚠️ Ця серія ще недоступна"
+              : "⚠️ Помилка завантаження відеопотоку"
+          );
         }
       } finally {
         if (!isCancelled && reqId === streamRequestIdRef.current) {
