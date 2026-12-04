@@ -43,6 +43,7 @@ const EPISODE_OUTRO_HASH_PREFIX = "rdx_labs_ep_outro_dhash_v1:";
 const EPISODE_HASH_LRU_KEY = "rdx_labs_ep_dhash_lru_v1";
 const MAX_CACHED_EPISODE_HASHES = 50;
 const MAX_SAVED_SEASON_INTROS = 200;
+const SPRITE_LOAD_CONCURRENCY = 4;
 const MAX_SCAN_SEC = 450; // Scan first 7.5 minutes (covers cold open + 90s anime/series OP)
 const OUTRO_TAIL_SCAN_SEC = 300; // Scan last 5 minutes for shared anime ED / series credits
 const MIN_INTRO_DURATION_SEC = 20;
@@ -221,18 +222,30 @@ async function computeEpisodeCueHashes(
   if (!ctx) return [];
 
   const spriteCache = new Map<string, HTMLImageElement>();
+  const spriteUrls = Array.from(new Set(earlyCues.map((cue) => cue.url)));
+  let nextSprite = 0;
+
+  // Load unique sprite sheets with a small concurrency pool instead of one
+  // request per cue in series. A broken sheet is skipped, not fatal.
+  const loadWorker = async () => {
+    while (nextSprite < spriteUrls.length) {
+      const url = spriteUrls[nextSprite++];
+      try {
+        spriteCache.set(url, await loadSpriteImage(url));
+      } catch {
+        // CORS or network blocked sprite; other cues can still be hashed.
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(SPRITE_LOAD_CONCURRENCY, spriteUrls.length) }, loadWorker)
+  );
+
   const results: CueHashEntry[] = [];
 
   for (const cue of earlyCues) {
-    let img = spriteCache.get(cue.url);
-    if (!img) {
-      try {
-        img = await loadSpriteImage(cue.url);
-        spriteCache.set(cue.url, img);
-      } catch {
-        break; // CORS or network blocked sprite
-      }
-    }
+    const img = spriteCache.get(cue.url);
+    if (!img) continue;
 
     try {
       ctx.drawImage(img, cue.x, cue.y, cue.w, cue.h, 0, 0, 9, 8);
@@ -276,7 +289,7 @@ async function computeEpisodeCueHashes(
         h2,
       });
     } catch {
-      break;
+      continue;
     }
   }
 
