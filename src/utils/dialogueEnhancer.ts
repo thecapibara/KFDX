@@ -584,7 +584,7 @@ export class DialogueEnhancerController {
     if (!needsGraph) {
       const existing = getCachedGraph(this.video);
       if (existing) {
-        if (existing.ctx.state === "suspended") {
+        if (existing.ctx.state === "suspended" && !this.video.paused) {
           existing.ctx.resume().catch(() => {});
         }
         try {

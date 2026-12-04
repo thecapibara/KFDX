@@ -934,6 +934,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
 
     let cancelled = false;
+    const abortController = new AbortController();
     const activeEpSource = episodes.length > 0 ? episodes : details.episodes;
     let seasonEps = activeEpSource
       .filter((ep) => parseInt(ep.season_id, 10) === seasonNum)
@@ -961,6 +962,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       translatorId: activeTranslatorId,
       availableEpisodesInSeason: seasonEps,
       currentCues: mappedCues,
+      signal: abortController.signal,
     })
       .then((detected) => {
         if (!cancelled && detected) {
@@ -977,6 +979,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       translatorId: activeTranslatorId,
       availableEpisodesInSeason: seasonEps,
       currentCues: mappedCues,
+      signal: abortController.signal,
     })
       .then((detectedOutro) => {
         if (!cancelled && detectedOutro) {
@@ -987,6 +990,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     return () => {
       cancelled = true;
+      abortController.abort();
     };
   }, [
     details.id,

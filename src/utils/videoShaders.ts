@@ -1124,7 +1124,11 @@ export class VideoShaderRenderer {
     if (!gl) return null;
     const vs = this.compileShader(gl.VERTEX_SHADER, VERTEX_SHADER_QUAD);
     const fs = this.compileShader(gl.FRAGMENT_SHADER, fragSource);
-    if (!vs || !fs) return null;
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return null;
+    }
 
     const program = gl.createProgram();
     if (!program) return null;
@@ -1362,9 +1366,12 @@ export class VideoShaderRenderer {
       upscale: this.upscaleMode,
       frameBoost: this.frameBoostMode,
       splitCompare: this.splitCompare,
+      splitComparePos: this.splitComparePos,
       ambilight: this.ambilight,
+      autoCrop: this.autoCrop,
       hdrToneMap: this.hdrToneMap,
       smartVibrance: this.smartVibrance,
+      filmGrain: this.filmGrain,
       aspectMode: this.aspectMode,
     });
   }

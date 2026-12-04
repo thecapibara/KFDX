@@ -96,6 +96,10 @@ let currentBatteryLevel: number | null = null;
 let currentBatteryCharging: boolean | null = null;
 let wasEcoDomApplied = false;
 
+function asBool(value: unknown): boolean {
+  return value === true;
+}
+
 function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): LabsSettings {
   if (!input || typeof input !== "object") {
     return { ...DEFAULT_LABS_SETTINGS };
@@ -121,19 +125,19 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
 
   return {
-    enabled: Boolean(input.enabled),
+    enabled: asBool(input.enabled),
     videoEnhance,
     frameBoost,
     smartUpscale,
-    ambilight: Boolean(input.ambilight),
-    autoCrop: Boolean(input.autoCrop),
-    hdrToneMap: Boolean(input.hdrToneMap),
-    smartVibrance: Boolean(input.smartVibrance),
-    filmGrain: Boolean(input.filmGrain),
+    ambilight: asBool(input.ambilight),
+    autoCrop: asBool(input.autoCrop),
+    hdrToneMap: asBool(input.hdrToneMap),
+    smartVibrance: asBool(input.smartVibrance),
+    filmGrain: asBool(input.filmGrain),
     introSkip,
-    dialogueBoost: Boolean(input.dialogueBoost),
-    autoLoudness: Boolean(input.autoLoudness),
-    headphoneCrossfeed: Boolean(input.headphoneCrossfeed),
+    dialogueBoost: asBool(input.dialogueBoost),
+    autoLoudness: asBool(input.autoLoudness),
+    headphoneCrossfeed: asBool(input.headphoneCrossfeed),
     ecoMode,
   };
 }
@@ -241,7 +245,6 @@ function ensureBatteryMonitor() {
 }
 
 export function getEffectiveLabsState(): EffectiveLabsState {
-  ensureBatteryMonitor();
   const raw = getLabsSettings();
 
   if (!raw.enabled) {
@@ -267,6 +270,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     };
   }
 
+  ensureBatteryMonitor();
   const ecoActive = isEcoCurrentlyTriggered(raw);
   syncEcoDomTheme(ecoActive);
 
@@ -350,7 +354,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.dialogueBoost) count++;
   if (state.autoLoudness) count++;
   if (state.headphoneCrossfeed) count++;
-  if (state.raw.ecoMode !== "off") count++;
+  if (state.ecoActive) count++;
   return count;
 }
 

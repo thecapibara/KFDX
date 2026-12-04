@@ -42,6 +42,7 @@ const EPISODE_HASH_PREFIX = "rdx_labs_ep_dhash_v1:";
 const EPISODE_OUTRO_HASH_PREFIX = "rdx_labs_ep_outro_dhash_v1:";
 const EPISODE_HASH_LRU_KEY = "rdx_labs_ep_dhash_lru_v1";
 const MAX_CACHED_EPISODE_HASHES = 50;
+const MAX_SAVED_SEASON_INTROS = 200;
 const MAX_SCAN_SEC = 450; // Scan first 7.5 minutes (covers cold open + 90s anime/series OP)
 const OUTRO_TAIL_SCAN_SEC = 300; // Scan last 5 minutes for shared anime ED / series credits
 const MIN_INTRO_DURATION_SEC = 20;
@@ -104,7 +105,14 @@ export function saveSeasonIntro(
   try {
     const raw = localStorage.getItem(SEASON_INTRO_STORAGE_KEY);
     const map: Record<string, IntroSegment> = raw ? JSON.parse(raw) : {};
-    map[seasonKey(mediaId, season)] = {
+    const key = seasonKey(mediaId, season);
+    if (!(key in map)) {
+      const keys = Object.keys(map);
+      if (keys.length >= MAX_SAVED_SEASON_INTROS) {
+        delete map[keys[0]];
+      }
+    }
+    map[key] = {
       start: Math.max(0, Math.round(segment.start)),
       end: Math.round(segment.end),
       source: segment.source,
@@ -410,6 +418,7 @@ export async function detectSeriesIntro(params: {
   translatorId?: string;
   availableEpisodesInSeason: number[];
   currentCues: IntroCueInput[];
+  signal?: AbortSignal;
 }): Promise<IntroSegment | null> {
   const {
     mediaId,
@@ -419,6 +428,7 @@ export async function detectSeriesIntro(params: {
     translatorId,
     availableEpisodesInSeason,
     currentCues,
+    signal,
   } = params;
 
   // 1. Manual override always wins immediately
@@ -473,7 +483,7 @@ export async function detectSeriesIntro(params: {
     if (!neighborStream?.thumbnails) {
       return saved;
     }
-    const resp = await fetch(neighborStream.thumbnails);
+    const resp = await fetch(neighborStream.thumbnails, { signal });
     const vttText = await resp.text();
     const neighborCues = parseVttCuesMinimal(vttText, neighborStream.thumbnails);
     const neighborHashes = await computeEpisodeCueHashes(neighborCues);
@@ -575,6 +585,7 @@ export async function detectSeriesOutro(params: {
   translatorId?: string;
   availableEpisodesInSeason: number[];
   currentCues: IntroCueInput[];
+  signal?: AbortSignal;
 }): Promise<IntroSegment | null> {
   const {
     mediaId,
@@ -584,6 +595,7 @@ export async function detectSeriesOutro(params: {
     translatorId,
     availableEpisodesInSeason,
     currentCues,
+    signal,
   } = params;
 
   if (currentCues.length < 12) return null;
@@ -624,7 +636,7 @@ export async function detectSeriesOutro(params: {
       neighborEp
     );
     if (!neighborStream?.thumbnails) return null;
-    const resp = await fetch(neighborStream.thumbnails);
+    const resp = await fetch(neighborStream.thumbnails, { signal });
     const vttText = await resp.text();
     const neighborCues = parseVttCuesMinimal(vttText, neighborStream.thumbnails, true);
     const neighborDur = neighborCues[neighborCues.length - 1]?.end || 0;

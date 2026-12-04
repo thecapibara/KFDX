@@ -164,6 +164,7 @@ export const LabsSettingsPanel: React.FC = () => {
       )}
 
       <div
+        inert={!isActive}
         className={cn(
           "space-y-4 transition-opacity duration-200",
           !isActive && "opacity-45 pointer-events-none select-none"
