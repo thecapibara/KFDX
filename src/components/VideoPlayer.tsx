@@ -724,13 +724,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const activeLabsCount = countActiveLabsFeatures(labs);
   const [labsSplitCompare, setLabsSplitCompare] = useState(false);
   const [labsSplitPos, setLabsSplitPos] = useState(0.5);
+  const [flowDowngraded, setFlowDowngraded] = useState(false);
   const labsSplitPosRef = useRef(0.5);
   const splitHandleRef = useRef<HTMLDivElement | null>(null);
   const splitDraggingRef = useRef(false);
 
   useEffect(() => {
     if (!labs.isActive) setLabsSplitCompare(false);
-  }, [labs.isActive]);
+    setFlowDowngraded(false);
+  }, [labs.isActive, labs.frameBoost]);
 
   const isAnimatedContent = useMemo(() => {
     const u = (details.url || "").toLowerCase();
@@ -811,8 +813,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             }
           },
           onPerformanceDrop: () => {
-            // Handled non-destructively inside VideoShaderRenderer (`runtimeDowngradedFlow`)
-            // without overwriting user's saved LabsSettings or popping noisy toast loops!
+            setFlowDowngraded(true);
+            showHud("⚡ Motion Flow: авто-перехід на Smooth (низький FPS)");
           },
         }
       );
@@ -4478,6 +4480,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             isPlaying={isPlaying}
             isShaderPipelineActive={isShaderPipelineActive}
             shaderReady={shaderReady}
+            flowDowngraded={flowDowngraded}
             effectiveEnhanceMode={effectiveEnhanceMode}
             resolvedUpscaleMode={resolvedUpscaleMode}
             labs={labs}

@@ -15,6 +15,7 @@ interface StreamStatsOverlayProps {
   isPlaying: boolean;
   isShaderPipelineActive: boolean;
   shaderReady: boolean;
+  flowDowngraded: boolean;
   effectiveEnhanceMode: VideoEnhanceMode;
   resolvedUpscaleMode: ResolvedUpscaleMode;
   labs: EffectiveLabsState;
@@ -47,6 +48,7 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
     isPlaying,
     isShaderPipelineActive,
     shaderReady,
+    flowDowngraded,
     effectiveEnhanceMode,
     resolvedUpscaleMode,
     labs,
@@ -126,7 +128,11 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.ecoActive && "🔋 Еко",
       enhanceShort,
       labs.frameBoost !== "off" &&
-        (labs.frameBoost === "flow" ? "Flow 60" : "Smooth"),
+        (labs.frameBoost === "flow"
+          ? flowDowngraded
+            ? "Flow → Smooth (авто)"
+            : "Flow 60"
+          : "Smooth"),
       resolvedUpscaleMode !== "off" &&
         (resolvedUpscaleMode === "anime" ? "Anime4K" : "Edge-HD"),
       labs.hdrToneMap && effectiveEnhanceMode !== "cinema_hdr" && "Fake-HDR",
