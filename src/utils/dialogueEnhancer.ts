@@ -81,7 +81,6 @@ export function saveAudioPreset(preset: AudioPreset): void {
 }
 
 let sharedAudioCtx: AudioContext | null = null;
-let unlockListenersAttached = false;
 const stateListeners = new Set<() => void>();
 
 function getAudioContextConstructor(): typeof AudioContext | null {
@@ -128,26 +127,6 @@ export function unlockSharedAudioContext(): AudioContext | null {
 
   return sharedAudioCtx;
 }
-
-export function installGlobalAudioUnlock(): void {
-  if (unlockListenersAttached || typeof window === "undefined") return;
-  unlockListenersAttached = true;
-
-  const onUserGesture = () => {
-    const ctx = unlockSharedAudioContext();
-    if (ctx && ctx.state === "running") {
-      window.removeEventListener("pointerdown", onUserGesture, true);
-      window.removeEventListener("keydown", onUserGesture, true);
-      window.removeEventListener("click", onUserGesture, true);
-    }
-  };
-
-  window.addEventListener("pointerdown", onUserGesture, { capture: true, passive: true });
-  window.addEventListener("keydown", onUserGesture, { capture: true, passive: true });
-  window.addEventListener("click", onUserGesture, { capture: true, passive: true });
-}
-
-installGlobalAudioUnlock();
 
 interface VideoAudioGraph {
   ctx: AudioContext;
@@ -796,14 +775,19 @@ export class DialogueEnhancerController {
     this.clearWatchdog();
     this.clearLoudnessTimer();
     const existing = getCachedGraph(this.video);
-    if (existing && existing.mode !== "bypass") {
-      try {
-        existing.source.disconnect();
-        existing.crossfeedOut.disconnect();
-        existing.source.connect(existing.outputGate);
-        existing.mode = "bypass";
-        existing.activePreset = "off";
-      } catch {}
+    if (existing) {
+      if (existing.mode !== "bypass") {
+        try {
+          existing.source.disconnect();
+          existing.crossfeedOut.disconnect();
+          existing.source.connect(existing.outputGate);
+          existing.mode = "bypass";
+          existing.activePreset = "off";
+        } catch {}
+      }
+      // Release the shared AudioContext when the player goes away so WebKit
+      // stops running its audio render thread while the user is browsing.
+      existing.ctx.suspend().catch(() => {});
     }
   }
 }

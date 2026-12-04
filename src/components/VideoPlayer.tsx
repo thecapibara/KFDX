@@ -2548,6 +2548,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     closeAllMenus();
     if (!videoRef.current) return;
     if (videoRef.current.paused) {
+      // Unlock WebAudio only when a processing feature is active. Creating the
+      // context on every click/play kept WebKit's audio thread busy while idle.
+      if (
+        effectiveAudioPreset !== "off" ||
+        labs.autoLoudness ||
+        labs.headphoneCrossfeed
+      ) {
+        unlockSharedAudioContext();
+      }
       videoRef.current.play().catch(() => {});
       setIsPlaying(true);
       syncMprisState(true, true);
