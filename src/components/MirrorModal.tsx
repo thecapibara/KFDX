@@ -612,11 +612,11 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       onClick={onClose}
       onWheel={(e) => e.stopPropagation()}
       data-modal-open="true"
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-hidden select-none"
+      className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-6 overflow-hidden select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl bg-[var(--bg-surface,#161720)] border border-[var(--border-subtle,rgba(255,255,255,0.1))] rounded-3xl shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[88vh] backdrop-blur-2xl transition-colors duration-250"
+        className="w-full max-w-4xl bg-[var(--bg-surface,#161720)] border border-[var(--border-subtle,rgba(255,255,255,0.1))] rounded-3xl shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[88vh] transition-colors duration-250"
       >
         {/* Obsidian Glass Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[var(--border-subtle,rgba(255,255,255,0.08))] bg-[var(--bg-elevated,#1e1f2b)]/80 transition-colors duration-250">
