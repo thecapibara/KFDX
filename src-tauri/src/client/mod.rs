@@ -773,11 +773,11 @@ impl HttpClient {
     }
 
     fn get_client(&self) -> Client {
-        self.client.read().unwrap().clone()
+        self.client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     fn get_no_redirect_client(&self) -> Client {
-        self.no_redirect_client.read().unwrap().clone()
+        self.no_redirect_client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     fn prepare_headers(&self, url: &Url, referer: Option<&str>, is_ajax: bool) -> HeaderMap {

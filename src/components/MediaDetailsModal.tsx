@@ -28,6 +28,7 @@ import { WindowControls } from "./WindowControls";
 import { UaFlag } from "./UaFlag";
 import { Swimlane } from "./Swimlane";
 import { ukrainizeInfoKey, ukrainizeInfoValue, ukrainizeMiscInfo } from "../utils/ukrainize";
+import { isPremiumQuality } from "../utils/playerFormat";
 
 interface MediaDetailsModalProps {
   media: MediaCard | null;
@@ -46,18 +47,6 @@ interface MediaDetailsModalProps {
   hidePremium?: boolean;
 }
 
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
-}
 
 export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
   media,

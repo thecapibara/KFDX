@@ -20,19 +20,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "../services/api";
 import { cn } from "../lib/utils";
 import type { DownloadItem, DownloadProgressEvent } from "../types";
-
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
-}
+import { isPremiumQuality } from "../utils/playerFormat";
 
 interface SeriesGroup {
   mediaId: string;

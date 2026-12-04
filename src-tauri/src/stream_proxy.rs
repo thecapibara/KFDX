@@ -11,8 +11,10 @@ use url::Url;
 
 use crate::client::{HttpClient, DEFAULT_USER_AGENT};
 use crate::parser::models::StreamData;
+use crate::security::{generate_token, token_matches};
 
 static PROXY_PORT: OnceLock<u16> = OnceLock::new();
+static PROXY_TOKEN: OnceLock<String> = OnceLock::new();
 static SHARED_HTTP_CLIENT: OnceLock<Arc<HttpClient>> = OnceLock::new();
 
 const MAX_PREFETCH_ENTRIES: usize = 3;
@@ -177,9 +179,32 @@ pub fn set_http_client(client: Arc<HttpClient>) {
 
 /// Starts the local loopback (`127.0.0.1:<ephemeral>`) CORS & HLS/MP4 stream proxy once.
 /// Enables WebKitGTK / WebView2 / WKWebView to play HLS manifests, `.ts` segments, Range `.mp4`
-/// streams, and WebVTT sprite thumbnails with `Access-Control-Allow-Origin: *` so WebGL2/WebGL1
+/// streams, and WebVTT sprite thumbnails with a same-app CORS allowlist so WebGL2/WebGL1
 /// `texSubImage2D` (Frame Boost 60 FPS & Smart Upscaler), Ambilight, Screenshots, and WebAudio work
 /// on every CDN storage edge regardless of upstream 302 redirect CORS headers.
+fn proxy_token() -> &'static str {
+    PROXY_TOKEN.get().map(String::as_str).unwrap_or("")
+}
+
+/// Origins that are allowed to read responses from the loopback proxy. The app
+/// WebView uses one of these depending on platform and dev/prod mode.
+const ALLOWED_ORIGINS: [&str; 5] = [
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+];
+
+fn cors_headers(origin: Option<&str>) -> String {
+    match origin {
+        Some(value) if ALLOWED_ORIGINS.iter().any(|a| a.eq_ignore_ascii_case(value)) => {
+            format!("Access-Control-Allow-Origin: {}\r\nVary: Origin\r\n", value)
+        }
+        _ => String::new(),
+    }
+}
+
 pub fn ensure_started() -> Option<u16> {
     if let Some(&port) = PROXY_PORT.get() {
         return Some(port);
@@ -190,6 +215,8 @@ pub fn ensure_started() -> Option<u16> {
     let port = std_listener.local_addr().ok()?.port();
 
     if PROXY_PORT.set(port).is_ok() {
+        let token = generate_token();
+        let _ = PROXY_TOKEN.set(token.clone());
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(12))
             .read_timeout(Duration::from_secs(30))
@@ -210,8 +237,9 @@ pub fn ensure_started() -> Option<u16> {
                     Ok((socket, _)) => {
                         let _ = socket.set_nodelay(true);
                         let c = client.clone();
+                        let t = token.clone();
                         tokio::spawn(async move {
-                            let _ = handle_connection(socket, c, port).await;
+                            let _ = handle_connection(socket, c, port, t).await;
                         });
                     }
                     Err(e) if e.kind() == ErrorKind::Interrupted => continue,
@@ -237,9 +265,10 @@ pub fn wrap_url_with_port(port: u16, raw_url: &str) -> String {
         return trimmed.to_string();
     }
     format!(
-        "http://127.0.0.1:{}/proxy?url={}",
+        "http://127.0.0.1:{}/proxy?url={}&token={}",
         port,
-        urlencoding::encode(trimmed)
+        urlencoding::encode(trimmed),
+        proxy_token()
     )
 }
 
@@ -397,6 +426,7 @@ async fn handle_connection(
     mut socket: TcpStream,
     client: Client,
     port: u16,
+    expected_token: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut buf = vec![0u8; 16384];
     let mut filled = 0usize;
@@ -425,14 +455,28 @@ async fn handle_connection(
     let method_str = parts.next().unwrap_or("");
     let target = parts.next().unwrap_or("");
 
+    let origin = req_str
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("origin")
+                .then(|| value.trim().to_string())
+        });
+    let cors = cors_headers(origin.as_deref());
+
     if method_str.eq_ignore_ascii_case("OPTIONS") {
-        let cors_preflight = concat!(
-            "HTTP/1.1 204 No Content\r\n",
-            "Access-Control-Allow-Origin: *\r\n",
-            "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n",
-            "Access-Control-Allow-Headers: *\r\n",
-            "Access-Control-Max-Age: 86400\r\n",
-            "Connection: close\r\n\r\n"
+        if cors.is_empty() {
+            socket
+                .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await?;
+            return Ok(());
+        }
+        let cors_preflight = format!(
+            "HTTP/1.1 204 No Content\r\n{}Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Max-Age: 86400\r\nConnection: close\r\n\r\n",
+            cors
         );
         socket.write_all(cors_preflight.as_bytes()).await?;
         return Ok(());
@@ -440,46 +484,71 @@ async fn handle_connection(
 
     let is_head = method_str.eq_ignore_ascii_case("HEAD");
     if !is_head && !method_str.eq_ignore_ascii_case("GET") {
-        socket
-            .write_all(b"HTTP/1.1 405 Method Not Allowed\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-            .await?;
+        let resp = format!(
+            "HTTP/1.1 405 Method Not Allowed\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
         return Ok(());
     }
 
     let dummy_base = format!("http://127.0.0.1:{}{}", port, target);
     let Ok(parsed_local) = Url::parse(&dummy_base) else {
-        socket
-            .write_all(b"HTTP/1.1 400 Bad Request\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-            .await?;
+        let resp = format!(
+            "HTTP/1.1 400 Bad Request\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
         return Ok(());
     };
 
+    let mut provided_token: Option<String> = None;
     let mut remote_raw = None;
-    for (k, v) in parsed_local.query_pairs() {
-        if k == "url" && !v.is_empty() {
-            remote_raw = Some(v.into_owned());
-            break;
+    for (key, value) in parsed_local.query_pairs() {
+        match key.as_ref() {
+            "token" => provided_token = Some(value.into_owned()),
+            "url" if !value.is_empty() => remote_raw = Some(value.into_owned()),
+            _ => {}
         }
     }
 
+    let token_ok = provided_token
+        .as_deref()
+        .map(|token| token_matches(&expected_token, token))
+        .unwrap_or(false);
+    if !token_ok {
+        let resp = format!(
+            "HTTP/1.1 403 Forbidden\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
+        return Ok(());
+    }
+
     let Some(remote_str) = remote_raw else {
-        socket
-            .write_all(b"HTTP/1.1 400 Bad Request\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-            .await?;
+        let resp = format!(
+            "HTTP/1.1 400 Bad Request\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
         return Ok(());
     };
 
     let Ok(remote_url) = Url::parse(&remote_str) else {
-        socket
-            .write_all(b"HTTP/1.1 400 Bad Request\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-            .await?;
+        let resp = format!(
+            "HTTP/1.1 400 Bad Request\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
         return Ok(());
     };
 
     if !is_safe_remote_url(&remote_url) {
-        socket
-            .write_all(b"HTTP/1.1 403 Forbidden\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-            .await?;
+        let resp = format!(
+            "HTTP/1.1 403 Forbidden\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+            cors
+        );
+        socket.write_all(resp.as_bytes()).await?;
         return Ok(());
     }
 
@@ -512,9 +581,10 @@ async fn handle_connection(
         if let Some(seg) = cached {
             spawn_next_segment_prefetch(&remote_str, upstream_client.clone());
             let hdr = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\n{}Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
                 seg.content_type,
-                seg.bytes.len()
+                seg.bytes.len(),
+                cors
             );
             socket.write_all(hdr.as_bytes()).await?;
             socket.write_all(&seg.bytes).await?;
@@ -537,9 +607,11 @@ async fn handle_connection(
     let resp = match req_builder.send().await {
         Ok(r) => r,
         Err(_) => {
-            socket
-                .write_all(b"HTTP/1.1 502 Bad Gateway\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
-                .await?;
+            let resp = format!(
+                "HTTP/1.1 502 Bad Gateway\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+                cors
+            );
+            socket.write_all(resp.as_bytes()).await?;
             return Ok(());
         }
     };
@@ -565,8 +637,9 @@ async fn handle_connection(
         let rewritten = rewrite_m3u8(&body_text, &final_url, port);
         let bytes = rewritten.as_bytes();
         let header = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
-            bytes.len()
+            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\n{}Access-Control-Expose-Headers: Content-Length\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            bytes.len(),
+            cors
         );
         socket.write_all(header.as_bytes()).await?;
         socket.write_all(bytes).await?;
@@ -585,8 +658,9 @@ async fn handle_connection(
         let rewritten = rewrite_vtt_sprites(&body_text, &final_url, port);
         let bytes = rewritten.as_bytes();
         let header = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: public, max-age=600\r\nConnection: close\r\n\r\n",
-            bytes.len()
+            "HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: {}\r\n{}Cache-Control: public, max-age=600\r\nConnection: close\r\n\r\n",
+            bytes.len(),
+            cors
         );
         socket.write_all(header.as_bytes()).await?;
         socket.write_all(bytes).await?;
@@ -594,8 +668,8 @@ async fn handle_connection(
     }
 
     let mut hdr = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\n",
-        status_code, reason, content_type
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\n{}Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\n",
+        status_code, reason, content_type, cors
     );
 
     if let Some(cl) = resp.headers().get("content-length").and_then(|v| v.to_str().ok()) {

@@ -62,7 +62,7 @@ impl DownloadManager {
     }
 
     pub fn get_all_active_progress(&self) -> HashMap<String, ActiveDownloadProgress> {
-        self.active_progress.lock().unwrap().clone()
+        self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     pub async fn start_download(
@@ -74,7 +74,7 @@ impl DownloadManager {
         let mut initial_item = item.clone();
 
         let active_count = {
-            let guard = self.active_tokens.lock().unwrap();
+            let guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.len()
         };
 
@@ -88,7 +88,7 @@ impl DownloadManager {
                 .map_err(|e| format!("DB error: {e}"))?;
 
             {
-                let mut p_guard = self.active_progress.lock().unwrap();
+                let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.insert(
                     id.clone(),
                     ActiveDownloadProgress {
@@ -126,13 +126,13 @@ impl DownloadManager {
         // Set up cancellation / pause watch channel
         let (tx, rx) = watch::channel(false);
         {
-            let mut guard = self.active_tokens.lock().unwrap();
+            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.insert(id.clone(), tx);
         }
 
         // Register initial active progress
         {
-            let mut p_guard = self.active_progress.lock().unwrap();
+            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.insert(
                 id.clone(),
                 ActiveDownloadProgress {
@@ -170,13 +170,13 @@ impl DownloadManager {
     }
 
     pub fn pause_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
-        let mut guard = self.active_tokens.lock().unwrap();
+        let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(tx) = guard.remove(id) {
             let _ = tx.send(true);
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap();
+            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(p) = p_guard.get_mut(id) {
                 p.status = "paused".to_string();
                 p.speed_bytes_sec = 0;
@@ -228,14 +228,14 @@ impl DownloadManager {
     pub async fn cancel_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
         // Stop active task
         {
-            let mut guard = self.active_tokens.lock().unwrap();
+            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(tx) = guard.remove(id) {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap();
+            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.remove(id);
         }
 
@@ -266,14 +266,14 @@ impl DownloadManager {
 
     pub async fn delete_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
         {
-            let mut guard = self.active_tokens.lock().unwrap();
+            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(tx) = guard.remove(id) {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap();
+            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.remove(id);
         }
 
@@ -305,14 +305,14 @@ impl DownloadManager {
 
     pub fn pause_all(&self, app: AppHandle) -> Result<(), String> {
         {
-            let mut guard = self.active_tokens.lock().unwrap();
+            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             for (_, tx) in guard.drain() {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap();
+            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             for (_, p) in p_guard.iter_mut() {
                 p.status = "paused".to_string();
                 p.speed_bytes_sec = 0;
@@ -377,7 +377,7 @@ impl DownloadManager {
     ) {
         loop {
             let active_count = {
-                let guard = tokens.lock().unwrap();
+                let guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.len()
             };
 
@@ -400,12 +400,12 @@ impl DownloadManager {
 
             let (tx, rx) = watch::channel(false);
             {
-                let mut guard = tokens.lock().unwrap();
+                let mut guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.insert(id.clone(), tx);
             }
 
             {
-                let mut p_guard = progress.lock().unwrap();
+                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.insert(
                     id.clone(),
                     ActiveDownloadProgress {
@@ -470,7 +470,7 @@ impl DownloadManager {
         let success = loop {
             if *abort_rx.borrow() {
                 {
-                    let mut p_guard = progress.lock().unwrap();
+                    let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                     if let Some(p) = p_guard.get_mut(&id) {
                         p.status = "paused".to_string();
                         p.speed_bytes_sec = 0;
@@ -513,7 +513,7 @@ impl DownloadManager {
                         }
                         let msg = format!("HTTP error: {}", status);
                         {
-                            let mut p_guard = progress.lock().unwrap();
+                            let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                             if let Some(p) = p_guard.get_mut(&id) {
                                 p.status = "error".to_string();
                                 p.speed_bytes_sec = 0;
@@ -550,7 +550,7 @@ impl DownloadManager {
                     };
 
                     {
-                        let mut p_guard = progress.lock().unwrap();
+                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                         if let Some(p) = p_guard.get_mut(&id) {
                             p.total_bytes = total_bytes;
                             p.downloaded_bytes = existing_bytes;
@@ -581,7 +581,7 @@ impl DownloadManager {
                         Err(e) => {
                             let msg = format!("File open error: {e}");
                             {
-                                let mut p_guard = progress.lock().unwrap();
+                                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                                 if let Some(p) = p_guard.get_mut(&id) {
                                     p.status = "error".to_string();
                                     p.speed_bytes_sec = 0;
@@ -612,7 +612,7 @@ impl DownloadManager {
                         if *abort_rx.borrow() {
                             let _ = writer.flush().await;
                             {
-                                let mut p_guard = progress.lock().unwrap();
+                                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                                 if let Some(p) = p_guard.get_mut(&id) {
                                     p.status = "paused".to_string();
                                     p.speed_bytes_sec = 0;
@@ -662,7 +662,7 @@ impl DownloadManager {
                                     bytes_since_calc = 0;
 
                                     {
-                                        let mut p_guard = progress.lock().unwrap();
+                                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                                         if let Some(p) = p_guard.get_mut(&id) {
                                             p.downloaded_bytes = existing_bytes;
                                             p.total_bytes = total_bytes;
@@ -725,7 +725,7 @@ impl DownloadManager {
                             continue;
                         }
                         {
-                            let mut p_guard = progress.lock().unwrap();
+                            let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                             if let Some(p) = p_guard.get_mut(&id) {
                                 p.status = "error".to_string();
                                 p.speed_bytes_sec = 0;
@@ -752,7 +752,7 @@ impl DownloadManager {
                     }
                     let msg = format!("Connection error: {e}");
                     {
-                        let mut p_guard = progress.lock().unwrap();
+                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                         if let Some(p) = p_guard.get_mut(&id) {
                             p.status = "error".to_string();
                             p.speed_bytes_sec = 0;
@@ -772,13 +772,13 @@ impl DownloadManager {
 
         // Always remove token on task exit
         {
-            let mut guard = tokens.lock().unwrap();
+            let mut guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.remove(&id);
         }
 
         if success {
             {
-                let mut p_guard = progress.lock().unwrap();
+                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.remove(&id);
             }
 

@@ -34,7 +34,7 @@ impl MprisState {
     }
 
     pub fn init(&self, app: &AppHandle) {
-        let mut guard = self.controls.lock().unwrap();
+        let mut guard = self.controls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if guard.is_some() {
             return;
         }
@@ -124,16 +124,16 @@ impl MprisState {
         position_sec: Option<f64>,
         is_playing: bool,
     ) {
-        let mut guard = self.controls.lock().unwrap();
+        let mut guard = self.controls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         if guard.is_none() {
             drop(guard);
             self.init(app);
-            guard = self.controls.lock().unwrap();
+            guard = self.controls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         }
 
         if let Some(controls) = guard.as_mut() {
-            let mut cached = self.cached.lock().unwrap();
+            let mut cached = self.cached.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
             // 1. Only emit PropertiesChanged for Metadata if title, artist, album, poster, or duration changed
             let metadata_changed = cached.title != title
@@ -190,7 +190,7 @@ impl MprisState {
     }
 
     pub fn clear(&self) {
-        let mut guard = self.controls.lock().unwrap();
+        let mut guard = self.controls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(mut controls) = guard.take() {
             let _ = controls.set_playback(MediaPlayback::Stopped);
             let _ = controls.set_metadata(MediaMetadata::default());
@@ -199,7 +199,7 @@ impl MprisState {
             // instead of waiting for a 15-20s inactivity timeout.
             drop(controls);
         }
-        let mut cached = self.cached.lock().unwrap();
+        let mut cached = self.cached.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         *cached = CachedMprisData::default();
     }
 }

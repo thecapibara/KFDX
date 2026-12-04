@@ -113,3 +113,13 @@ Controlled by a strict **Master Kill-Switch** (`enabled = false` by default; tur
 - **Wi-Fi Phone Remote Control (`src-tauri/src/remote.rs`)**: Default OFF (`remote_enabled = false`) local LAN HTTP server (`0.0.0.0:17420`) with ISO SVG QR code in Settings and an Obsidian Crimson mobile web remote for playback, seeking, volume, episodes, fullscreen, and EQ presets.
 - **Laptop Eco Battery Saver**: Manual or automatic (`<= 30%` unplugged via `navigator.getBattery()`) pure `#000000` OLED override, `720p` stream cap, extended HLS Wi-Fi sleep buffer (`150s/240s`), and automatic pause of GPU-intensive Labs shaders.
 - **Local Loopback CORS Stream Proxy (`src-tauri/src/stream_proxy.rs`)**: Ephemeral `127.0.0.1:<port>` Rust proxy rewriting `.m3u8` manifests, `.vtt` sprites, and Range `.mp4`/`.ts` streams with `Access-Control-Allow-Origin: *` so HLS.js MSE, WebGL Frame Boost/Upscaler, Ambilight, Screenshots, and WebAudio work across 302-redirected Voidboost storage nodes.
+
+---
+
+## 6. Local Security Boundaries
+- **Wi-Fi Remote (`remote.rs`)**: binds to LAN only while enabled and requires a per-session 128-bit token carried in the QR URL. Requests without a matching token get `403`; no wildcard CORS headers are emitted.
+- **Loopback Stream Proxy (`stream_proxy.rs`)**: every rewritten URL carries a per-session token; responses are readable only by allowlisted Tauri WebView origins. Upstream targets remain restricted to public `http`/`https` hosts.
+- **OS Handoff (`commands/mod.rs`)**: `open_url` accepts only absolute `http`/`https` URLs; external players receive a validated URL after `--` (mpv) so it cannot be parsed as a flag.
+- **WebView CSP (`tauri.conf.json`)**: explicit `default-src`, `script-src`, `connect-src`, `img-src`, `media-src` and `worker-src` policies; the asset protocol is scoped to `$DOWNLOAD/rdx/downloads/**`.
+- **Versioning (`src/services/version.ts`)**: runtime version comes from Tauri `getVersion()` with a Vite `__APP_VERSION__` fallback, so update checks never compare against a stale literal.
+- **Crash Containment**: release builds unwind instead of aborting; mutex poisoning is recovered in background services; the React tree is wrapped in `ErrorBoundary`.

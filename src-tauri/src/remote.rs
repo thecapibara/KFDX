@@ -52,6 +52,8 @@ pub struct RemoteServerInfo {
     pub port: u16,
 }
 
+use crate::security::{generate_token, token_matches};
+
 struct RunningServer {
     port: u16,
     url: String,
@@ -85,7 +87,10 @@ impl RemoteControlState {
     }
 
     pub fn info(&self) -> RemoteServerInfo {
-        let guard = self.server.lock().unwrap();
+        let guard = self
+            .server
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(ref srv) = *guard {
             RemoteServerInfo {
                 running: true,
@@ -105,7 +110,10 @@ impl RemoteControlState {
 
     pub fn start(&self, app_handle: AppHandle) -> Result<RemoteServerInfo, String> {
         {
-            let guard = self.server.lock().unwrap();
+            let guard = self
+                .server
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(ref srv) = *guard {
                 return Ok(RemoteServerInfo {
                     running: true,
@@ -128,7 +136,8 @@ impl RemoteControlState {
             .port();
 
         let lan_ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
-        let url = format!("http://{}:{}", lan_ip, port);
+        let token = generate_token();
+        let url = format!("http://{}:{}/?token={}", lan_ip, port, token);
         let qr_svg = generate_qr_svg(&url);
 
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
@@ -148,8 +157,9 @@ impl RemoteControlState {
                             let _ = socket.set_nodelay(true);
                             let pb = playback_arc.clone();
                             let ah = app_handle.clone();
+                            let expected_token = token.clone();
                             tokio::spawn(async move {
-                                let _ = handle_remote_conn(socket, pb, ah).await;
+                                let _ = handle_remote_conn(socket, pb, ah, expected_token).await;
                             });
                         }
                     }
@@ -164,7 +174,10 @@ impl RemoteControlState {
             port,
         };
 
-        let mut guard = self.server.lock().unwrap();
+        let mut guard = self
+            .server
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         *guard = Some(RunningServer {
             port,
             url,
@@ -176,7 +189,10 @@ impl RemoteControlState {
     }
 
     pub fn stop(&self) -> RemoteServerInfo {
-        let mut guard = self.server.lock().unwrap();
+        let mut guard = self
+            .server
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(mut srv) = guard.take() {
             if let Some(tx) = srv.shutdown_tx.take() {
                 let _ = tx.send(());
@@ -217,6 +233,7 @@ async fn handle_remote_conn(
     mut socket: TcpStream,
     playback: Arc<Mutex<RemotePlaybackState>>,
     app_handle: AppHandle,
+    expected_token: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut buf = vec![0u8; 8192];
     let mut filled = 0usize;
@@ -265,16 +282,39 @@ async fn handle_remote_conn(
     }
 
     if method == "OPTIONS" {
+        // Same-origin requests from the served page never need CORS. Answer
+        // preflights without permissive headers so foreign pages cannot drive
+        // the remote through the user's browser.
         socket
-            .write_all(b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n")
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
             .await?;
         return Ok(());
     }
 
-    if method == "GET" && (path == "/" || path.starts_with("/?")) {
+    let (request_path, request_query) = path.split_once('?').unwrap_or((path, ""));
+    let provided_token = request_query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == "token").then_some(value)
+    });
+
+    if !provided_token
+        .map(|token| token_matches(&expected_token, token))
+        .unwrap_or(false)
+    {
+        let body = "Немає доступу: відкрийте пульт за QR-кодом із застосунку RDX.";
+        let resp = format!(
+            "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        socket.write_all(resp.as_bytes()).await?;
+        return Ok(());
+    }
+
+    if method == "GET" && request_path == "/" {
         let html_bytes = REMOTE_WEB_UI_HTML.as_bytes();
         let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
             html_bytes.len()
         );
         socket.write_all(resp.as_bytes()).await?;
@@ -282,11 +322,11 @@ async fn handle_remote_conn(
         return Ok(());
     }
 
-    if method == "GET" && path == "/api/state" {
+    if method == "GET" && request_path == "/api/state" {
         let state_snapshot = playback.lock().map(|g| g.clone()).unwrap_or_default();
         let json_bytes = serde_json::to_vec(&state_snapshot).unwrap_or_else(|_| b"{}".to_vec());
         let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
             json_bytes.len()
         );
         socket.write_all(resp.as_bytes()).await?;
@@ -294,13 +334,13 @@ async fn handle_remote_conn(
         return Ok(());
     }
 
-    if method == "POST" && path == "/api/cmd" {
+    if method == "POST" && request_path == "/api/cmd" {
         if let Ok(cmd) = serde_json::from_slice::<RemoteCommandEvent>(&body) {
             let _ = app_handle.emit("remote://command", cmd);
         }
         let ok_body = b"{\"ok\":true}";
         let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
             ok_body.len()
         );
         socket.write_all(resp.as_bytes()).await?;
@@ -434,6 +474,8 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
 
 <script>
 const $ = id => document.getElementById(id);
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const api = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
 let draggingSeek = false, draggingVol = false;
 
 function fmt(s) {
@@ -444,7 +486,7 @@ function fmt(s) {
 
 async function cmd(action, value = null, str_value = null) {
   try {
-    await fetch('/api/cmd', {
+    await fetch(api('/api/cmd'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, value, str_value })
@@ -464,7 +506,7 @@ $('vol').addEventListener('pointerup', () => draggingVol = false);
 
 async function poll() {
   try {
-    const r = await fetch('/api/state', { cache: 'no-store' });
+    const r = await fetch(api('/api/state'), { cache: 'no-store' });
     const s = await r.json();
     $('dot').style.background = '#10b981';
     $('statusPill').textContent = s.active ? (s.is_playing ? 'Відтворення' : 'На паузі') : 'В каталозі';

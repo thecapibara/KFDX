@@ -8,6 +8,7 @@ pub mod mirror;
 pub mod mpris;
 pub mod parser;
 pub mod remote;
+pub mod security;
 pub mod storage;
 pub mod stream_proxy;
 pub mod tmdb;
@@ -35,7 +36,14 @@ pub fn run() {
         .filter(|p| !p.trim().is_empty());
 
     let client = Arc::new(
-        HttpClient::new(cookie_store, proxy_url.as_deref())
+        HttpClient::new(cookie_store.clone(), proxy_url.as_deref())
+            .or_else(|err| {
+                eprintln!(
+                    "Warning: failed to initialise HTTP client with the configured proxy ({}). Retrying without proxy.",
+                    err
+                );
+                HttpClient::new(cookie_store, None)
+            })
             .expect("failed to initialize HTTP client"),
     );
 

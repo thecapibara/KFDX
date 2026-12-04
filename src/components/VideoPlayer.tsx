@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Hls from "hls.js";
 import { motion } from "framer-motion";
+import { useSleepTimer } from "../hooks/useSleepTimer";
 import {
   Play,
   Pause,
@@ -88,15 +89,15 @@ import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { UaFlag } from "./UaFlag";
 import { StreamStatsOverlay, type LiveFpsTelemetry } from "./StreamStatsOverlay";
 
-export interface ThumbnailCue {
-  start: number;
-  end: number;
-  url: string;
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-}
+import {
+  formatSleepTime,
+  formatTime,
+  isPremiumQuality,
+  parseVttCues,
+  type ThumbnailCue,
+} from "../utils/playerFormat";
+
+export type { ThumbnailCue } from "../utils/playerFormat";
 
 export type PlayerMode = "full" | "docked" | "os_pip";
 
@@ -116,108 +117,6 @@ interface VideoPlayerProps {
   ) => Promise<{ ok: boolean; shortBadge?: string; detailText?: string } | void> | void;
   startFullscreen?: boolean;
   hidePremium?: boolean;
-}
-
-function isPremiumQuality(label?: string | null): boolean {
-  if (!label) return false;
-  const lower = label.toLowerCase();
-  return (
-    lower.includes("ultra") ||
-    lower.includes("2k") ||
-    lower.includes("4k") ||
-    lower.includes("prem") ||
-    lower.includes("2160") ||
-    lower.includes("1440")
-  );
-}
-
-function formatTime(seconds: number): string {
-  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return "0:00";
-  const s = Math.floor(seconds);
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  const secs = s % 60;
-  if (hrs > 0) {
-    return `${hrs}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  }
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function parseVttTime(ts: string): number {
-  if (!ts) return 0;
-  const parts = ts.trim().split(":");
-  if (parts.length === 3) {
-    const [h, m, s] = parts;
-    return (parseFloat(h) || 0) * 3600 + (parseFloat(m) || 0) * 60 + (parseFloat(s) || 0);
-  }
-  if (parts.length === 2) {
-    const [m, s] = parts;
-    return (parseFloat(m) || 0) * 60 + (parseFloat(s) || 0);
-  }
-  return 0;
-}
-
-function parseVttCues(vttContent: string, baseUrl: string): ThumbnailCue[] {
-  const cues: ThumbnailCue[] = [];
-  const lines = vttContent.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-
-  let currentStart = -1;
-  let currentEnd = -1;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line || line.startsWith("WEBVTT") || line.startsWith("NOTE")) continue;
-
-    if (line.includes("-->")) {
-      const parts = line.split("-->").map((s) => s.trim().split(" ")[0]);
-      if (parts.length >= 2) {
-        currentStart = parseVttTime(parts[0]);
-        currentEnd = parseVttTime(parts[1]);
-      }
-      continue;
-    }
-
-    if (currentStart >= 0 && currentEnd > currentStart) {
-      let cueUrl = line;
-      let x = 0;
-      let y = 0;
-      let w = 160;
-      let h = 90;
-
-      const hashIndex = cueUrl.indexOf("#xywh=");
-      if (hashIndex !== -1) {
-        const xywhStr = cueUrl.slice(hashIndex + 6);
-        cueUrl = cueUrl.slice(0, hashIndex);
-        const [px, py, pw, ph] = xywhStr.split(",").map((v) => parseInt(v, 10));
-        if (!isNaN(px)) x = px;
-        if (!isNaN(py)) y = py;
-        if (!isNaN(pw)) w = pw;
-        if (!isNaN(ph)) h = ph;
-      }
-
-      let fullUrl = cueUrl;
-      try {
-        if (!cueUrl.startsWith("http://") && !cueUrl.startsWith("https://") && !cueUrl.startsWith("data:")) {
-          fullUrl = new URL(cueUrl, baseUrl).href;
-        }
-      } catch {}
-
-      cues.push({
-        start: currentStart,
-        end: currentEnd,
-        url: fullUrl,
-        x,
-        y,
-        w,
-        h,
-      });
-
-      currentStart = -1;
-      currentEnd = -1;
-    }
-  }
-
-  return cues;
 }
 
 const STATIC_PLAYER_ANIMATE = { x: 0, y: 0 };
@@ -571,8 +470,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [loopB, setLoopB] = useState<number | null>(null);
   const [showRemainingTime, setShowRemainingTime] = useState(false);
   const [showMediaInfo, setShowMediaInfo] = useState(false);
-  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
-  const [sleepTimerSecondsLeft, setSleepTimerSecondsLeft] = useState<number | null>(null);
+  const {
+    minutes: sleepTimerMinutes,
+    secondsLeft: sleepTimerSecondsLeft,
+    start: startSleepTimer,
+  } = useSleepTimer(() => {
+    videoRef.current?.pause();
+    showHud("😴 Таймер сну: плеєр зупинено");
+  });
+
+  const setSleepTimer = (mins: number | null) => {
+    startSleepTimer(mins);
+    showHud(mins === null || mins <= 0 ? "Таймер сну вимкнено" : `Таймер сну: ${mins} хв`);
+  };
 
   // Custom Smooth SeekBar state
   const seekBarRef = useRef<HTMLDivElement>(null);
@@ -1203,45 +1113,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
 
     showHud(`Субтитри: ${nextOffset >= 0 ? "+" : ""}${nextOffset.toFixed(1)} сек`);
-  };
-
-  // Sleep Timer countdown effect (interval created once per timer activation)
-  const isSleepTimerActive = sleepTimerSecondsLeft !== null;
-  useEffect(() => {
-    if (!isSleepTimerActive) return;
-    const interval = setInterval(() => {
-      setSleepTimerSecondsLeft((prev) => {
-        if (prev === null || prev <= 1) {
-          if (videoRef.current) {
-            videoRef.current.pause();
-          }
-          showHud("😴 Таймер сну: плеєр зупинено");
-          setSleepTimerMinutes(null);
-          return null;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isSleepTimerActive]);
-
-  const setSleepTimer = (mins: number | null) => {
-    if (mins === null || mins <= 0) {
-      setSleepTimerMinutes(null);
-      setSleepTimerSecondsLeft(null);
-      showHud("Таймер сну вимкнено");
-    } else {
-      setSleepTimerMinutes(mins);
-      setSleepTimerSecondsLeft(mins * 60);
-      showHud(`Таймер сну: ${mins} хв`);
-    }
-  };
-
-  const formatSleepTime = (secs: number | null): string => {
-    if (secs === null) return "";
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
   // Cycle A-B Loop (A -> B -> Clear)

@@ -25,6 +25,7 @@ import { playButtonClickSound } from "./services/sound";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { downloadsStore, OPEN_DOWNLOADS_EVENT } from "./services/downloadsStore";
 import { checkForUpdates, type UpdateInfo } from "./services/updater";
+import { resolveAppVersion } from "./services/version";
 
 const VideoPlayer = lazy(() =>
   import("./components/VideoPlayer").then((m) => ({ default: m.VideoPlayer }))
@@ -358,7 +359,8 @@ export default function App() {
   // OTA GitHub Release Updater
   const handleCheckUpdates = useCallback(async (manual = false): Promise<boolean> => {
     try {
-      const update = await checkForUpdates("1.5.0", manual);
+      const currentVersion = await resolveAppVersion();
+      const update = await checkForUpdates(currentVersion, manual);
       if (update) {
         setAvailableUpdate(update);
         setIsUpdateModalOpen(true);
