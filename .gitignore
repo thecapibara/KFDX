@@ -25,6 +25,9 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Local crash dumps / notes
+crash report.md
+
 # Editor directories
 .vscode/*
 !.vscode/extensions.json
