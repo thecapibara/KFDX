@@ -86,7 +86,8 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
             src={card.poster}
             alt={card.title}
             draggable={false}
-            decoding="sync"
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover pointer-events-none select-none"
             onError={(e) => {
               e.currentTarget.onerror = null;
