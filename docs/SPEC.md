@@ -85,3 +85,13 @@ flowchart LR
     MirrorMgr --> Http
     Http <-->|"HTTPS (uaserials.com + eneyida.tv)"| Remote["UASerials, Eneyida & CDN"]
 ```
+
+---
+
+## 6. Local Security Boundaries
+- **Wi-Fi Remote (`remote.rs`)**: binds to LAN only while enabled and requires a per-session 128-bit token carried in the QR URL. Requests without a matching token get `403`; no wildcard CORS headers are emitted.
+- **Loopback Stream Proxy (`stream_proxy.rs`)**: every rewritten URL carries a per-session token; responses are readable only by allowlisted Tauri WebView origins. Upstream targets remain restricted to public `http`/`https` hosts.
+- **OS Handoff (`commands/mod.rs`)**: `open_url` accepts only absolute `http`/`https` URLs; external players receive a validated URL after `--` (mpv) so it cannot be parsed as a flag.
+- **WebView CSP (`tauri.conf.json`)**: explicit `default-src`, `script-src`, `connect-src`, `img-src`, `media-src` and `worker-src` policies; the asset protocol is scoped to `$DOWNLOAD/udx/downloads/**`.
+- **Versioning (`src/services/version.ts`)**: runtime version comes from Tauri `getVersion()` with a Vite `__APP_VERSION__` fallback, so update checks never compare against a stale literal.
+- **Crash Containment**: release builds unwind instead of aborting; mutex poisoning is recovered in background services; the React tree is wrapped in `ErrorBoundary`.

@@ -155,7 +155,7 @@ impl Storage {
     }
 
     fn init_schema(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         conn.execute_batch(
             r#"
@@ -300,11 +300,11 @@ impl Storage {
     // --- Settings API ---
 
     pub fn get_settings(&self) -> SqlResult<AppSettings> {
-        if let Some(cached) = self.settings_cache.lock().unwrap().as_ref() {
+        if let Some(cached) = self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref() {
             return Ok(cached.clone());
         }
 
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut defaults = AppSettings::default();
 
         let mut stmt = conn.prepare("SELECT key, value FROM settings")?;
@@ -354,12 +354,12 @@ impl Storage {
         }
         defaults.custom_mirrors = clean_mirrors;
 
-        *self.settings_cache.lock().unwrap() = Some(defaults.clone());
+        *self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(defaults.clone());
         Ok(defaults)
     }
 
     pub fn update_settings(&self, settings: &AppSettings) -> SqlResult<()> {
-        let mut conn = self.conn.lock().unwrap();
+        let mut conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let custom_mirrors_json = serde_json::to_string(&settings.custom_mirrors)
             .unwrap_or_else(|_| "[]".to_string());
         let sound_str = if settings.startup_sound { "true" } else { "false" };
@@ -396,14 +396,14 @@ impl Storage {
         tx.commit()?;
         drop(conn);
 
-        *self.settings_cache.lock().unwrap() = Some(settings.clone());
+        *self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(settings.clone());
         Ok(())
     }
 
     // --- Watch Progress API ---
 
     pub fn save_watch_progress(&self, progress: &WatchProgress) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             r#"
             INSERT INTO watch_progress (
@@ -495,7 +495,7 @@ impl Storage {
         } else {
             "(poster_url IS NULL OR TRIM(poster_url) = '')"
         };
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         for table in ["watch_progress", "bookmarks"] {
             let sql = format!(
                 "UPDATE {} SET poster_url = ?1 WHERE (media_id = ?2 OR (TRIM(?3) != '' AND media_url = ?3)) AND {}",
@@ -512,7 +512,7 @@ impl Storage {
         if trimmed.is_empty() || trimmed_title.is_empty() || trimmed.to_lowercase().contains("uafix.") {
             return Ok(());
         }
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         for table in ["watch_progress", "bookmarks"] {
             let sql = format!(
                 "UPDATE {} SET poster_url = ?1 WHERE LOWER(TRIM(title)) = LOWER(TRIM(?2)) AND LOWER(poster_url) LIKE '%uafix.%'",
@@ -530,7 +530,7 @@ impl Storage {
         }
         let json = serde_json::to_string(alt_urls).unwrap_or_else(|_| "[]".to_string());
         let now = chrono::Utc::now().timestamp();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             r#"
             INSERT INTO media_alt_urls (primary_url, alt_urls_json, updated_at)
@@ -549,7 +549,7 @@ impl Storage {
         if trimmed.is_empty() {
             return Ok(vec![]);
         }
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             "SELECT alt_urls_json FROM media_alt_urls WHERE primary_url = ?1",
         )?;
@@ -563,7 +563,7 @@ impl Storage {
     }
 
     pub fn get_watch_progress(&self, media_id: &str) -> SqlResult<Option<WatchProgress>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, orig_title, poster_url, media_type,
@@ -597,7 +597,7 @@ impl Storage {
     }
 
     pub fn get_continue_watching(&self, limit: usize) -> SqlResult<Vec<WatchProgress>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, orig_title, poster_url, media_type,
@@ -635,14 +635,14 @@ impl Storage {
     }
 
     pub fn delete_watch_progress(&self, media_id: &str) -> SqlResult<bool> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let _ = conn.execute("DELETE FROM episode_progress WHERE media_id = ?1", params![media_id]);
         let rows = conn.execute("DELETE FROM watch_progress WHERE media_id = ?1", params![media_id])?;
         Ok(rows > 0)
     }
 
     pub fn get_episode_progress(&self, media_id: &str) -> SqlResult<Vec<EpisodeProgress>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, season, episode, position_sec, duration_sec, updated_at
@@ -673,7 +673,7 @@ impl Storage {
     // --- Bookmarks API ---
 
     pub fn toggle_bookmark(&self, bookmark: &Bookmark) -> SqlResult<bool> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         // Determine effective category based on watch progress if category is default 'favorites' or 'planned'
         let mut final_category = bookmark.category.clone();
@@ -750,7 +750,7 @@ impl Storage {
     }
 
     pub fn get_bookmarks(&self, category: Option<&str>) -> SqlResult<Vec<Bookmark>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         let mut list = Vec::new();
 
@@ -813,7 +813,7 @@ impl Storage {
     }
 
     pub fn get_pending_release_bookmarks(&self) -> SqlResult<Vec<Bookmark>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, poster_url, media_type,
@@ -846,7 +846,7 @@ impl Storage {
     }
 
     pub fn clear_bookmark_awaiting_release(&self, media_id: &str) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE bookmarks SET awaiting_release = 0 WHERE media_id = ?1",
             params![media_id],
@@ -855,7 +855,7 @@ impl Storage {
     }
 
     pub fn is_bookmarked(&self, media_id: &str) -> SqlResult<Option<String>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let cat: Option<String> = conn
             .query_row(
                 "SELECT category FROM bookmarks WHERE media_id = ?1",
@@ -869,7 +869,7 @@ impl Storage {
     // ==================== Downloads Storage ====================
 
     pub fn add_or_update_download(&self, item: &DownloadItem) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             r#"
             INSERT INTO downloads (
@@ -914,7 +914,7 @@ impl Storage {
     }
 
     pub fn get_downloads(&self) -> SqlResult<Vec<DownloadItem>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -966,7 +966,7 @@ impl Storage {
     }
 
     pub fn get_download_by_id(&self, id: &str) -> SqlResult<Option<DownloadItem>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -1023,7 +1023,7 @@ impl Storage {
         status: &str,
         error_message: Option<&str>,
     ) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let completed_at = if status == "completed" {
             Some(chrono::Utc::now().timestamp_millis())
         } else {
@@ -1053,13 +1053,13 @@ impl Storage {
     }
 
     pub fn delete_download(&self, id: &str) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute("DELETE FROM downloads WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     pub fn get_next_queued_download(&self) -> SqlResult<Option<DownloadItem>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -1111,7 +1111,7 @@ impl Storage {
     }
 
     pub fn reset_interrupted_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'queued' WHERE status = 'downloading'",
             [],
@@ -1120,13 +1120,13 @@ impl Storage {
     }
 
     pub fn clear_completed_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute("DELETE FROM downloads WHERE status = 'completed'", [])?;
         Ok(())
     }
 
     pub fn pause_all_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'paused' WHERE status IN ('downloading', 'queued')",
             [],
@@ -1135,7 +1135,7 @@ impl Storage {
     }
 
     pub fn resume_all_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'queued' WHERE status = 'paused'",
             [],
@@ -1176,7 +1176,7 @@ mod tests {
         storage.update_settings(&updated).expect("update settings");
 
         // Verify SQLite persistence across cache clear
-        *storage.settings_cache.lock().unwrap() = None;
+        *storage.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         let reloaded = storage.get_settings().expect("reload settings");
         assert_eq!(reloaded.active_mirror, "https://custom-mirror.com");
         assert!(reloaded.start_fullscreen);

@@ -17,7 +17,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
@@ -25,6 +25,9 @@ jobs:
 
       - name: TypeScript & Vite Build Check
         run: npm run build
+
+      - name: Frontend Unit Tests (Vitest)
+        run: npm test
 
   check-rust:
     name: Rust Backend Check (Ubuntu 22.04)

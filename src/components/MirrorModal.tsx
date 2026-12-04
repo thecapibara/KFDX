@@ -28,7 +28,7 @@ import type {
   RemoteServerInfo,
 } from "../types";
 import { api } from "../services/api";
-import { APP_VERSION } from "../services/updater";
+import { resolveAppVersion } from "../services/version";
 import { cn } from "../lib/utils";
 import type { WindowControlsMode } from "./WindowControls";
 import { LabsSettingsPanel } from "./LabsSettingsPanel";
@@ -109,6 +109,17 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const [testing, setTesting] = useState(false);
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
   const [updateCheckResult, setUpdateCheckResult] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState<string>(__APP_VERSION__);
+
+  useEffect(() => {
+    let mounted = true;
+    resolveAppVersion().then((version) => {
+      if (mounted) setAppVersion(version);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleManualUpdateCheck = async () => {
     setIsCheckingUpdates(true);
@@ -119,7 +130,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         if (found) {
           setUpdateCheckResult("Знайдено оновлення! Відкрито вікно встановлення.");
         } else {
-          setUpdateCheckResult(`У вас встановлено найновішу версію (v${APP_VERSION})`);
+          setUpdateCheckResult(`У вас встановлено найновішу версію (v${appVersion})`);
         }
       }
     } catch {
@@ -403,7 +414,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   Налаштування UDX<span className="text-rose-500 text-lg leading-none">.</span>
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/5 border border-white/10 text-zinc-400">
-                  v{APP_VERSION}
+                  v{appVersion}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -1367,7 +1378,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-baseline">
                         UDX<span className="text-rose-500">.</span>
                         <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full ml-2.5">
-                          v{APP_VERSION}
+                          v{appVersion}
                         </span>
                       </h3>
                       <p className="text-xs text-zinc-300 mt-1 max-w-lg leading-relaxed">

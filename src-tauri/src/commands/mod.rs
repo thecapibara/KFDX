@@ -370,24 +370,38 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), String> {
+    // Only web links may be handed to the OS. Parsing with `url` rejects
+    // control characters and non-http schemes (file:, javascript:, etc.).
+    let parsed = url::Url::parse(url.trim()).map_err(|e| format!("invalid url: {}", e))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        _ => return Err("only http/https links can be opened".to_string()),
+    }
+    if parsed.host_str().is_none() {
+        return Err("url has no host".to_string());
+    }
+    let safe_url = parsed.as_str();
+
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", "", &url])
+        // `rundll32` receives the URL as a single argument and never re-parses
+        // it as a cmd.exe command line, unlike `cmd /c start`.
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", safe_url])
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(&url)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
-            .arg(&url)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -1552,9 +1566,15 @@ pub async fn open_in_external_player(
     title: Option<String>,
 ) -> Result<(), String> {
     let stream_url = crate::stream_proxy::unwrap_url(&stream_url);
-    // Try mpv first, then vlc
+    let parsed_stream = url::Url::parse(&stream_url)
+        .map_err(|e| format!("invalid stream url: {}", e))?;
+    match parsed_stream.scheme() {
+        "http" | "https" => {}
+        _ => return Err("only http/https streams can be opened externally".to_string()),
+    }
+    // Try mpv first, then vlc. `--` terminates mpv option parsing so a hostile
+    // URL can never be interpreted as a player flag.
     let mut mpv_cmd = std::process::Command::new("mpv");
-    mpv_cmd.arg(&stream_url);
     mpv_cmd.arg("--ontop");
     if let Some(pos) = position_sec {
         if pos > 0.0 {
@@ -1564,13 +1584,13 @@ pub async fn open_in_external_player(
     if let Some(t) = title.as_deref() {
         mpv_cmd.arg(format!("--force-media-title={}", t));
     }
+    mpv_cmd.arg("--").arg(&stream_url);
 
     if mpv_cmd.spawn().is_ok() {
         return Ok(());
     }
 
     let mut vlc_cmd = std::process::Command::new("vlc");
-    vlc_cmd.arg(&stream_url);
     if let Some(pos) = position_sec {
         if pos > 0.0 {
             vlc_cmd.arg(format!("--start-time={}", pos as u64));
@@ -1579,6 +1599,7 @@ pub async fn open_in_external_player(
     if let Some(t) = title.as_deref() {
         vlc_cmd.arg(format!("--meta-title={}", t));
     }
+    vlc_cmd.arg(&stream_url);
 
     if vlc_cmd.spawn().is_ok() {
         return Ok(());

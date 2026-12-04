@@ -91,7 +91,7 @@ impl DiscordRpcState {
             };
         }
 
-        let mut guard = self.inner.lock().unwrap();
+        let mut guard = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if guard.stream.is_none() || guard.active_client_id != trimmed {
             Self::try_connect_locked(&mut guard, trimmed);
         }
@@ -123,7 +123,7 @@ impl DiscordRpcState {
             return;
         }
 
-        let mut guard = self.inner.lock().unwrap();
+        let mut guard = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         // Rate-limit identical updates (e.g. during smooth playback) to avoid spamming Discord IPC
         let pos_bucket = (payload.position_sec / 5.0).floor() as i64;
@@ -214,7 +214,7 @@ impl DiscordRpcState {
     }
 
     pub fn clear_activity(&self) {
-        let mut guard = self.inner.lock().unwrap();
+        let mut guard = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.last_sent_key.clear();
         guard.last_sent_at = None;
         if guard.stream.is_some() {
@@ -233,7 +233,7 @@ impl DiscordRpcState {
 
     pub fn disconnect(&self) {
         self.clear_activity();
-        let mut guard = self.inner.lock().unwrap();
+        let mut guard = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if guard.stream.is_some() {
             let _ = Self::send_frame_locked(&mut guard, OP_CLOSE, &json!({}));
         }

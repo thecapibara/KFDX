@@ -15,8 +15,6 @@ export interface UpdateInfo {
   allAssets: ReleaseAsset[];
 }
 
-export const APP_VERSION = "1.2.0";
-
 const GITHUB_REPO = "thecapibara/UDX";
 const DISMISSED_KEY = "udx_dismissed_update";
 const POSTPONED_KEY = "udx_postponed_until";
@@ -74,7 +72,7 @@ function detectPlatformAsset(assets: any[]): ReleaseAsset | undefined {
 }
 
 export async function checkForUpdates(
-  currentVersion: string = APP_VERSION,
+  currentVersion: string,
   force: boolean = false
 ): Promise<UpdateInfo | null> {
   try {
