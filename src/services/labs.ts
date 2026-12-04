@@ -291,7 +291,6 @@ export function useLabsSettings(): EffectiveLabsState {
   const [state, setState] = useState<EffectiveLabsState>(() => getEffectiveLabsState());
 
   useEffect(() => {
-    ensureBatteryMonitor();
     const sync = () => setState(getEffectiveLabsState());
     window.addEventListener(CHANGE_EVENT, sync);
     window.addEventListener("storage", sync);
