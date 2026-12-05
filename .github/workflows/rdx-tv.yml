@@ -1,0 +1,25 @@
+name: RDX-TV
+
+on:
+  push:
+    tags:
+      - 'rdx-tv-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/tv-build.yml
+    with:
+      app_dir: rdx-tv
+      app_name: RDX-TV
+      apk_prefix: RDX-TV
+      tizen_name: RDX-TV
+      tag_prefix: rdx-tv-v
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.RDX_TV_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RDX_TV_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.RDX_TV_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.RDX_TV_KEY_PASSWORD }}

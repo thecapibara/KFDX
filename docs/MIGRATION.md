@@ -23,11 +23,12 @@ Principles:
 - [x] `LICENSE`, docs (architecture, migration, versioning, CI).
 - [x] Workspace CI (`ci.yml`), reusable TV build workflow, Dependabot, templates.
 
-### Phase 2 — import RDX-TV
-- [ ] Import `thecapibara/RDX-TV` into `apps/rdx-tv` with history.
-- [ ] Preserve version `2.0.3`; tag `rdx-tv-v2.0.3`.
+### Phase 2 — import RDX-TV (current)
+- [x] Import `thecapibara/RDX-TV` into `apps/rdx-tv` with history.
+- [x] Preserve version `2.0.3`.
+- [ ] Tag `rdx-tv-v2.0.3`.
 - [ ] Build and release from KFDX; verify APK/Tizen/webOS artifacts.
-- [ ] Old `RDX-TV` repo: add “moved to KFDX” banner (not archived).
+- [x] Old `RDX-TV` repo left untouched (no banner, no edits — per request).
 
 ### Phase 3 — extract the shared TV shell
 - [ ] Move shared UI/hooks/platform/packaging into `packages/tv-shell`.
@@ -38,7 +39,7 @@ Principles:
 - [ ] Import `thecapibara/UDX-TV` into `apps/udx-tv` with history.
 - [ ] Preserve version `0.1.0`; tag `udx-tv-v0.1.0`.
 - [ ] Replace the duplicated shell with `packages/tv-shell` + `tv-core`.
-- [ ] Old `UDX-TV` repo: add banner (not archived).
+- [ ] Old `UDX-TV` repo left untouched (no banner, no edits).
 
 ### Phase 5 — import desktop apps
 - [ ] Import `thecapibara/RDX` into `apps/rdx-desktop` (version `1.5.2`).
@@ -49,7 +50,7 @@ Principles:
 ### Phase 6 — finalize
 - [ ] Path-filtered CI matrix for all apps.
 - [ ] Changesets for independent versioning.
-- [ ] Old repos read-only mirrors with links.
+- [ ] Decide later whether old repos become read-only mirrors (currently untouched).
 - [ ] Update all READMEs and release notes.
 
 ## Importing with history

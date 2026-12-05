@@ -5,7 +5,6 @@
   "description": "KFDX — KinoForge Digital Experience: unified monorepo for RDX, RDX-TV, UDX and UDX-TV",
   "license": "GPL-3.0-only",
   "workspaces": [
-    "apps/*",
     "packages/*"
   ],
   "scripts": {

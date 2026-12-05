@@ -6,6 +6,10 @@ utilities are shared.
 
 ## Dependency rules
 
+> **Migration note:** during Phase 2, imported apps are **self-contained**
+> (their own `package.json` and `package-lock.json`, not npm workspace members).
+> They are linked to `packages/*` in Phase 3, when the shared shell is extracted.
+
 ```
 apps/*            →  packages/tv-shell, packages/tv-core
 packages/tv-shell →  packages/tv-core
