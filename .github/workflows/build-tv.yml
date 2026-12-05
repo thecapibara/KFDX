@@ -1,10 +1,9 @@
-name: Build RDX-TV v2 (Android TV, Samsung Tizen & LG webOS)
+name: Build UDX-TV (Android TV, Samsung Tizen & LG webOS)
 
 on:
   push:
     branches:
       - main
-      - v2
     tags:
       - 'v*'
   pull_request:
@@ -45,6 +44,27 @@ jobs:
           npm ci
           npm run build:android-assets
 
+      - name: Prepare signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/udx-tv.keystore
+            echo "UDX_KS=/tmp/udx-tv.keystore" >> "$GITHUB_ENV"
+            echo "UDX_KS_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "UDX_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "UDX_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "Using repository signing key (stable OTA signature)."
+          else
+            echo "No signing secret found — generating a throwaway key (OTA across builds will NOT work)."
+            keytool -genkeypair -v -keystore /tmp/udx-tv.keystore -alias udxtv \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass udxtv123 -keypass udxtv123 \
+              -dname "CN=UDX-TV,O=UDX,C=UA"
+            echo "UDX_KS=/tmp/udx-tv.keystore" >> "$GITHUB_ENV"
+            echo "UDX_KS_PASS=udxtv123" >> "$GITHUB_ENV"
+            echo "UDX_KEY_ALIAS=udxtv" >> "$GITHUB_ENV"
+            echo "UDX_KEY_PASS=udxtv123" >> "$GITHUB_ENV"
+          fi
+
       - name: Build & Sign Android TV APKs (armeabi-v7a + arm64-v8a)
         run: |
           cd android-tv
@@ -52,11 +72,6 @@ jobs:
           cd ..
 
           mkdir -p artifacts
-          keytool -genkeypair -v -keystore /tmp/rdx-tv.keystore -alias rdxtv \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass rdxtv123 -keypass rdxtv123 \
-            -dname "CN=RDX-TV,O=RDX,C=UA"
-
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
           for ABI in armeabi-v7a arm64-v8a; do
@@ -68,22 +83,29 @@ jobs:
             fi
             OUT_ARCH="${ABI/armeabi-v7a/armv7}"
             OUT_ARCH="${OUT_ARCH/arm64-v8a/arm64}"
-            OUT_NAME="RDX-TV-android-tv-${OUT_ARCH}.apk"
-            "$BUILD_TOOLS/zipalign" -f -p 4 "$APK" "/tmp/rdx-${ABI}-aligned.apk"
+            OUT_NAME="UDX-TV-android-tv-${OUT_ARCH}.apk"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$APK" "/tmp/udx-${ABI}-aligned.apk"
             "$BUILD_TOOLS/apksigner" sign \
-              --ks /tmp/rdx-tv.keystore \
-              --ks-pass pass:rdxtv123 \
-              --key-pass pass:rdxtv123 \
-              --ks-key-alias rdxtv \
+              --ks "$UDX_KS" \
+              --ks-pass "pass:$UDX_KS_PASS" \
+              --key-pass "pass:$UDX_KEY_PASS" \
+              --ks-key-alias "$UDX_KEY_ALIAS" \
               --out "artifacts/${OUT_NAME}" \
-              "/tmp/rdx-${ABI}-aligned.apk"
+              "/tmp/udx-${ABI}-aligned.apk"
           done
           ls -lh artifacts/
+
+      - name: Verify LICENSE is bundled in APK
+        run: |
+          APK=$(find artifacts -name "*arm64*.apk" | head -n 1)
+          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
+          unzip -l "$APK" | grep -q "assets/www/LICENSE" || (echo "LICENSE missing from APK"; exit 1)
+          echo "LICENSE present in $APK"
 
       - name: Upload Android TV APKs
         uses: actions/upload-artifact@v4
         with:
-          name: RDX-TV-android-tv-apk
+          name: UDX-TV-android-tv-apk
           path: artifacts/*.apk
 
   build-tizen:
@@ -104,14 +126,14 @@ jobs:
           npm ci
           npm run build:tizen
           mkdir -p artifacts
-          (cd dist-tizen && zip -r ../artifacts/RDX-TV-tizen.wgt .)
-          (cd dist-tizen && zip -r ../artifacts/RDX-TV-tizen-dist.zip .)
+          (cd dist-tizen && zip -r ../artifacts/UDX-TV-tizen.wgt .)
+          (cd dist-tizen && zip -r ../artifacts/UDX-TV-tizen-dist.zip .)
           ls -lh artifacts/
 
       - name: Upload Samsung Tizen Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: RDX-TV-tizen-bundle
+          name: UDX-TV-tizen-bundle
           path: artifacts/*
 
   build-webos:
@@ -139,7 +161,7 @@ jobs:
       - name: Upload LG webOS IPK
         uses: actions/upload-artifact@v4
         with:
-          name: RDX-TV-webos-ipk
+          name: UDX-TV-webos-ipk
           path: artifacts/*.ipk
 
   publish-release:
@@ -151,19 +173,19 @@ jobs:
       - name: Download Android TV APKs
         uses: actions/download-artifact@v4
         with:
-          name: RDX-TV-android-tv-apk
+          name: UDX-TV-android-tv-apk
           path: release-assets
 
       - name: Download Samsung Tizen Bundle
         uses: actions/download-artifact@v4
         with:
-          name: RDX-TV-tizen-bundle
+          name: UDX-TV-tizen-bundle
           path: release-assets
 
       - name: Download LG webOS IPK
         uses: actions/download-artifact@v4
         with:
-          name: RDX-TV-webos-ipk
+          name: UDX-TV-webos-ipk
           path: release-assets
 
       - name: Create GitHub Release

@@ -14,6 +14,7 @@ import {
   Shield,
   Loader2,
   Sparkles,
+  ExternalLink,
 } from "lucide-react";
 import type { AppSettings, SourceStatus } from "../types";
 import { api } from "../services/api";
@@ -139,6 +140,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [testing, setTesting] = useState(false);
   const [proxyInput, setProxyInput] = useState("");
   const [savingProxy, setSavingProxy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<{ message: string; url?: string } | null>(null);
 
   useTvBack(isOpen, onClose);
 
@@ -218,6 +221,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       setSettings(next);
     } finally {
       setSavingProxy(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateInfo(null);
+    try {
+      const res = await fetch("https://api.github.com/repos/thecapibara/UDX-TV/releases/latest", {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) {
+        setUpdateInfo({ message: `Актуальна версія (v${APP_VERSION})` });
+        return;
+      }
+      const data = (await res.json()) as { tag_name?: string; html_url?: string };
+      const latest = (data.tag_name || "").replace(/^v/, "");
+      if (latest && latest !== APP_VERSION) {
+        setUpdateInfo({ message: `Доступна версія v${latest}`, url: data.html_url });
+      } else {
+        setUpdateInfo({ message: `У вас найновіша версія (v${APP_VERSION})` });
+      }
+    } catch {
+      setUpdateInfo({ message: "Не вдалося перевірити оновлення" });
+    } finally {
+      setCheckingUpdate(false);
     }
   };
 
@@ -715,6 +743,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   завантажуються напряму з джерел; застосунок не зберігає та не розповсюджує
                   медіафайли.
                 </p>
+              </div>
+
+              {/* OTA update check (GitHub Releases) */}
+              <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <RefreshCw className="w-5 h-5 text-rose-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-base font-bold text-white">Оновлення</div>
+                      <div className="text-sm text-zinc-400">
+                        Перевірити останній реліз UDX-TV на GitHub
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-tv-focusable
+                    disabled={checkingUpdate}
+                    onClick={() => {
+                      playButtonClickSound();
+                      handleCheckUpdate();
+                    }}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition-all cursor-pointer disabled:opacity-50 shrink-0 focus:outline-none focus:ring-4 focus:ring-rose-400"
+                  >
+                    {checkingUpdate ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    <span>{checkingUpdate ? "Перевірка..." : "Перевірити"}</span>
+                  </button>
+                </div>
+
+                {updateInfo && (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <span className="text-sm text-zinc-300">{updateInfo.message}</span>
+                    {updateInfo.url && (
+                      <button
+                        type="button"
+                        data-tv-focusable
+                        onClick={() => {
+                          playButtonClickSound();
+                          window.open(updateInfo.url, "_blank");
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 text-sm font-bold text-white cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Відкрити реліз</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* TV Remote Guide */}

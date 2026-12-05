@@ -146,6 +146,15 @@ webos/               webOS app + local Node.js service
 
 ---
 
+## 🚀 Releases & OTA
+
+Pushing a `v*` tag builds Android TV APKs, a Samsung Tizen `.wgt` and an LG webOS `.ipk`
+and publishes them to GitHub Releases. The app checks
+`api.github.com/repos/thecapibara/UDX-TV/releases/latest` from
+**Settings → Про UDX-TV → Оновлення** and links to the latest release.
+
+---
+
 ## 📄 License
 
 **GNU General Public License v3.0 only** (`GPL-3.0-only`). See [`LICENSE`](LICENSE).
