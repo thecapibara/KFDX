@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { Search, Settings } from "lucide-react";
-import type { MirrorStatus } from "../types";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
 import { api } from "../services/api";
@@ -18,10 +17,7 @@ interface TopBarProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   onOpenSearch: () => void;
-  onOpenMirrorModal: () => void;
-  onOpenSettings?: () => void;
-  mirrorStatus: MirrorStatus | null;
-  activeMirrorUrl: string;
+  onOpenSettings: () => void;
 }
 
 const TABS: { id: NavTab; label: string }[] = [
@@ -38,10 +34,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onTabChange,
   onOpenSearch,
-  onOpenMirrorModal,
   onOpenSettings,
-  mirrorStatus,
-  activeMirrorUrl,
 }) => {
   const [timeString, setTimeString] = useState("");
 
@@ -75,14 +68,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     };
   }, []);
 
-  const mirrorHost = (() => {
-    try {
-      return new URL(activeMirrorUrl).hostname;
-    } catch {
-      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-    }
-  })();
-
   return (
     <header className="relative shrink-0 z-40 w-full px-4 sm:px-6 lg:px-10 py-3.5 bg-[var(--bg-base,#000000)] border-b border-white/[0.06] flex items-center justify-between gap-4 sm:gap-6 select-none">
       {/* Left: Brand Wordmark & Responsive Android TV Navigation */}
@@ -96,7 +81,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="flex items-baseline cursor-pointer group flex-shrink-0"
         >
           <span className="text-xl sm:text-2xl font-black tracking-tighter text-white group-hover:text-zinc-200 transition-colors">
-            RDX-TV<span className="text-rose-500">.</span>
+            UDX-TV<span className="text-rose-500">.</span>
           </span>
         </div>
 
@@ -126,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </nav>
       </div>
 
-      {/* Right: Actions, Network Status & Clock */}
+      {/* Right: Actions & Clock */}
       <div data-tv-row="topbar" className="flex items-center gap-3 sm:gap-5 flex-shrink-0">
         {/* Minimal Search Button */}
         <button
@@ -141,30 +126,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Search className="w-5 h-5" />
         </button>
 
-        {/* Minimal Mirror Status Button */}
-        <button
-          data-tv-focusable
-          onClick={onOpenMirrorModal}
-          title="Джерела / Налаштування мережі"
-          className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
-        >
-          <span
-            className={cn(
-              "w-2 h-2 rounded-full flex-shrink-0",
-              mirrorStatus?.online
-                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-                : mirrorStatus
-                ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"
-                : "bg-emerald-400"
-            )}
-          />
-          <span className="hidden xl:inline text-[13px]">{mirrorHost}</span>
-        </button>
-
         {/* Settings Gear Button */}
         <button
           data-tv-focusable
-          onClick={onOpenSettings || onOpenMirrorModal}
+          onClick={onOpenSettings}
           title="Налаштування програми"
           className="text-zinc-300 hover:text-white transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
         >

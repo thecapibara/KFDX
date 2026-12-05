@@ -1,6 +1,6 @@
 import { sources } from "./providers";
-import { ENEYIDA_BASE } from "./providers/eneyida";
 import { getBackdrop as tmdbGetBackdrop, getTmdbRecommendations as tmdbGetRecommendations } from "./providers/tmdb";
+import { platform } from "../platform";
 import type {
   AppSettings,
   Bookmark,
@@ -8,20 +8,38 @@ import type {
   EpisodesData,
   MediaCard,
   MediaDetails,
-  MirrorStatus,
   SearchItem,
-  SmartRotationResult,
+  SourceStatus,
   StreamData,
   WatchProgress,
 } from "../types";
 
-/** Known provider entry points (reachability probes / settings display). */
-const PROVIDER_BASES = [
-  ENEYIDA_BASE,
-  "https://uafix.net",
+const SOURCE_BASES = [
+  "https://eneyida.tv",
   "https://uaserials.com",
+  "https://uafix.net",
   "https://anitube.in.ua",
 ];
+
+async function probeSource(url: string): Promise<SourceStatus> {
+  const start = performance.now();
+  try {
+    const res = await platform.http.request({ url, method: "GET", timeoutMs: 8000 });
+    return {
+      url,
+      online: res.ok,
+      latency_ms: Math.round(performance.now() - start),
+      message: res.ok ? "OK" : `HTTP ${res.status}`,
+    };
+  } catch (e) {
+    return {
+      url,
+      online: false,
+      latency_ms: Math.round(performance.now() - start),
+      message: e instanceof Error ? e.message : "Недоступно",
+    };
+  }
+}
 
 function getStoredProgress(): WatchProgress[] {
   try {
@@ -72,34 +90,6 @@ function upsertStoredEpisodeProgress(mediaId: string, item: EpisodeProgress) {
   } catch {}
 }
 
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (nextIndex < items.length) {
-      const current = nextIndex++;
-      results[current] = await worker(items[current]);
-    }
-  });
-  await Promise.all(runners);
-  return results;
-}
-
-function syntheticStatus(url: string): MirrorStatus {
-  return {
-    mirror_url: url.replace(/\/+$/, ""),
-    online: true,
-    latency_ms: 0,
-    status_message: "OK",
-    catalog_available: true,
-    stream_available: true,
-  };
-}
-
 // ==================== UNIFIED PLATFORM API (ZERO TAURI, ZERO CLOUDFLARE) ====================
 
 export const api = {
@@ -109,8 +99,6 @@ export const api = {
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
-      active_mirror: ENEYIDA_BASE,
-      custom_mirrors: [],
       proxy_url: "",
       preferred_quality: "720p",
       preferred_translator: "Українська",
@@ -120,6 +108,10 @@ export const api = {
 
   updateSettings: async (settings: AppSettings): Promise<void> => {
     localStorage.setItem("rdx_settings", JSON.stringify(settings));
+  },
+
+  checkSources: async (): Promise<SourceStatus[]> => {
+    return Promise.all(SOURCE_BASES.map((url) => probeSource(url)));
   },
 
   saveWatchProgress: async (progress: WatchProgress): Promise<void> => {
@@ -192,44 +184,6 @@ export const api = {
 
   checkPendingBookmarkReleases: async (): Promise<Bookmark[]> => {
     return [];
-  },
-
-  checkMirrorStatus: async (mirrorUrl: string): Promise<MirrorStatus> => {
-    return syntheticStatus(mirrorUrl);
-  },
-
-  checkAllMirrors: async (mirrorUrls: string[]): Promise<MirrorStatus[]> => {
-    return mapWithConcurrency(mirrorUrls, 4, async (url) => syntheticStatus(url));
-  },
-
-  smartSelectMirror: async (forceRotate = false): Promise<SmartRotationResult> => {
-    const s = await api.getSettings();
-    const candidates = Array.from(
-      new Set([s.active_mirror, ...PROVIDER_BASES, ...s.custom_mirrors].filter(Boolean))
-    );
-    const statuses = candidates.map((u) => syntheticStatus(u));
-    const selected_mirror = s.active_mirror || ENEYIDA_BASE;
-    if (forceRotate) {
-      const next = candidates.find((u) => u !== selected_mirror) || selected_mirror;
-      await api.setActiveMirror(next);
-      return { selected_mirror: next, switched: next !== selected_mirror, statuses };
-    }
-    return { selected_mirror, switched: false, statuses };
-  },
-
-  getActiveMirror: async (): Promise<string> => {
-    const s = await api.getSettings();
-    return s.active_mirror || ENEYIDA_BASE;
-  },
-
-  setActiveMirror: async (mirrorUrl: string): Promise<void> => {
-    const s = await api.getSettings();
-    s.active_mirror = mirrorUrl;
-    await api.updateSettings(s);
-  },
-
-  openCaptchaWindow: async (mirrorUrl?: string): Promise<void> => {
-    window.open(mirrorUrl || ENEYIDA_BASE, "_blank");
   },
 
   getHomeCatalog: async (filter?: string, genre?: string, page?: number): Promise<MediaCard[]> => {

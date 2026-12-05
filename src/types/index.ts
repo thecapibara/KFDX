@@ -1,6 +1,4 @@
 export interface AppSettings {
-  active_mirror: string;
-  custom_mirrors: string[];
   proxy_url: string;
   preferred_quality: string;
   preferred_translator: string;
@@ -8,6 +6,13 @@ export interface AppSettings {
   autoplay_next?: boolean;
   start_fullscreen?: boolean;
   hide_premium?: boolean;
+}
+
+export interface SourceStatus {
+  url: string;
+  online: boolean;
+  latency_ms: number;
+  message?: string;
 }
 
 export interface EpisodeProgress {
@@ -46,25 +51,6 @@ export interface Bookmark {
   category: string;
   added_at: number;
   awaiting_release?: boolean;
-}
-
-export interface MirrorStatus {
-  mirror_url: string;
-  online: boolean;
-  latency_ms: number;
-  status_message?: string;
-  doh_bypass?: boolean;
-  catalog_available?: boolean;
-  stream_available?: boolean;
-  stream_latency_ms?: number;
-  health_score?: number;
-  protection_type?: string;
-}
-
-export interface SmartRotationResult {
-  selected_mirror: string;
-  switched: boolean;
-  statuses: MirrorStatus[];
 }
 
 export interface MediaCard {

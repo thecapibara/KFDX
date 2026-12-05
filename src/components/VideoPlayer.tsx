@@ -332,7 +332,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const reqId = ++streamReqIdRef.current;
     // Reset subtitle track when switching episode or translator
     setSelectedSubUrl("");
-    // `initialStreams` embedded in HDRezka HTML always belongs to the HTML's `.active` translator
+    // `initialStreams` embedded in provider HTML belongs to the page's `.active` translator
     const htmlActiveTranslatorId = details.translators.find((t) => t.is_active)?.id;
     const isHtmlDefaultTranslator =
       !translatorId || (Boolean(htmlActiveTranslatorId) && translatorId === htmlActiveTranslatorId);

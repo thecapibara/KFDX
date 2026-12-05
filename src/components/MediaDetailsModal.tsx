@@ -450,7 +450,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       <div className="relative min-h-[72vh] w-full flex flex-col justify-end">
         {/* Right-side / Full-bleed Backdrop Image (two-layer cross-fade, zero flicker) */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {/* Base HDRezka fallback layer */}
+          {/* Base fallback layer */}
           <img
             src={fallbackPoster}
             alt=""
