@@ -187,12 +187,16 @@ function withReferer(url: string, referer?: string): Record<string, string> {
 }
 
 /** GET a page, transparently solving Anubis challenges (2 attempts). */
-export async function fetchHtml(url: string, referer?: string): Promise<string> {
+export async function fetchHtml(
+  url: string,
+  referer?: string,
+  extraHeaders?: Record<string, string>
+): Promise<string> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await platform.http.request({
       url,
       method: "GET",
-      headers: withReferer(url, referer),
+      headers: { ...withReferer(url, referer), ...extraHeaders },
       timeoutMs: FETCH_TIMEOUT_MS,
     });
     const text = res.text;
@@ -207,6 +211,14 @@ export async function fetchHtml(url: string, referer?: string): Promise<string> 
     return text;
   }
   throw new Error(`Anubis challenge persisted on ${url}`);
+}
+
+/** GET an AJAX endpoint (adds `X-Requested-With`), solving Anubis if needed. */
+export async function getAjax(url: string, referer?: string): Promise<string> {
+  return fetchHtml(url, referer, {
+    "X-Requested-With": "XMLHttpRequest",
+    Accept: "application/json, text/javascript, */*; q=0.01",
+  });
 }
 
 /** POST a form (application/x-www-form-urlencoded), solving Anubis if needed. */

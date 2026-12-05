@@ -16,9 +16,11 @@ import type {
 } from "../../types";
 import { eneyida } from "./eneyida";
 import { uafix } from "./uafix";
+import { uaserials } from "./uaserials";
+import { anitube } from "./anitube";
 import type { Provider, ProviderDetailsResult } from "./types";
 
-const providers: Provider[] = [eneyida, uafix];
+const providers: Provider[] = [eneyida, uafix, uaserials, anitube];
 
 function pickProvider(url: string): Provider {
   return providers.find((p) => p.matches(url)) ?? eneyida;
@@ -156,23 +158,30 @@ export const sources = {
   getHomeCatalog: async (filter?: string, genre?: string, page?: number): Promise<MediaCard[]> => {
     if (filter === "watching") {
       // The RDX-TV home screen asks for a second "watching" row; map it to popular titles.
-      const [en, uf] = await Promise.all([
+      const [en, uas, uf] = await Promise.all([
         safe(eneyida.getCatalog("new", "films", "popular", page), []),
+        safe(uaserials.getCatalog("films", undefined, "popular", page), []),
         safe(uafix.getCatalog("films", undefined, "popular", page), []),
       ]);
-      return roundRobin([en, uf]);
+      return roundRobin([en, uas, uf]);
     }
 
-    const [en, ufFilms, ufSeries, ufCartoons, ufAnime] = await Promise.all([
-      safe(eneyida.getCatalog("new", genre, filter, page), []),
-      safe(uafix.getCatalog("films", undefined, filter, page), []),
-      safe(uafix.getCatalog("series", undefined, filter, page), []),
-      safe(uafix.getCatalog("cartoons", undefined, filter, page), []),
-      safe(uafix.getCatalog("anime", undefined, filter, page), []),
-    ]);
+    const [en, uasFilms, uasSeries, uasCartoons, uasAnime, ufFilms, ufSeries, ufCartoons, ufAnime] =
+      await Promise.all([
+        safe(eneyida.getCatalog("new", genre, filter, page), []),
+        safe(uaserials.getCatalog("films", undefined, filter, page), []),
+        safe(uaserials.getCatalog("series", undefined, filter, page), []),
+        safe(uaserials.getCatalog("cartoons", undefined, filter, page), []),
+        safe(uaserials.getCatalog("anime", undefined, filter, page), []),
+        safe(uafix.getCatalog("films", undefined, filter, page), []),
+        safe(uafix.getCatalog("series", undefined, filter, page), []),
+        safe(uafix.getCatalog("cartoons", undefined, filter, page), []),
+        safe(uafix.getCatalog("anime", undefined, filter, page), []),
+      ]);
 
+    const uas = roundRobin([uasFilms, uasSeries, uasCartoons, uasAnime]);
     const uaf = roundRobin([ufFilms, ufSeries, ufCartoons, ufAnime]);
-    return roundRobin([en, uaf]);
+    return roundRobin([en, uas, uaf]);
   },
 
   getCategoryCatalog: async (
@@ -184,36 +193,43 @@ export const sources = {
     const isAnime = category === "animation" || category === "anime" || genre === "animation";
 
     if (isAnime) {
-      const [en, uf] = await Promise.all([
+      const [en, uas, uf, at] = await Promise.all([
         safe(eneyida.getCatalog(category, genre, filter, page), []),
+        safe(uaserials.getCatalog("anime", genre, filter, page), []),
         safe(uafix.getCatalog("anime", genre, filter, page), []),
+        safe(anitube.getCatalog(category, genre, filter, page), []),
       ]);
-      return roundRobin([en, uf]);
+      return roundRobin([en, uas, uf, at]);
     }
 
-    const [en, uf] = await Promise.all([
+    const [en, uas, uf] = await Promise.all([
       safe(eneyida.getCatalog(category, genre, filter, page), []),
+      safe(uaserials.getCatalog(category, genre, filter, page), []),
       safe(uafix.getCatalog(category, genre, filter, page), []),
     ]);
-    return roundRobin([en, uf]);
+    return roundRobin([en, uas, uf]);
   },
 
   searchMedia: async (query: string): Promise<MediaCard[]> => {
-    const [en, uf] = await Promise.all([
+    const [en, uas, uf, at] = await Promise.all([
       safe(eneyida.searchMedia(query), []),
+      safe(uaserials.searchMedia(query), []),
       safe(uafix.searchMedia(query), []),
+      safe(anitube.searchMedia(query), []),
     ]);
-    return roundRobin([en, uf]);
+    return roundRobin([en, uas, uf, at]);
   },
 
   searchAutocomplete: async (query: string): Promise<SearchItem[]> => {
-    const [en, uf] = await Promise.all([
+    const [en, uas, uf, at] = await Promise.all([
       safe(eneyida.searchAutocomplete(query), []),
+      safe(uaserials.searchAutocomplete(query), []),
       safe(uafix.searchAutocomplete(query), []),
+      safe(anitube.searchAutocomplete(query), []),
     ]);
     const seen = new Set<string>();
     const out: SearchItem[] = [];
-    for (const item of roundRobin([en, uf])) {
+    for (const item of roundRobin([en, uas, uf, at])) {
       if (seen.has(item.url)) continue;
       seen.add(item.url);
       out.push(item);
