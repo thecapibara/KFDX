@@ -1,8 +1,9 @@
 /**
- * RDX-TV v2 UI Audio Engine
+ * UDX-TV UI Audio Engine
  * Delegates to platform.audio:
  * - Android TV: native Kotlin SoundPool (zero latency)
  * - Samsung Tizen / LG webOS / Web: preloaded Web Audio MP3 buffers + Oscillator fallback
+ * Sound assets are the original UDX set (startup / hovercard / opencard / buttonclick).
  */
 import { platform } from "../platform";
 
