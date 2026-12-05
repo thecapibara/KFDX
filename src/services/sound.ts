@@ -6,7 +6,7 @@
  */
 import { platform } from "../platform";
 
-const UI_SOUNDS_KEY = "rdx_tv_ui_sounds";
+const UI_SOUNDS_KEY = "udx_tv_ui_sounds";
 
 let uiSoundsEnabled: boolean = (() => {
   try {
@@ -60,7 +60,7 @@ export const playBackSound = () => {
 
 export const playAntennaBubblesSound = () => {
   try {
-    if (localStorage.getItem("rdx_startup_sound") === "false") return;
+    if (localStorage.getItem("udx_startup_sound") === "false") return;
   } catch {}
   platform.audio.play("startup", 0.5);
 };

@@ -8,11 +8,11 @@
     <script>
       (function() {
         try {
-          var a = localStorage.getItem("rdx_accent_color") || "crimson";
-          var b = localStorage.getItem("rdx_bg_theme") || "oled";
+          var a = localStorage.getItem("udx_accent_color") || "crimson";
+          var b = localStorage.getItem("udx_bg_theme") || "oled";
           document.documentElement.setAttribute("data-accent", a);
           document.documentElement.setAttribute("data-bg", b);
-          if (localStorage.getItem("rdx_oled_care") === "true") {
+          if (localStorage.getItem("udx_oled_care") === "true") {
             document.documentElement.setAttribute("data-oled-care", "on");
           }
           var cm = navigator.userAgent.match(/Chrome\/(\d+)/);
@@ -467,7 +467,7 @@
           if (played) return;
           played = true;
           try {
-            if (localStorage.getItem("rdx_startup_sound") === "false") return;
+            if (localStorage.getItem("udx_startup_sound") === "false") return;
             var AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return;
             var ctx = new AudioCtx();
@@ -500,7 +500,7 @@
 
         // Play startup.mp3 via native Android SoundPool or Web Audio on Smart TV
         try {
-          if (localStorage.getItem("rdx_startup_sound") !== "false") {
+          if (localStorage.getItem("udx_startup_sound") !== "false") {
             if (window.RDXAndroid && window.RDXAndroid.playSound) {
               window.RDXAndroid.playSound("startup");
             } else {

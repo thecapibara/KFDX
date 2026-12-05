@@ -133,7 +133,7 @@ const BG_MAP: Record<BgTheme, { base: string; surface: string; elevated: string;
 export const getAccentColor = (): AccentColor => {
   if (typeof window === "undefined") return "crimson";
   try {
-    const val = localStorage.getItem("rdx_accent_color");
+    const val = localStorage.getItem("udx_accent_color");
     if (val && ["crimson", "amethyst", "sapphire", "emerald", "amber"].includes(val)) {
       return val as AccentColor;
     }
@@ -143,7 +143,7 @@ export const getAccentColor = (): AccentColor => {
 
 export const setAccentColor = (accent: AccentColor) => {
   try {
-    localStorage.setItem("rdx_accent_color", accent);
+    localStorage.setItem("udx_accent_color", accent);
     document.documentElement.setAttribute("data-accent", accent);
     const pal = ACCENT_PALETTES[accent] || ACCENT_PALETTES.crimson;
     document.documentElement.style.setProperty("--accent-200", pal.c200);
@@ -160,7 +160,7 @@ export const setAccentColor = (accent: AccentColor) => {
 export const getBgTheme = (): BgTheme => {
   if (typeof window === "undefined") return "oled";
   try {
-    const val = localStorage.getItem("rdx_bg_theme");
+    const val = localStorage.getItem("udx_bg_theme");
     if (val === "oled" || val === "obsidian") {
       return val as BgTheme;
     }
@@ -170,7 +170,7 @@ export const getBgTheme = (): BgTheme => {
 
 export const setBgTheme = (theme: BgTheme) => {
   try {
-    localStorage.setItem("rdx_bg_theme", theme);
+    localStorage.setItem("udx_bg_theme", theme);
     document.documentElement.setAttribute("data-bg", theme);
     const bg = BG_MAP[theme] || BG_MAP.oled;
     document.documentElement.style.setProperty("--bg-base", bg.base);
@@ -187,7 +187,7 @@ export const setBgTheme = (theme: BgTheme) => {
 export const getOledCare = (): boolean => {
   if (typeof window === "undefined") return false;
   try {
-    return localStorage.getItem("rdx_oled_care") === "true";
+    return localStorage.getItem("udx_oled_care") === "true";
   } catch {
     return false;
   }
@@ -195,7 +195,7 @@ export const getOledCare = (): boolean => {
 
 export const setOledCare = (enabled: boolean): void => {
   try {
-    localStorage.setItem("rdx_oled_care", String(enabled));
+    localStorage.setItem("udx_oled_care", String(enabled));
     if (enabled) {
       document.documentElement.setAttribute("data-oled-care", "on");
     } else {

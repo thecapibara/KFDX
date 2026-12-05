@@ -118,14 +118,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [preferredTranslator, setPreferredTranslator] = useState<string>("");
   const [autoplayNext, setAutoplayNext] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_autoplay_next") !== "false";
+      return localStorage.getItem("udx_autoplay_next") !== "false";
     } catch {
       return true;
     }
   });
   const [startupSound, setStartupSound] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_startup_sound") !== "false";
+      return localStorage.getItem("udx_startup_sound") !== "false";
     } catch {
       return true;
     }
@@ -172,7 +172,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const handleQualityChange = async (q: string) => {
     setPreferredQuality(q);
     try {
-      localStorage.setItem("rdx_preferred_quality", q);
+      localStorage.setItem("udx_preferred_quality", q);
     } catch {}
     if (settings) {
       const next = { ...settings, preferred_quality: q };
@@ -184,7 +184,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const handleTranslatorChange = async (t: string) => {
     setPreferredTranslator(t);
     try {
-      localStorage.setItem("rdx_preferred_translator", t);
+      localStorage.setItem("udx_preferred_translator", t);
     } catch {}
     if (settings) {
       const next = { ...settings, preferred_translator: t };
@@ -424,7 +424,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   const next = !startupSound;
                   setStartupSound(next);
                   try {
-                    localStorage.setItem("rdx_startup_sound", next ? "true" : "false");
+                    localStorage.setItem("udx_startup_sound", next ? "true" : "false");
                   } catch {}
                   if (settings) {
                     const updated = { ...settings, startup_sound: next };
@@ -540,7 +540,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   const next = !autoplayNext;
                   setAutoplayNext(next);
                   try {
-                    localStorage.setItem("rdx_autoplay_next", next ? "true" : "false");
+                    localStorage.setItem("udx_autoplay_next", next ? "true" : "false");
                   } catch {}
                   if (settings) {
                     const updated = { ...settings, autoplay_next: next };

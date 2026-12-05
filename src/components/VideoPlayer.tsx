@@ -89,7 +89,7 @@ function pickInitialQuality(qualities: StreamQuality[], defaultQuality?: string)
   if (!qualities.length) return null;
   let saved = "";
   try {
-    saved = localStorage.getItem("rdx_preferred_quality") || "";
+    saved = localStorage.getItem("udx_preferred_quality") || "";
   } catch {}
   const target = saved || defaultQuality || "720p";
   return (
@@ -192,7 +192,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [showStats, setShowStats] = useState<boolean>(false);
   const [subSize, setSubSize] = useState<SubSize>(() => {
     try {
-      const s = localStorage.getItem("rdx_sub_size");
+      const s = localStorage.getItem("udx_sub_size");
       if (s === "sm" || s === "md" || s === "lg") return s;
     } catch {}
     return "md";
@@ -518,7 +518,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setDrawer(null);
     setSelectedQuality(q);
     try {
-      localStorage.setItem("rdx_preferred_quality", q.label);
+      localStorage.setItem("udx_preferred_quality", q.label);
     } catch {}
   }, []);
 
@@ -1172,7 +1172,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     onClick={() => {
                       setSubSize(sz);
                       try {
-                        localStorage.setItem("rdx_sub_size", sz);
+                        localStorage.setItem("udx_sub_size", sz);
                       } catch {}
                     }}
                     className={cn(

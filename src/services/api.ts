@@ -43,7 +43,7 @@ async function probeSource(url: string): Promise<SourceStatus> {
 
 function getStoredProgress(): WatchProgress[] {
   try {
-    const raw = localStorage.getItem("rdx_watch_progress");
+    const raw = localStorage.getItem("udx_watch_progress");
     if (raw) {
       const parsed = JSON.parse(raw) as WatchProgress[];
       if (Array.isArray(parsed)) {
@@ -56,13 +56,13 @@ function getStoredProgress(): WatchProgress[] {
 
 function saveStoredProgress(items: WatchProgress[]) {
   try {
-    localStorage.setItem("rdx_watch_progress", JSON.stringify(items));
+    localStorage.setItem("udx_watch_progress", JSON.stringify(items));
   } catch {}
 }
 
 function getStoredBookmarks(): Bookmark[] {
   try {
-    const raw = localStorage.getItem("rdx_bookmarks");
+    const raw = localStorage.getItem("udx_bookmarks");
     if (raw) return JSON.parse(raw);
   } catch {}
   return [];
@@ -70,13 +70,13 @@ function getStoredBookmarks(): Bookmark[] {
 
 function saveStoredBookmarks(items: Bookmark[]) {
   try {
-    localStorage.setItem("rdx_bookmarks", JSON.stringify(items));
+    localStorage.setItem("udx_bookmarks", JSON.stringify(items));
   } catch {}
 }
 
 function upsertStoredEpisodeProgress(mediaId: string, item: EpisodeProgress) {
   try {
-    const key = `rdx_episode_progress_${mediaId}`;
+    const key = `udx_episode_progress_${mediaId}`;
     const raw = localStorage.getItem(key);
     const list: EpisodeProgress[] = raw ? JSON.parse(raw) : [];
     const idx = list.findIndex((p) => p.season === item.season && p.episode === item.episode);
@@ -95,7 +95,7 @@ function upsertStoredEpisodeProgress(mediaId: string, item: EpisodeProgress) {
 export const api = {
   getSettings: async (): Promise<AppSettings> => {
     try {
-      const raw = localStorage.getItem("rdx_settings");
+      const raw = localStorage.getItem("udx_settings");
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
@@ -107,7 +107,7 @@ export const api = {
   },
 
   updateSettings: async (settings: AppSettings): Promise<void> => {
-    localStorage.setItem("rdx_settings", JSON.stringify(settings));
+    localStorage.setItem("udx_settings", JSON.stringify(settings));
   },
 
   checkSources: async (): Promise<SourceStatus[]> => {
@@ -140,7 +140,7 @@ export const api = {
 
   deleteWatchProgress: async (mediaId: string): Promise<boolean> => {
     try {
-      localStorage.removeItem(`rdx_episode_progress_${mediaId}`);
+      localStorage.removeItem(`udx_episode_progress_${mediaId}`);
     } catch {}
     const items = getStoredProgress().filter((p) => p.media_id !== mediaId);
     saveStoredProgress(items);
@@ -149,7 +149,7 @@ export const api = {
 
   getEpisodeProgress: async (mediaId: string): Promise<EpisodeProgress[]> => {
     try {
-      const raw = localStorage.getItem(`rdx_episode_progress_${mediaId}`);
+      const raw = localStorage.getItem(`udx_episode_progress_${mediaId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;

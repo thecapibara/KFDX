@@ -5,7 +5,7 @@ import { api } from "../services/api";
 import { MediaCard as MediaCardComponent } from "./MediaCard";
 import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
 
-const SEARCH_HISTORY_KEY = "rdx_tv_search_history";
+const SEARCH_HISTORY_KEY = "udx_tv_search_history";
 const MAX_HISTORY_ITEMS = 12;
 
 function loadSearchHistory(): string[] {

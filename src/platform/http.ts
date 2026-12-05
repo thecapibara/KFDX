@@ -134,7 +134,7 @@ function createWebOsHttpAdapter(): HttpAdapter {
 
 function getUserProxyUrl(): string {
   try {
-    const raw = localStorage.getItem("rdx_settings");
+    const raw = localStorage.getItem("udx_settings");
     if (!raw) return "";
     const parsed = JSON.parse(raw) as { proxy_url?: string };
     const p = (parsed.proxy_url || "").trim();
