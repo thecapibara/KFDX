@@ -12,11 +12,6 @@
 
 ---
 
-> [!IMPORTANT]
-> **🇺🇦 Interface language:** the entire UI (menus, player OSD, settings, search) is **in Ukrainian**. Ukrainian voiceovers are prioritized and marked with a `🇺🇦` badge.
-
----
-
 ## ⚡ Why UDX-TV?
 
 | Platform | Native shell | Hardware video engine | Networking |
