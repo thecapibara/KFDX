@@ -98,7 +98,7 @@ function createWebOsHttpAdapter(): HttpAdapter {
           reject(new Error(`Timeout (${Math.round(timeoutMs / 1000)}s)`));
         }, timeoutMs);
 
-        svc.request("luna://com.rdx.tv.service", {
+        svc.request("luna://com.udx.tv.service", {
           method: "fetch",
           parameters: {
             url: req.url,

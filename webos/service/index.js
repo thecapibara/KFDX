@@ -1,5 +1,5 @@
 /**
- * Local Node.js webOS Luna Service (`luna://com.rdx.tv.service/fetch`)
+ * Local Node.js webOS Luna Service (`luna://com.udx.tv.service/fetch`)
  * Runs directly on LG webOS TV: supports DoH (1.1.1.1 + 8.8.8.8 fallback),
  * custom Referer/UA, bounded CookieJar, 4MB OOM cap & stream error guards.
  */
@@ -9,7 +9,7 @@ const https = require("https");
 const zlib = require("zlib");
 const { URL } = require("url");
 
-const service = new Service("com.rdx.tv.service");
+const service = new Service("com.udx.tv.service");
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB OOM cap for webOS Node service
 const MAX_CACHE_ENTRIES = 64;
 

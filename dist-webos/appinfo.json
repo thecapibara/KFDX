@@ -1,0 +1,14 @@
+{
+  "id": "com.udx.tv",
+  "version": "0.1.0",
+  "vendor": "justgl",
+  "type": "web",
+  "main": "index.html",
+  "title": "UDX-TV",
+  "icon": "icon80.png",
+  "largeIcon": "icon130.png",
+  "bgColor": "#000000",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredPermissions": ["time.query"]
+}
