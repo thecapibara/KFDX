@@ -81,7 +81,7 @@ Provider logic lives in `src/services/providers/` and mirrors the UDX desktop pa
 ## 📸 Screenshots
 
 <p align="center">
-  <b>10-foot release details (Apple TV / Disney+ style, D-pad focus, voiceover and episode picker)</b><br/>
+  <b>10-foot release details with cross-provider similar titles and voiceover picker</b><br/>
   <img src="assets/screenshots/details.jpg" width="100%" alt="UDX-TV release details screen" />
 </p>
 
