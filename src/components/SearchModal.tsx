@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Search, X, Loader2, Keyboard, Delete, History, Trash2 } from "lucide-react";
 import type { MediaCard } from "../types";
 import { api } from "../services/api";
+import { platform } from "../platform";
 import { MediaCard as MediaCardComponent } from "./MediaCard";
 import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
 
@@ -52,9 +53,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MediaCard[]>([]);
   const [loading, setLoading] = useState(false);
-  const [showTvKeyboard, setShowTvKeyboard] = useState(() =>
-    typeof navigator !== "undefined" && /Tizen|SMART-TV|Web0S/i.test(navigator.userAgent)
-  );
+  const [showTvKeyboard, setShowTvKeyboard] = useState(() => platform.isTv);
   const [kbLang, setKbLang] = useState<"ua" | "en">("ua");
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -219,6 +218,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
+            readOnly={platform.isTv}
+            inputMode={platform.isTv ? "none" : "text"}
+            onFocus={() => {
+              // On TV the input is read-only to suppress the native IME; re-open the
+              // in-app TV keyboard whenever the field regains focus.
+              if (platform.isTv) setShowTvKeyboard(true);
+            }}
             data-tv-focusable
             data-tv-autofocus
             placeholder="Введіть назву фільму або серіалу..."
