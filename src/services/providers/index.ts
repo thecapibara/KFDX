@@ -2,8 +2,8 @@
  * Multi-provider tandem for UDX-TV.
  *
  * Mirrors the orchestration in `UDX/src-tauri/src/commands/mod.rs`, but runs
- * entirely in the TV WebView. Providers are added incrementally; each exposes
- * the same `Provider` contract from `./types`.
+ * entirely in the TV WebView: cross-provider dedup, fuzzy search fallback,
+ * alternate-provider details merging and lazy stream resolution.
  */
 import type {
   EpisodeTab,
@@ -19,6 +19,15 @@ import { uafix } from "./uafix";
 import { uaserials } from "./uaserials";
 import { anitube } from "./anitube";
 import type { Provider, ProviderDetailsResult } from "./types";
+import {
+  deduplicateCards,
+  disambiguateTranslatorNames,
+  filterIrrelevantSearchResults,
+  interleaveAndDedupSearchItemsMulti,
+  interleaveMulti,
+} from "./dedup";
+import { suggestTypoCorrections } from "./fuzzy";
+import { suggestTitlesForQuery } from "./tmdb";
 
 const providers: Provider[] = [eneyida, uafix, uaserials, anitube];
 
@@ -26,12 +35,21 @@ function pickProvider(url: string): Provider {
   return providers.find((p) => p.matches(url)) ?? eneyida;
 }
 
-// In-memory details/streams cache keyed by media page URL. TV sessions are short
-// and single-user, so an unbounded-but-small map is sufficient (cleared on reload).
+// In-memory caches. TV sessions are short and single-user, so small maps are fine.
 const detailsCache = new Map<string, ProviderDetailsResult>();
+const altUrlRegistry = new Map<string, string[]>();
 
 function cacheKey(url: string): string {
   return (url || "").trim().replace(/\/+$/, "");
+}
+
+/** Remember alt provider URLs discovered by dedup so details can merge them later. */
+function rememberAltUrls(cards: MediaCard[]) {
+  for (const card of cards) {
+    if (card.alt_urls && card.alt_urls.length > 0) {
+      altUrlRegistry.set(cacheKey(card.url), card.alt_urls.slice(0, 3));
+    }
+  }
 }
 
 /** Collapse full (`media|tid|s|e`) lazy keys to the short (`tid|s|e`) form. */
@@ -66,21 +84,74 @@ async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-/** Interleave several card lists round-robin (mirrors commands::round_robin_mix). */
-function roundRobin<T>(groups: T[][]): T[] {
-  const out: T[] = [];
-  const idx = groups.map(() => 0);
-  let added = true;
-  while (added) {
-    added = false;
-    for (let i = 0; i < groups.length; i++) {
-      if (idx[i] < groups[i].length) {
-        out.push(groups[i][idx[i]++]);
-        added = true;
-      }
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+async function searchAllProviders(query: string): Promise<MediaCard[]> {
+  const [en, uas, uf, at] = await Promise.all([
+    safe(eneyida.searchMedia(query), []),
+    safe(uaserials.searchMedia(query), []),
+    safe(uafix.searchMedia(query), []),
+    safe(anitube.searchMedia(query), []),
+  ]);
+  return interleaveMulti([en, uas, uf, at]);
+}
+
+const isSeoBoilerplate = (s: string): boolean => {
+  const low = s.trim().toLowerCase();
+  return (
+    low.startsWith("дивитись нові серії") ||
+    low.startsWith("дивитися нові серії") ||
+    low.startsWith("дивитись онлайн") ||
+    low.startsWith("дивитися онлайн")
+  );
+};
+
+/** Merge a secondary provider's details/streams into the primary result. */
+function mergeAltProviderDetails(primary: ProviderDetailsResult, alt: ProviderDetailsResult) {
+  for (const tr of alt.details.translators) {
+    tr.is_active = false;
+    if (!primary.details.translators.some((t) => t.id === tr.id)) {
+      primary.details.translators.push(tr);
     }
   }
-  return out;
+  if (primary.details.seasons.length === 0 && alt.details.seasons.length) {
+    primary.details.seasons = alt.details.seasons;
+  }
+  if (primary.details.episodes.length === 0 && alt.details.episodes.length) {
+    primary.details.episodes = alt.details.episodes;
+  }
+
+  const weakPoster =
+    !primary.details.poster.trim() || primary.details.poster.toLowerCase().includes("uafix.");
+  const betterPoster =
+    Boolean(alt.details.poster.trim()) && !alt.details.poster.toLowerCase().includes("uafix.");
+  if (weakPoster && betterPoster) primary.details.poster = alt.details.poster;
+
+  if (!primary.details.high_res_poster && alt.details.high_res_poster) {
+    primary.details.high_res_poster = alt.details.high_res_poster;
+  }
+  if (!primary.details.orig_title && alt.details.orig_title) {
+    primary.details.orig_title = alt.details.orig_title;
+  }
+  if (!primary.details.imdb_rating && alt.details.imdb_rating) {
+    primary.details.imdb_rating = alt.details.imdb_rating;
+  }
+
+  const weakDesc =
+    !primary.details.description.trim() || isSeoBoilerplate(primary.details.description);
+  const betterDesc =
+    Boolean(alt.details.description.trim()) && !isSeoBoilerplate(alt.details.description);
+  if (weakDesc && betterDesc) primary.details.description = alt.details.description;
+
+  if (!primary.details.initial_streams) primary.details.initial_streams = alt.details.initial_streams;
+
+  Object.assign(primary.streams, alt.streams);
+  Object.assign(primary.lazy, alt.lazy);
 }
 
 interface TabEntry {
@@ -163,7 +234,9 @@ export const sources = {
         safe(uaserials.getCatalog("films", undefined, "popular", page), []),
         safe(uafix.getCatalog("films", undefined, "popular", page), []),
       ]);
-      return roundRobin([en, uas, uf]);
+      const cards = interleaveMulti([en, uas, uf]);
+      rememberAltUrls(cards);
+      return cards;
     }
 
     const [en, uasFilms, uasSeries, uasCartoons, uasAnime, ufFilms, ufSeries, ufCartoons, ufAnime] =
@@ -179,9 +252,11 @@ export const sources = {
         safe(uafix.getCatalog("anime", undefined, filter, page), []),
       ]);
 
-    const uas = roundRobin([uasFilms, uasSeries, uasCartoons, uasAnime]);
-    const uaf = roundRobin([ufFilms, ufSeries, ufCartoons, ufAnime]);
-    return roundRobin([en, uas, uaf]);
+    const uas = interleaveMulti([uasFilms, uasSeries, uasCartoons, uasAnime]);
+    const uaf = interleaveMulti([ufFilms, ufSeries, ufCartoons, ufAnime]);
+    const cards = interleaveMulti([en, uas, uaf]);
+    rememberAltUrls(cards);
+    return cards;
   },
 
   getCategoryCatalog: async (
@@ -199,7 +274,9 @@ export const sources = {
         safe(uafix.getCatalog("anime", genre, filter, page), []),
         safe(anitube.getCatalog(category, genre, filter, page), []),
       ]);
-      return roundRobin([en, uas, uf, at]);
+      const cards = interleaveMulti([en, uas, uf, at]);
+      rememberAltUrls(cards);
+      return cards;
     }
 
     const [en, uas, uf] = await Promise.all([
@@ -207,17 +284,40 @@ export const sources = {
       safe(uaserials.getCatalog(category, genre, filter, page), []),
       safe(uafix.getCatalog(category, genre, filter, page), []),
     ]);
-    return roundRobin([en, uas, uf]);
+    const cards = interleaveMulti([en, uas, uf]);
+    rememberAltUrls(cards);
+    return cards;
   },
 
   searchMedia: async (query: string): Promise<MediaCard[]> => {
-    const [en, uas, uf, at] = await Promise.all([
-      safe(eneyida.searchMedia(query), []),
-      safe(uaserials.searchMedia(query), []),
-      safe(uafix.searchMedia(query), []),
-      safe(anitube.searchMedia(query), []),
-    ]);
-    return roundRobin([en, uas, uf, at]);
+    const raw = await searchAllProviders(query);
+    const { results, strong } = filterIrrelevantSearchResults(raw, query);
+
+    let best = results;
+    let bestStrong = strong;
+
+    // Typo-tolerant fallback when the direct search has fewer than three strong hits.
+    if (strong < 3 && query.trim().length >= 3) {
+      const corrections = await suggestTypoCorrections(query, suggestTitlesForQuery);
+      if (corrections.length > 0) {
+        let pool = raw.slice();
+        for (const corr of corrections) {
+          const extra = await searchAllProviders(corr);
+          if (extra.length > 0) pool = deduplicateCards(pool.concat(extra));
+        }
+
+        for (const cand of [query, ...corrections]) {
+          const scored = filterIrrelevantSearchResults(pool, cand);
+          if (scored.strong > bestStrong) {
+            bestStrong = scored.strong;
+            best = scored.results;
+          }
+        }
+      }
+    }
+
+    rememberAltUrls(best);
+    return best;
   },
 
   searchAutocomplete: async (query: string): Promise<SearchItem[]> => {
@@ -227,21 +327,30 @@ export const sources = {
       safe(uafix.searchAutocomplete(query), []),
       safe(anitube.searchAutocomplete(query), []),
     ]);
-    const seen = new Set<string>();
-    const out: SearchItem[] = [];
-    for (const item of roundRobin([en, uas, uf, at])) {
-      if (seen.has(item.url)) continue;
-      seen.add(item.url);
-      out.push(item);
-      if (out.length >= 12) break;
-    }
-    return out;
+    return interleaveAndDedupSearchItemsMulti([en, uas, uf, at], 12);
   },
 
-  getMediaDetails: async (itemUrl: string, _altUrls?: string[]): Promise<MediaDetails> => {
-    const cached = getCachedDetails(itemUrl);
-    if (cached) return cached.details;
-    const result = await fetchDetails(itemUrl);
+  getMediaDetails: async (itemUrl: string, altUrls?: string[]): Promise<MediaDetails> => {
+    let result = getCachedDetails(itemUrl);
+
+    if (!result) {
+      const alts = (altUrls ?? altUrlRegistry.get(cacheKey(itemUrl)) ?? [])
+        .map((u) => u.trim())
+        .filter((u) => u && u !== itemUrl)
+        .slice(0, 2);
+
+      result = await fetchDetails(itemUrl);
+      if (alts.length > 0) {
+        const altResults = await Promise.all(
+          alts.map((u) => withTimeout(fetchDetails(u), 4000, null))
+        );
+        for (const alt of altResults) {
+          if (alt) mergeAltProviderDetails(result, alt);
+        }
+      }
+    }
+
+    disambiguateTranslatorNames(result.details.translators);
     return result.details;
   },
 

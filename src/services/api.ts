@@ -1,5 +1,6 @@
 import { sources } from "./providers";
 import { ENEYIDA_BASE } from "./providers/eneyida";
+import { getBackdrop as tmdbGetBackdrop, getTmdbRecommendations as tmdbGetRecommendations } from "./providers/tmdb";
 import type {
   AppSettings,
   Bookmark,
@@ -307,23 +308,32 @@ export const api = {
   selectFastestCdn: async (_streamUrl: string): Promise<[string, number]> => ["auto", 0],
 
   getBackdrop: async (
-    _title: string,
-    _origTitle?: string,
-    _year?: string,
-    _mediaType?: "movie" | "tv"
+    title: string,
+    origTitle?: string,
+    year?: string,
+    mediaType?: "movie" | "tv"
   ): Promise<string | null> => {
-    // TMDB backdrops are wired in a later step; the hero falls back to posters until then.
-    return null;
+    try {
+      return await tmdbGetBackdrop(title, origTitle, year, mediaType);
+    } catch {
+      return null;
+    }
   },
 
   getTmdbRecommendations: async (
-    _title: string,
-    _origTitle?: string,
-    _year?: string,
-    _mediaType?: "movie" | "tv",
-    _excludeId?: string
+    title: string,
+    origTitle?: string,
+    year?: string,
+    mediaType?: "movie" | "tv",
+    excludeId?: string
   ): Promise<MediaCard[]> => {
-    return [];
+    try {
+      return await tmdbGetRecommendations(title, origTitle, year, mediaType, excludeId, (q) =>
+        sources.searchMedia(q)
+      );
+    } catch {
+      return [];
+    }
   },
 
   getSystemTime: async (): Promise<string> => {
