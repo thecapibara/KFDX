@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Search, X, Loader2, Keyboard, Delete, History, Trash2 } from "lucide-react";
+import { Search, X, Loader2, History, Trash2 } from "lucide-react";
 import type { MediaCard } from "../types";
 import { api } from "../services/api";
-import { platform } from "../platform";
 import { MediaCard as MediaCardComponent } from "./MediaCard";
 import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
 
@@ -26,19 +25,6 @@ function persistSearchHistory(items: string[]) {
   } catch {}
 }
 
-const TV_KB_ROWS_UA = [
-  ["й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ї"],
-  ["ф", "і", "в", "а", "п", "р", "о", "л", "д", "ж", "є", "ґ"],
-  ["я", "ч", "с", "м", "и", "т", "ь", "б", "ю", "1", "2", "3"],
-  ["4", "5", "6", "7", "8", "9", "0", "-", ":"],
-];
-
-const TV_KB_ROWS_EN = [
-  ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "1", "2"],
-  ["a", "s", "d", "f", "g", "h", "j", "k", "l", "3", "4", "5"],
-  ["z", "x", "c", "v", "b", "n", "m", "6", "7", "8", "9", "0"],
-];
-
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -53,8 +39,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MediaCard[]>([]);
   const [loading, setLoading] = useState(false);
-  const [showTvKeyboard, setShowTvKeyboard] = useState(() => platform.isTv);
-  const [kbLang, setKbLang] = useState<"ua" | "en">("ua");
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -154,7 +138,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       saveToHistory(query);
     }
     inputRef.current?.blur();
-    setShowTvKeyboard(false);
     window.setTimeout(() => {
       const firstResult = document.querySelector<HTMLElement>(
         '[data-tv-scope="modal"] [data-search-result="true"] [data-tv-focusable], [data-tv-scope="modal"] .grid [data-tv-focusable]'
@@ -218,13 +201,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            readOnly={platform.isTv}
-            inputMode={platform.isTv ? "none" : "text"}
-            onFocus={() => {
-              // On TV the input is read-only to suppress the native IME; re-open the
-              // in-app TV keyboard whenever the field regains focus.
-              if (platform.isTv) setShowTvKeyboard(true);
-            }}
             data-tv-focusable
             data-tv-autofocus
             placeholder="Введіть назву фільму або серіалу..."
@@ -234,19 +210,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
         <div className="flex items-center gap-3 flex-shrink-0">
           {loading && <Loader2 className="w-5 h-5 text-rose-500 animate-spin" />}
-          <button
-            onClick={() => setShowTvKeyboard((v) => !v)}
-            data-tv-focusable
-            title="Екранна ТВ-клавіатура"
-            className={`px-3 py-2 rounded-xl flex items-center gap-2 text-sm font-bold transition-colors cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500 ${
-              showTvKeyboard
-                ? "bg-rose-600 text-white"
-                : "bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white"
-            }`}
-          >
-            <Keyboard className="w-5 h-5" />
-            <span className="hidden sm:inline">Клавіатура</span>
-          </button>
           {query && !loading && (
             <button
               onClick={() => setQuery("")}
@@ -265,60 +228,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Built-in D-pad TV On-Screen Keyboard (UA / EN) */}
-      {showTvKeyboard && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="w-full px-[clamp(1.5rem,5vw,5rem)] py-4 bg-zinc-950/90 border-b border-white/10 space-y-2"
-        >
-          {(kbLang === "ua" ? TV_KB_ROWS_UA : TV_KB_ROWS_EN).map((row, rIdx) => (
-            <div key={rIdx} data-tv-row={`kb-${rIdx}`} className="flex flex-wrap gap-1.5 justify-center">
-              {row.map((ch) => (
-                <button
-                  key={ch}
-                  onClick={() => setQuery((q) => q + ch)}
-                  data-tv-focusable
-                  className="min-w-[2.6rem] h-10 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-base uppercase transition-colors cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
-                >
-                  {ch}
-                </button>
-              ))}
-            </div>
-          ))}
-          <div data-tv-row="kb-actions" className="flex flex-wrap gap-2 justify-center pt-1">
-            <button
-              onClick={() => setKbLang((l) => (l === "ua" ? "en" : "ua"))}
-              data-tv-focusable
-              className="h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
-            >
-              {kbLang === "ua" ? "UA → EN" : "EN → UA"}
-            </button>
-            <button
-              onClick={() => setQuery((q) => q + " ")}
-              data-tv-focusable
-              className="h-10 px-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
-            >
-              ПРОБІЛ
-            </button>
-            <button
-              onClick={() => setQuery((q) => q.slice(0, -1))}
-              data-tv-focusable
-              className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
-            >
-              <Delete className="w-4 h-4" />
-              Стерти
-            </button>
-            <button
-              onClick={() => setQuery("")}
-              data-tv-focusable
-              className="h-10 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-bold text-sm cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
-            >
-              Очистити
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Results Container with Fluid Responsive Grid */}
       <div
