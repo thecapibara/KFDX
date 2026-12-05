@@ -133,6 +133,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             src={currentBackdrop}
             alt={currentMedia.title}
             decoding="async"
+            referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center sm:object-[center_20%] opacity-90"
           />
           <div

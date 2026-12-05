@@ -335,7 +335,7 @@ class Html5HlsPlayerAdapter implements PlayerAdapter {
     if (this.destroyed || seq !== this.loadSeq || this.video !== video) return;
 
     if (Hls.isSupported()) {
-      const hls = new Hls({
+      const hlsConfig: Record<string, unknown> = {
         enableWorker: true,
         lowLatencyMode: false,
         progressive: false,
@@ -346,7 +346,34 @@ class Html5HlsPlayerAdapter implements PlayerAdapter {
         backBufferLength: 8,
         maxBufferSize: 24 * 1000 * 1000,
         maxBufferHole: 1.2,
-      });
+      };
+
+      // Dev-only: route HLS through the local Vite proxy so browser testing is not
+      // blocked by provider CDNs that restrict CORS to their own origin (e.g. ashdi).
+      // On TV, playback uses native engines and never reaches this path.
+      if (import.meta.env.DEV) {
+        const HlsAny = Hls as unknown as {
+          DefaultConfig?: {
+            loader?: new () => {
+              load(context: unknown, config: unknown, callbacks: unknown): void;
+            };
+          };
+        };
+        const DefaultLoader = HlsAny.DefaultConfig?.loader;
+        if (DefaultLoader) {
+          hlsConfig.loader = class extends DefaultLoader {
+            load(context: unknown, config: unknown, callbacks: unknown) {
+              const ctx = context as { url?: string };
+              if (typeof ctx.url === "string" && /^https?:\/\//i.test(ctx.url)) {
+                ctx.url = `/__rdx_dev_proxy?url=${encodeURIComponent(ctx.url)}`;
+              }
+              super.load(context, config, callbacks);
+            }
+          };
+        }
+      }
+
+      const hls = new Hls(hlsConfig as never);
       this.hls = hls;
 
       let mediaErrorRetries = 0;

@@ -456,6 +456,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
             alt=""
             aria-hidden="true"
             decoding="async"
+            referrerPolicy="no-referrer"
             className={cn(
               "w-full h-full object-cover object-right blur-[6px] scale-105 transition-opacity duration-500",
               backdropLoaded ? "opacity-0" : "opacity-50"
@@ -467,6 +468,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
               src={backdropUrl}
               alt={details?.title || media.title}
               decoding="async"
+              referrerPolicy="no-referrer"
               onLoad={() => setBackdropLoaded(true)}
               className={cn(
                 "absolute inset-0 w-full h-full object-cover object-right-top sm:object-[70%_20%] transition-opacity duration-500 ease-out",
