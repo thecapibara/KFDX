@@ -129,7 +129,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
           {card.title}
         </h3>
         <p className="text-xs text-zinc-400 line-clamp-1">
-          {ukrainizeMiscInfo(card.misc_info) || "HDRezka"}
+          {ukrainizeMiscInfo(card.misc_info) || "UDX"}
         </p>
       </div>
     </div>

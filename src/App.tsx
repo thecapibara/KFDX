@@ -582,7 +582,7 @@ export default function App() {
                 onClick={() => setIsMirrorModalOpen(true)}
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/10 transition-colors cursor-pointer"
               >
-                Налаштування дзеркал
+                Налаштування джерел
               </button>
             </div>
           </div>
@@ -753,7 +753,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* HDRezka Category Filters & Genres Bar */}
+            {/* Category Filters & Genres Bar */}
             <CategoryFilterBar
               category={activeTab}
               activeSort={activeSort}

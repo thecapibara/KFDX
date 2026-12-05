@@ -344,7 +344,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     label: string;
     icon: React.ReactNode;
   }> = [
-    { id: "network", label: "Мережа та дзеркала", icon: <Globe className="w-5 h-5" /> },
+    { id: "network", label: "Мережа та джерела", icon: <Globe className="w-5 h-5" /> },
     { id: "playback", label: "Відтворення", icon: <Play className="w-5 h-5" /> },
     { id: "appearance", label: "Вигляд і звук", icon: <Palette className="w-5 h-5" /> },
     { id: "about", label: "Про RDX-TV", icon: <Info className="w-5 h-5" /> },
@@ -430,9 +430,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
           {activeTab === "network" && (
             <>
               <div>
-                <h2 className="text-2xl font-black text-white">Мережа та дзеркала HDRezka</h2>
+                <h2 className="text-2xl font-black text-white">Мережа та джерела</h2>
                 <p className="text-sm text-zinc-400 mt-1">
-                  Оберіть активне дзеркало або запустіть автоматичний пошук найшвидшого сервера.
+                  Оберіть активне джерело або запустіть автоматичний пошук найшвидшого сервера.
                 </p>
               </div>
 
@@ -452,7 +452,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   ) : (
                     <Shuffle className="w-4 h-4" />
                   )}
-                  <span>Розумний підбір дзеркала</span>
+                  <span>Розумний підбір джерела</span>
                 </button>
 
                 <button
@@ -483,15 +483,15 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     localStorage.setItem("rdx_mirror_autopilot", next ? "true" : "false");
                   } catch {}
                 }}
-                label="Авторотація дзеркал"
-                description="Автоматично перемикатись на робоче дзеркало при збої або блокуванні"
+                label="Авторотація джерел"
+                description="Автоматично перемикатись на робоче джерело при збої або блокуванні"
                 icon={<Sparkles className="w-5 h-5" />}
               />
 
               {/* Mirror List */}
               <div className="space-y-2.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-zinc-400 px-1">
-                  Доступні дзеркала
+                  Доступні джерела
                 </div>
                 {allMirrors.map((mirror) => {
                   const isActive = settings?.active_mirror === mirror;
@@ -556,7 +556,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                             playButtonClickSound();
                             handleRemoveCustomMirror(mirror);
                           }}
-                          title="Видалити дзеркало"
+                          title="Видалити джерело"
                           className="p-4 rounded-2xl bg-white/[0.04] hover:bg-rose-600/20 border border-white/10 text-zinc-400 hover:text-rose-400 cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
                         >
                           <Trash2 className="w-5 h-5" />
@@ -569,7 +569,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
 
               {/* Add Custom Mirror */}
               <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
-                <div className="text-sm font-bold text-white">Додати власне дзеркало</div>
+                <div className="text-sm font-bold text-white">Додати власне джерело</div>
                 <div className="flex gap-3">
                   <input
                     type="text"

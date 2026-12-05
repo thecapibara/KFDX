@@ -145,7 +145,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           data-tv-focusable
           onClick={onOpenMirrorModal}
-          title="Дзеркало HDRezka / Налаштування мережі"
+          title="Джерела / Налаштування мережі"
           className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
         >
           <span
