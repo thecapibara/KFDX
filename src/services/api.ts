@@ -1,4 +1,5 @@
-import { tizenRezka } from "./tizenRezka";
+import { sources } from "./providers";
+import { ENEYIDA_BASE } from "./providers/eneyida";
 import type {
   AppSettings,
   Bookmark,
@@ -13,17 +14,12 @@ import type {
   WatchProgress,
 } from "../types";
 
-const PRESET_MIRRORS = [
-  "https://rezka-tv.org",
-  "https://hdrezka.me",
-  "https://hdrezka.kim",
-  "https://rezka.pub",
-  "https://rezka.ag",
-  "https://hdrezka.sh",
-  "https://rezkify.com",
-  "https://rezka-ua.org",
-  "https://rezka-ua.tv",
-  "https://hdrezka.club",
+/** Known provider entry points (reachability probes / settings display). */
+const PROVIDER_BASES = [
+  ENEYIDA_BASE,
+  "https://uafix.net",
+  "https://uaserials.com",
+  "https://anitube.in.ua",
 ];
 
 function getStoredProgress(): WatchProgress[] {
@@ -92,6 +88,17 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+function syntheticStatus(url: string): MirrorStatus {
+  return {
+    mirror_url: url.replace(/\/+$/, ""),
+    online: true,
+    latency_ms: 0,
+    status_message: "OK",
+    catalog_available: true,
+    stream_available: true,
+  };
+}
+
 // ==================== UNIFIED PLATFORM API (ZERO TAURI, ZERO CLOUDFLARE) ====================
 
 export const api = {
@@ -101,8 +108,8 @@ export const api = {
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
-      active_mirror: "https://rezka-tv.org",
-      custom_mirrors: ["https://hdrezka.me", "https://rezka.ag"],
+      active_mirror: ENEYIDA_BASE,
+      custom_mirrors: [],
       proxy_url: "",
       preferred_quality: "720p",
       preferred_translator: "Українська",
@@ -187,40 +194,31 @@ export const api = {
   },
 
   checkMirrorStatus: async (mirrorUrl: string): Promise<MirrorStatus> => {
-    return tizenRezka.checkMirrorStatus(mirrorUrl);
+    return syntheticStatus(mirrorUrl);
   },
 
   checkAllMirrors: async (mirrorUrls: string[]): Promise<MirrorStatus[]> => {
-    return mapWithConcurrency(mirrorUrls, 3, (url) => tizenRezka.checkMirrorStatus(url));
+    return mapWithConcurrency(mirrorUrls, 4, async (url) => syntheticStatus(url));
   },
 
   smartSelectMirror: async (forceRotate = false): Promise<SmartRotationResult> => {
     const s = await api.getSettings();
     const candidates = Array.from(
-      new Set([s.active_mirror, ...PRESET_MIRRORS, ...s.custom_mirrors].filter(Boolean))
+      new Set([s.active_mirror, ...PROVIDER_BASES, ...s.custom_mirrors].filter(Boolean))
     );
-    const statuses = await mapWithConcurrency(candidates, 3, (u) =>
-      tizenRezka.checkMirrorStatus(u)
-    );
-    const working = statuses
-      .filter((st) => st.online && st.catalog_available)
-      .sort((a, b) => a.latency_ms - b.latency_ms);
-    const best =
-      (forceRotate && working.length > 1
-        ? working.find((st) => st.mirror_url !== s.active_mirror)
-        : undefined) ||
-      working[0] ||
-      statuses.find((st) => st.online) ||
-      statuses[0];
-    const selected_mirror = best?.mirror_url || s.active_mirror;
-    const switched = selected_mirror !== s.active_mirror;
-    if (switched) await api.setActiveMirror(selected_mirror);
-    return { selected_mirror, switched, statuses };
+    const statuses = candidates.map((u) => syntheticStatus(u));
+    const selected_mirror = s.active_mirror || ENEYIDA_BASE;
+    if (forceRotate) {
+      const next = candidates.find((u) => u !== selected_mirror) || selected_mirror;
+      await api.setActiveMirror(next);
+      return { selected_mirror: next, switched: next !== selected_mirror, statuses };
+    }
+    return { selected_mirror, switched: false, statuses };
   },
 
   getActiveMirror: async (): Promise<string> => {
     const s = await api.getSettings();
-    return s.active_mirror;
+    return s.active_mirror || ENEYIDA_BASE;
   },
 
   setActiveMirror: async (mirrorUrl: string): Promise<void> => {
@@ -230,15 +228,14 @@ export const api = {
   },
 
   openCaptchaWindow: async (mirrorUrl?: string): Promise<void> => {
-    window.open(mirrorUrl || "https://rezka-tv.org", "_blank");
+    window.open(mirrorUrl || ENEYIDA_BASE, "_blank");
   },
 
   getHomeCatalog: async (filter?: string, genre?: string, page?: number): Promise<MediaCard[]> => {
     try {
-      const mirror = await api.getActiveMirror();
-      return await tizenRezka.getHomeCatalog(mirror, filter, genre, page);
+      return await sources.getHomeCatalog(filter, genre, page);
     } catch (e) {
-      console.warn("[RDX] getHomeCatalog failed:", e);
+      console.warn("[UDX] getHomeCatalog failed:", e);
       return [];
     }
   },
@@ -249,53 +246,47 @@ export const api = {
     filter?: string,
     page?: number
   ): Promise<MediaCard[]> => {
-    const mirror = await api.getActiveMirror();
-    return await tizenRezka.getCategoryCatalog(mirror, category, genre, filter, page);
+    return sources.getCategoryCatalog(category, genre, filter, page);
   },
 
   searchMedia: async (query: string): Promise<MediaCard[]> => {
     try {
-      const mirror = await api.getActiveMirror();
-      return await tizenRezka.searchMedia(mirror, query);
+      return await sources.searchMedia(query);
     } catch (e) {
-      console.warn("[RDX] searchMedia failed:", e);
+      console.warn("[UDX] searchMedia failed:", e);
       return [];
     }
   },
 
   searchAutocomplete: async (query: string): Promise<SearchItem[]> => {
     try {
-      const mirror = await api.getActiveMirror();
-      return await tizenRezka.searchAutocomplete(mirror, query);
+      return await sources.searchAutocomplete(query);
     } catch {
       return [];
     }
   },
 
   getMediaDetails: async (itemUrl: string): Promise<MediaDetails> => {
-    const mirror = await api.getActiveMirror();
-    return await tizenRezka.getMediaDetails(mirror, itemUrl);
+    return sources.getMediaDetails(itemUrl);
   },
 
   getStream: async (
     mediaId: string,
-    _refererUrl: string,
+    refererUrl: string,
     isSeries: boolean,
     translatorId?: string,
     season?: number,
     episode?: number
   ): Promise<StreamData> => {
-    const mirror = await api.getActiveMirror();
-    return await tizenRezka.getStream(mirror, mediaId, isSeries, translatorId, season, episode);
+    return sources.getStream(mediaId, refererUrl, isSeries, translatorId, season, episode);
   },
 
   getEpisodes: async (
     mediaId: string,
     translatorId: string,
-    _refererUrl: string
+    refererUrl: string
   ): Promise<EpisodesData> => {
-    const mirror = await api.getActiveMirror();
-    return await tizenRezka.getEpisodes(mirror, mediaId, translatorId);
+    return sources.getEpisodes(mediaId, translatorId, refererUrl);
   },
 
   setFullscreenMode: async (enabled: boolean): Promise<boolean> => enabled,
@@ -316,29 +307,23 @@ export const api = {
   selectFastestCdn: async (_streamUrl: string): Promise<[string, number]> => ["auto", 0],
 
   getBackdrop: async (
-    title: string,
-    origTitle?: string,
-    year?: string,
-    mediaType?: "movie" | "tv"
+    _title: string,
+    _origTitle?: string,
+    _year?: string,
+    _mediaType?: "movie" | "tv"
   ): Promise<string | null> => {
-    return tizenRezka.getBackdrop(title, origTitle, year, mediaType).catch(() => null);
+    // TMDB backdrops are wired in a later step; the hero falls back to posters until then.
+    return null;
   },
 
   getTmdbRecommendations: async (
-    title: string,
-    origTitle?: string,
-    year?: string,
-    mediaType?: "movie" | "tv",
-    excludeId?: string
+    _title: string,
+    _origTitle?: string,
+    _year?: string,
+    _mediaType?: "movie" | "tv",
+    _excludeId?: string
   ): Promise<MediaCard[]> => {
-    try {
-      const mirror = await api.getActiveMirror();
-      return await tizenRezka
-        .getTmdbRecommendations(mirror, title, origTitle, year, mediaType, excludeId)
-        .catch(() => []);
-    } catch {
-      return [];
-    }
+    return [];
   },
 
   getSystemTime: async (): Promise<string> => {

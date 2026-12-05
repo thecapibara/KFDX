@@ -142,7 +142,7 @@ export default function App() {
         }
         if (homeList.length === 0) {
           setCatalogError(
-            "Не вдалося завантажити каталог з дзеркала HDRezka. Оберіть інше дзеркало або перевірте підключення."
+            "Не вдалося завантажити каталог з джерел. Перевірте підключення до мережі."
           );
         }
         setHomeItems(homeList);
@@ -159,7 +159,7 @@ export default function App() {
     } catch (err) {
       console.error("Failed to load catalog:", err);
       setCatalogError(
-        "Не вдалося з'єднатися з дзеркалом HDRezka. Будь ласка, перевірте з'єднання з мережею або оберіть інше дзеркало."
+        "Не вдалося з'єднатися з джерелами. Будь ласка, перевірте з'єднання з мережею."
       );
     } finally {
       setLoadingCatalog(false);
