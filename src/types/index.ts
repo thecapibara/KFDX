@@ -6,6 +6,8 @@ export interface AppSettings {
   preferred_translator: string;
   startup_sound?: boolean;
   autoplay_next?: boolean;
+  start_fullscreen?: boolean;
+  hide_premium?: boolean;
 }
 
 export interface EpisodeProgress {
@@ -74,6 +76,11 @@ export interface MediaCard {
   series_info: string | null;
   misc_info: string;
   rating: string | null;
+  /** Alternate provider URLs merged into this card by cross-provider dedup. */
+  alt_urls?: string[];
+  chronology_order?: number;
+  chronology_year?: string;
+  is_current_part?: boolean;
 }
 
 export interface SearchItem {
@@ -134,6 +141,16 @@ export interface TurboStats {
   cdn_mode: string;
 }
 
+export interface FranchisePart {
+  id: string;
+  url: string;
+  title: string;
+  year: string | null;
+  rating: string | null;
+  is_current: boolean;
+  order: number;
+}
+
 export interface MediaDetails {
   id: string;
   url: string;
@@ -151,6 +168,8 @@ export interface MediaDetails {
   seasons: SeasonTab[];
   episodes: EpisodeTab[];
   initial_streams: StreamData | null;
+  related?: MediaCard[];
+  franchise?: FranchisePart[];
   is_offline?: boolean;
 }
 
