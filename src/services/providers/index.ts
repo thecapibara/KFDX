@@ -15,9 +15,10 @@ import type {
   StreamData,
 } from "../../types";
 import { eneyida } from "./eneyida";
+import { uafix } from "./uafix";
 import type { Provider, ProviderDetailsResult } from "./types";
 
-const providers: Provider[] = [eneyida];
+const providers: Provider[] = [eneyida, uafix];
 
 function pickProvider(url: string): Provider {
   return providers.find((p) => p.matches(url)) ?? eneyida;
@@ -31,9 +32,21 @@ function cacheKey(url: string): string {
   return (url || "").trim().replace(/\/+$/, "");
 }
 
+/** Collapse full (`media|tid|s|e`) lazy keys to the short (`tid|s|e`) form. */
+function normalizeLazy(lazy: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(lazy)) {
+    const parts = key.split("|");
+    if (parts.length === 4) out[`${parts[1]}|${parts[2]}|${parts[3]}`] = value;
+    else out[key] = value;
+  }
+  return out;
+}
+
 async function fetchDetails(itemUrl: string): Promise<ProviderDetailsResult> {
   const provider = pickProvider(itemUrl);
   const result = await provider.getDetailsWithStreams(itemUrl);
+  result.lazy = normalizeLazy(result.lazy);
   detailsCache.set(cacheKey(itemUrl), result);
   detailsCache.set(cacheKey(result.details.url), result);
   return result;
@@ -43,10 +56,42 @@ function getCachedDetails(refererUrl: string): ProviderDetailsResult | null {
   return detailsCache.get(cacheKey(refererUrl)) ?? null;
 }
 
-interface StreamEntry {
+async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await promise;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Interleave several card lists round-robin (mirrors commands::round_robin_mix). */
+function roundRobin<T>(groups: T[][]): T[] {
+  const out: T[] = [];
+  const idx = groups.map(() => 0);
+  let added = true;
+  while (added) {
+    added = false;
+    for (let i = 0; i < groups.length; i++) {
+      if (idx[i] < groups[i].length) {
+        out.push(groups[i][idx[i]++]);
+        added = true;
+      }
+    }
+  }
+  return out;
+}
+
+interface TabEntry {
   season: number;
   episode: number;
+}
+
+interface StreamEntry extends TabEntry {
   stream: StreamData;
+}
+
+interface LazyEntry extends TabEntry {
+  payload: string;
 }
 
 function collectEntries(streams: Record<string, StreamData>, translatorId: string): StreamEntry[] {
@@ -68,7 +113,26 @@ function collectEntries(streams: Record<string, StreamData>, translatorId: strin
   );
 }
 
-function buildTabs(entries: StreamEntry[]): { seasons: SeasonTab[]; episodes: EpisodeTab[] } {
+function collectLazy(lazy: Record<string, string>, translatorId: string): LazyEntry[] {
+  const prefix = `${translatorId}|`;
+  const byKey = new Map<string, LazyEntry>();
+
+  for (const [key, payload] of Object.entries(lazy)) {
+    if (!key.startsWith(prefix)) continue;
+    const rest = key.slice(prefix.length).split("|");
+    if (rest.length !== 2) continue;
+    const season = parseInt(rest[0], 10);
+    const episode = parseInt(rest[1], 10);
+    if (Number.isNaN(season) || Number.isNaN(episode)) continue;
+    byKey.set(`${season}|${episode}`, { season, episode, payload });
+  }
+
+  return Array.from(byKey.values()).sort((a, b) =>
+    a.season === b.season ? a.episode - b.episode : a.season - b.season
+  );
+}
+
+function buildTabs(entries: TabEntry[]): { seasons: SeasonTab[]; episodes: EpisodeTab[] } {
   const seasons: SeasonTab[] = [];
   const seen = new Set<number>();
   const episodes: EpisodeTab[] = [];
@@ -90,11 +154,25 @@ function buildTabs(entries: StreamEntry[]): { seasons: SeasonTab[]; episodes: Ep
 
 export const sources = {
   getHomeCatalog: async (filter?: string, genre?: string, page?: number): Promise<MediaCard[]> => {
-    // The RDX-TV home screen asks for a second "watching" row; map it to popular films.
     if (filter === "watching") {
-      return eneyida.getCatalog("new", "films", "popular", page);
+      // The RDX-TV home screen asks for a second "watching" row; map it to popular titles.
+      const [en, uf] = await Promise.all([
+        safe(eneyida.getCatalog("new", "films", "popular", page), []),
+        safe(uafix.getCatalog("films", undefined, "popular", page), []),
+      ]);
+      return roundRobin([en, uf]);
     }
-    return eneyida.getCatalog("new", genre, filter, page);
+
+    const [en, ufFilms, ufSeries, ufCartoons, ufAnime] = await Promise.all([
+      safe(eneyida.getCatalog("new", genre, filter, page), []),
+      safe(uafix.getCatalog("films", undefined, filter, page), []),
+      safe(uafix.getCatalog("series", undefined, filter, page), []),
+      safe(uafix.getCatalog("cartoons", undefined, filter, page), []),
+      safe(uafix.getCatalog("anime", undefined, filter, page), []),
+    ]);
+
+    const uaf = roundRobin([ufFilms, ufSeries, ufCartoons, ufAnime]);
+    return roundRobin([en, uaf]);
   },
 
   getCategoryCatalog: async (
@@ -103,15 +181,45 @@ export const sources = {
     filter?: string,
     page?: number
   ): Promise<MediaCard[]> => {
-    return eneyida.getCatalog(category, genre, filter, page);
+    const isAnime = category === "animation" || category === "anime" || genre === "animation";
+
+    if (isAnime) {
+      const [en, uf] = await Promise.all([
+        safe(eneyida.getCatalog(category, genre, filter, page), []),
+        safe(uafix.getCatalog("anime", genre, filter, page), []),
+      ]);
+      return roundRobin([en, uf]);
+    }
+
+    const [en, uf] = await Promise.all([
+      safe(eneyida.getCatalog(category, genre, filter, page), []),
+      safe(uafix.getCatalog(category, genre, filter, page), []),
+    ]);
+    return roundRobin([en, uf]);
   },
 
   searchMedia: async (query: string): Promise<MediaCard[]> => {
-    return eneyida.searchMedia(query);
+    const [en, uf] = await Promise.all([
+      safe(eneyida.searchMedia(query), []),
+      safe(uafix.searchMedia(query), []),
+    ]);
+    return roundRobin([en, uf]);
   },
 
   searchAutocomplete: async (query: string): Promise<SearchItem[]> => {
-    return eneyida.searchAutocomplete(query);
+    const [en, uf] = await Promise.all([
+      safe(eneyida.searchAutocomplete(query), []),
+      safe(uafix.searchAutocomplete(query), []),
+    ]);
+    const seen = new Set<string>();
+    const out: SearchItem[] = [];
+    for (const item of roundRobin([en, uf])) {
+      if (seen.has(item.url)) continue;
+      seen.add(item.url);
+      out.push(item);
+      if (out.length >= 12) break;
+    }
+    return out;
   },
 
   getMediaDetails: async (itemUrl: string, _altUrls?: string[]): Promise<MediaDetails> => {
@@ -131,8 +239,18 @@ export const sources = {
   ): Promise<StreamData> => {
     const tid = translatorId || "eneyida:0";
     const result = getCachedDetails(refererUrl) ?? (await fetchDetails(refererUrl));
+    const key = `${tid}|${season}|${episode}`;
 
-    const stream = result.streams[`${tid}|${season}|${episode}`];
+    let stream = result.streams[key];
+    if (!stream) {
+      const payload = result.lazy[key];
+      const provider = pickProvider(refererUrl);
+      if (payload && provider.resolveLazy) {
+        stream = await provider.resolveLazy(payload, refererUrl);
+        result.streams[key] = stream;
+      }
+    }
+
     if (stream) return stream;
 
     if (!isSeries && result.details.initial_streams) {
@@ -153,10 +271,35 @@ export const sources = {
   ): Promise<EpisodesData> => {
     const result = getCachedDetails(refererUrl) ?? (await fetchDetails(refererUrl));
 
-    const entries = collectEntries(result.streams, translatorId);
-    if (entries.length > 0) {
-      const { seasons, episodes } = buildTabs(entries);
-      return { seasons, episodes, stream_data: entries[0].stream };
+    const streamEntries = collectEntries(result.streams, translatorId);
+    const lazyEntries = collectLazy(result.lazy, translatorId);
+
+    // Prefer the lazy map when it knows about more episodes than resolved streams.
+    if (lazyEntries.length > streamEntries.length) {
+      const { seasons, episodes } = buildTabs(lazyEntries);
+      const first = lazyEntries[0];
+      let stream =
+        streamEntries.find((e) => e.season === first.season && e.episode === first.episode)?.stream ??
+        null;
+
+      if (!stream) {
+        const provider = pickProvider(refererUrl);
+        if (provider.resolveLazy) {
+          try {
+            stream = await provider.resolveLazy(first.payload, refererUrl);
+            result.streams[`${translatorId}|${first.season}|${first.episode}`] = stream;
+          } catch {
+            stream = null;
+          }
+        }
+      }
+
+      return { seasons, episodes, stream_data: stream };
+    }
+
+    if (streamEntries.length > 0) {
+      const { seasons, episodes } = buildTabs(streamEntries);
+      return { seasons, episodes, stream_data: streamEntries[0].stream };
     }
 
     return {

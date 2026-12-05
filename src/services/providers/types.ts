@@ -38,6 +38,12 @@ export interface Provider {
   searchAutocomplete(query: string): Promise<SearchItem[]>;
 
   getDetailsWithStreams(url: string): Promise<ProviderDetailsResult>;
+
+  /**
+   * Resolve a deferred stream payload (e.g. `page|{tabIndex}|{episodeUrl}`)
+   * captured in `ProviderDetailsResult.lazy`.
+   */
+  resolveLazy?(payload: string, refererUrl: string): Promise<StreamData>;
 }
 
 export interface ProviderEpisodes {
