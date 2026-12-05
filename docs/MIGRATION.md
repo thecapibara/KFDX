@@ -1,0 +1,70 @@
+# Migration plan
+
+Principles:
+
+- **Non-destructive.** The old repositories stay live and are not archived.
+- **Versions stay.** Each app keeps its current version and gets prefixed tags.
+- **One app at a time.** No big-bang import; the release pipeline must stay green.
+- **Cutover only after parity.** The old repo becomes a read-only mirror only when
+  the imported app builds and releases from KFDX.
+
+## Phases
+
+### Phase 0 — decisions
+- [x] Canonical repo: KFDX.
+- [x] Old repos: stay live; become mirrors after cutover (no archiving).
+- [x] Independent app versions, prefixed tags.
+- [x] License: GPL-3.0-only.
+
+### Phase 1 — monorepo skeleton (current)
+- [x] `README.md` with app table and links to the old repos.
+- [x] npm workspaces + `apps/` and `packages/` layout.
+- [x] `packages/tv-shell`, `packages/tv-core` placeholders.
+- [x] `LICENSE`, docs (architecture, migration, versioning, CI).
+- [x] Workspace CI (`ci.yml`), reusable TV build workflow, Dependabot, templates.
+
+### Phase 2 — import RDX-TV
+- [ ] Import `thecapibara/RDX-TV` into `apps/rdx-tv` with history.
+- [ ] Preserve version `2.0.3`; tag `rdx-tv-v2.0.3`.
+- [ ] Build and release from KFDX; verify APK/Tizen/webOS artifacts.
+- [ ] Old `RDX-TV` repo: add “moved to KFDX” banner (not archived).
+
+### Phase 3 — extract the shared TV shell
+- [ ] Move shared UI/hooks/platform/packaging into `packages/tv-shell`.
+- [ ] Move http/playerjs/dedup/fuzzy/tmdb/crypto into `packages/tv-core`.
+- [ ] `rdx-tv` consumes the packages; builds and releases still green.
+
+### Phase 4 — import UDX-TV
+- [ ] Import `thecapibara/UDX-TV` into `apps/udx-tv` with history.
+- [ ] Preserve version `0.1.0`; tag `udx-tv-v0.1.0`.
+- [ ] Replace the duplicated shell with `packages/tv-shell` + `tv-core`.
+- [ ] Old `UDX-TV` repo: add banner (not archived).
+
+### Phase 5 — import desktop apps
+- [ ] Import `thecapibara/RDX` into `apps/rdx-desktop` (version `1.5.2`).
+- [ ] Import `thecapibara/UDX` into `apps/udx-desktop` (version `1.3.0`).
+- [ ] Create the Cargo workspace and shared crates; keep parsers per app.
+- [ ] Add prefixed tags `rdx-v1.5.2`, `udx-v1.3.0`.
+
+### Phase 6 — finalize
+- [ ] Path-filtered CI matrix for all apps.
+- [ ] Changesets for independent versioning.
+- [ ] Old repos read-only mirrors with links.
+- [ ] Update all READMEs and release notes.
+
+## Importing with history
+
+```bash
+# from the KFDX repo
+git subtree add --prefix=apps/rdx-tv https://github.com/thecapibara/RDX-TV.git main
+# or, for a filtered import:
+git filter-repo --to-subdirectory-filter apps/rdx-tv
+```
+
+Tags from the old repo are mirrored with an app prefix, e.g. `v2.0.3` →
+`rdx-tv-v2.0.3`.
+
+## Rollback
+
+Until an app is cut over, the old repository remains the source of truth. If the
+KFDX import fails, delete `apps/<app>` and keep releasing from the old repo.

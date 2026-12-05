@@ -1,0 +1,7 @@
+{
+  "name": "@kfdx/tv-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared TV utilities: platform HTTP/Anubis, PlayerJS, dedup, fuzzy search, TMDB and provider crypto."
+}

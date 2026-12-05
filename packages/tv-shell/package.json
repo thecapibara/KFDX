@@ -1,0 +1,7 @@
+{
+  "name": "@kfdx/tv-shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Preact Smart TV shell: components, D-pad hooks, platform adapters and packaging."
+}

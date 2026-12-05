@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-tizen/
+dist-webos/
+dist-ssr/
+build/
+*.local
+
+# Rust / Tauri
+target/
+
+# Turbo / pnpm caches
+.turbo/
+.pnpm-store/
+
+# Signing keys — NEVER commit
+*.jks
+*.keystore
+*.p12
+credentials.txt
+*.key
+*.key.pub
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor directories
+.vscode/
+!.vscode/extensions.json
+.idea/

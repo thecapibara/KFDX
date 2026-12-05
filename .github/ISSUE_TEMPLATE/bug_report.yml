@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a problem in one of the KFDX apps
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - RDX (desktop)
+        - RDX-TV
+        - UDX (desktop)
+        - UDX-TV
+        - KFDX monorepo / CI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "e.g. 2.0.3"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform / device
+      placeholder: "e.g. Android TV 11, Samsung Tizen 6.0, LG webOS 6, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. ...\n2. ...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: Paste console errors or attach screenshots.
+    validations:
+      required: false

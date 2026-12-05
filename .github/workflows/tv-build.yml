@@ -1,0 +1,228 @@
+name: Reusable TV build
+
+on:
+  workflow_call:
+    inputs:
+      app_dir:
+        description: Directory under apps/ (e.g. rdx-tv)
+        required: true
+        type: string
+      app_name:
+        description: Display/artifact name (e.g. RDX-TV)
+        required: true
+        type: string
+      apk_prefix:
+        description: APK filename prefix (e.g. RDX-TV)
+        required: true
+        type: string
+      tizen_name:
+        description: Tizen archive prefix (e.g. RDX-TV)
+        required: true
+        type: string
+      tag_prefix:
+        description: Release tag prefix (e.g. rdx-tv-v)
+        required: true
+        type: string
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-tv:
+    name: Android TV APKs (32-bit & 64-bit)
+    runs-on: ubuntu-latest
+    env:
+      APP_DIR: apps/${{ inputs.app_dir }}
+      APK_PREFIX: ${{ inputs.apk_prefix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install frontend dependencies & sync Android assets
+        run: |
+          cd "$APP_DIR"
+          npm ci
+          npm run build:android-assets
+
+      - name: Prepare signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/kfdx.keystore
+            echo "KF_KS=/tmp/kfdx.keystore" >> "$GITHUB_ENV"
+            echo "KF_KS_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KF_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KF_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "Using repository signing key (stable OTA signature)."
+          else
+            echo "No signing secret found — generating a throwaway key (OTA across builds will NOT work)."
+            keytool -genkeypair -v -keystore /tmp/kfdx.keystore -alias kfdx \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass kfdx123 -keypass kfdx123 \
+              -dname "CN=KFDX,O=KinoForge,C=UA"
+            echo "KF_KS=/tmp/kfdx.keystore" >> "$GITHUB_ENV"
+            echo "KF_KS_PASS=kfdx123" >> "$GITHUB_ENV"
+            echo "KF_KEY_ALIAS=kfdx" >> "$GITHUB_ENV"
+            echo "KF_KEY_PASS=kfdx123" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build & Sign Android TV APKs
+        run: |
+          (cd "$APP_DIR/android-tv" && gradle assembleRelease --no-daemon)
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p artifacts
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+
+          for ABI in armeabi-v7a arm64-v8a; do
+            APK=$(find "$APP_DIR/android-tv/app/build/outputs/apk/release" -name "*${ABI}*.apk" | head -n 1)
+            if [ -z "$APK" ]; then
+              echo "Release APK not found for $ABI!"
+              find "$APP_DIR/android-tv/app/build/outputs/apk" -type f || true
+              exit 1
+            fi
+            OUT_ARCH="${ABI/armeabi-v7a/armv7}"
+            OUT_ARCH="${OUT_ARCH/arm64-v8a/arm64}"
+            OUT_NAME="${APK_PREFIX}-android-tv-${OUT_ARCH}.apk"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$APK" "/tmp/kfdx-${ABI}-aligned.apk"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KF_KS" \
+              --ks-pass "pass:$KF_KS_PASS" \
+              --key-pass "pass:$KF_KEY_PASS" \
+              --ks-key-alias "$KF_KEY_ALIAS" \
+              --out "artifacts/${OUT_NAME}" \
+              "/tmp/kfdx-${ABI}-aligned.apk"
+          done
+          ls -lh artifacts/
+
+      - name: Verify LICENSE is bundled in APK
+        run: |
+          APK=$(find artifacts -name "*arm64*.apk" | head -n 1)
+          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
+          unzip -l "$APK" | grep -q "assets/www/LICENSE" || (echo "LICENSE missing from APK"; exit 1)
+          echo "LICENSE present in $APK"
+
+      - name: Upload Android TV APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-android-tv-apk
+          path: artifacts/*.apk
+
+  build-tizen:
+    name: Samsung Tizen (.wgt)
+    runs-on: ubuntu-latest
+    env:
+      APP_DIR: apps/${{ inputs.app_dir }}
+      TIZEN_NAME: ${{ inputs.tizen_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Build Tizen bundle
+        run: |
+          cd "$APP_DIR"
+          npm ci
+          npm run build:tizen
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p artifacts
+          (cd "$APP_DIR/dist-tizen" && zip -r "$GITHUB_WORKSPACE/artifacts/${TIZEN_NAME}-tizen.wgt" .)
+          (cd "$APP_DIR/dist-tizen" && zip -r "$GITHUB_WORKSPACE/artifacts/${TIZEN_NAME}-tizen-dist.zip" .)
+          ls -lh artifacts/
+
+      - name: Upload Samsung Tizen Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-tizen-bundle
+          path: artifacts/*
+
+  build-webos:
+    name: LG webOS (.ipk)
+    runs-on: ubuntu-latest
+    env:
+      APP_DIR: apps/${{ inputs.app_dir }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Build & Package LG webOS IPK
+        run: |
+          cd "$APP_DIR"
+          npm ci
+          npm run build:webos
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p artifacts
+          npm install -g @webos-tools/cli
+          ares-package --no-minify "$APP_DIR/dist-webos" "$APP_DIR/webos/service" -o artifacts/
+          ls -lh artifacts/
+
+      - name: Upload LG webOS IPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-webos-ipk
+          path: artifacts/*.ipk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android-tv, build-tizen, build-webos]
+    if: startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android TV APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-android-tv-apk
+          path: release-assets
+
+      - name: Download Samsung Tizen Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-tizen-bundle
+          path: release-assets
+
+      - name: Download LG webOS IPK
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-webos-ipk
+          path: release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
