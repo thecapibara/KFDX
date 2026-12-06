@@ -15,6 +15,10 @@ on:
         description: Release tag prefix (e.g. rdx-v)
         required: true
         type: string
+      updater_file:
+        description: Manifest filename on the updater branch (e.g. rdx-latest.json)
+        required: true
+        type: string
     secrets:
       TAURI_SIGNING_PRIVATE_KEY:
         required: false
@@ -117,3 +121,29 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  publish-updater-manifest:
+    name: Update OTA manifest (${{ inputs.updater_file }})
+    needs: [build-tauri]
+    if: "startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout updater branch
+        uses: actions/checkout@v4
+        with:
+          ref: updater
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download latest.json from release and push to updater branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATER_FILE: ${{ inputs.updater_file }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "latest.json" -O "$UPDATER_FILE"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$UPDATER_FILE"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(updater): update ${UPDATER_FILE} for ${GITHUB_REF_NAME}"
+            git push origin updater
+          fi

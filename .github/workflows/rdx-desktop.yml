@@ -16,6 +16,7 @@ jobs:
       app_dir: rdx-desktop
       app_name: RDX
       tag_prefix: rdx-v
+      updater_file: rdx-latest.json
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.RDX_TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.RDX_TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

@@ -15,7 +15,8 @@ export interface UpdateInfo {
   allAssets: ReleaseAsset[];
 }
 
-const GITHUB_REPO = "thecapibara/UDX";
+const GITHUB_REPO = "thecapibara/KFDX";
+const TAG_PREFIX = "udx-v";
 const DISMISSED_KEY = "udx_dismissed_update";
 const POSTPONED_KEY = "udx_postponed_until";
 
@@ -77,7 +78,7 @@ export async function checkForUpdates(
 ): Promise<UpdateInfo | null> {
   try {
     const response = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+      `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`,
       {
         headers: {
           Accept: "application/vnd.github.v3+json",
@@ -91,8 +92,28 @@ export async function checkForUpdates(
       throw new Error(`GitHub API returned status ${response.status}`);
     }
 
-    const data = await response.json();
-    const latestTag = (data.tag_name || "").replace(/^v/i, "").trim();
+    const releases = (await response.json()) as Array<{
+      tag_name?: string;
+      name?: string;
+      body?: string;
+      published_at?: string;
+      html_url?: string;
+      draft?: boolean;
+      prerelease?: boolean;
+      assets?: any[];
+    }>;
+    const data = Array.isArray(releases)
+      ? releases.find(
+          (r) =>
+            !r.draft &&
+            !r.prerelease &&
+            typeof r.tag_name === "string" &&
+            r.tag_name.startsWith(TAG_PREFIX)
+        )
+      : undefined;
+    if (!data?.tag_name) return null;
+
+    const latestTag = data.tag_name.slice(TAG_PREFIX.length).replace(/^v/i, "").trim();
 
     if (!latestTag) return null;
 
@@ -128,7 +149,7 @@ export async function checkForUpdates(
       releaseName: data.name || `UDX v${latestTag}`,
       changelog: data.body || "Оновлення містить покращення стабільності та виправлення помилок.",
       publishedAt: data.published_at ? new Date(data.published_at).toLocaleDateString("uk-UA") : "",
-      releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`,
+      releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases`,
       asset: platformAsset,
       allAssets,
     };

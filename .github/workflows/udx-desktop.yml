@@ -16,6 +16,7 @@ jobs:
       app_dir: udx-desktop
       app_name: UDX
       tag_prefix: udx-v
+      updater_file: udx-latest.json
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UDX_TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UDX_TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

@@ -315,15 +315,24 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
         );
         return;
       }
-      const res = await fetch("https://api.github.com/repos/thecapibara/RDX-TV/releases/latest", {
+      const res = await fetch("https://api.github.com/repos/thecapibara/KFDX/releases?per_page=30", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (!res.ok) {
         setUpdateCheckResult(`Актуальна версія (v${APP_VERSION})`);
         return;
       }
-      const data = (await res.json()) as { tag_name?: string };
-      const latest = (data.tag_name || "").replace(/^v/, "");
+      const releases = (await res.json()) as Array<{
+        tag_name?: string;
+        draft?: boolean;
+        prerelease?: boolean;
+      }>;
+      const data = Array.isArray(releases)
+        ? releases.find(
+            (r) => !r.draft && !r.prerelease && typeof r.tag_name === "string" && r.tag_name.startsWith("rdx-tv-v")
+          )
+        : undefined;
+      const latest = (data?.tag_name || "").replace(/^rdx-tv-v/, "").replace(/^v/, "");
       if (latest && latest !== APP_VERSION) {
         setUpdateCheckResult(`Доступна версія v${latest} на GitHub Releases`);
       } else {

@@ -54,7 +54,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFQ0M5MDI3NTk2Rjk3QUQKUldTdGwyOVpKNURNM3F4OHpYWUlKWHFCUW5ZWmVoRHRRejJaZ3dPSytFcWxIbldQaGVFK3NLVHAK",
       "endpoints": [
-        "https://github.com/thecapibara/UDX/releases/latest/download/latest.json"
+        "https://raw.githubusercontent.com/thecapibara/KFDX/updater/udx-latest.json"
       ]
     }
   }

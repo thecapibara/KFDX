@@ -227,17 +227,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     setCheckingUpdate(true);
     setUpdateInfo(null);
     try {
-      const res = await fetch("https://api.github.com/repos/thecapibara/UDX-TV/releases/latest", {
+      const res = await fetch("https://api.github.com/repos/thecapibara/KFDX/releases?per_page=30", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (!res.ok) {
         setUpdateInfo({ message: `Актуальна версія (v${APP_VERSION})` });
         return;
       }
-      const data = (await res.json()) as { tag_name?: string; html_url?: string };
-      const latest = (data.tag_name || "").replace(/^v/, "");
+      const releases = (await res.json()) as Array<{
+        tag_name?: string;
+        html_url?: string;
+        draft?: boolean;
+        prerelease?: boolean;
+      }>;
+      const data = Array.isArray(releases)
+        ? releases.find(
+            (r) => !r.draft && !r.prerelease && typeof r.tag_name === "string" && r.tag_name.startsWith("udx-tv-v")
+          )
+        : undefined;
+      const latest = (data?.tag_name || "").replace(/^udx-tv-v/, "").replace(/^v/, "");
       if (latest && latest !== APP_VERSION) {
-        setUpdateInfo({ message: `Доступна версія v${latest}`, url: data.html_url });
+        setUpdateInfo({ message: `Доступна версія v${latest}`, url: data?.html_url });
       } else {
         setUpdateInfo({ message: `У вас найновіша версія (v${APP_VERSION})` });
       }
