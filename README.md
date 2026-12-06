@@ -1,4 +1,4 @@
-# KFDX — KinoForge Digital Experience
+# KFDX — KinoForge Digital Xperience
 
 <p align="center">
   <a href="https://github.com/thecapibara/KFDX/actions/workflows/ci.yml">
