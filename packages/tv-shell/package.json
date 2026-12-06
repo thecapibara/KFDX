@@ -3,5 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared Preact Smart TV shell: components, D-pad hooks, platform adapters and packaging."
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/index.css"
+  },
+  "dependencies": {
+    "@kfdx/tv-core": "*"
+  },
+  "peerDependencies": {
+    "hls.js": "^1.5.20",
+    "lucide-react": "^1.16.0",
+    "preact": "^11.2.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
 }
