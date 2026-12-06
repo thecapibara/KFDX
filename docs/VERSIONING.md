@@ -37,15 +37,15 @@ A version bump must update all app-specific places:
 A helper script will live in `scripts/bump-version.mjs` (Phase 2). Until then,
 bump manually and keep the values in sync.
 
-## Changesets (Phase 6)
+## Changesets
 
-Once apps and packages live here, use [Changesets](https://github.com/changesets/changesets)
+KFDX uses [Changesets](https://github.com/changesets/changesets) (`.changeset/config.json`)
 with independent packages:
 
-- each app is a private package with its own version;
+- each app is a private package with its own version (`npm run changeset`);
 - shared packages (`@kfdx/tv-shell`, `@kfdx/tv-core`) are versioned independently;
-- `changeset version` bumps only the affected packages;
-- release tags are created per app.
+- `npx changeset version` bumps only the affected packages;
+- release tags are created per app (`rdx-v*`, `rdx-tv-v*`, `udx-v*`, `udx-tv-v*`).
 
 ## Release flow
 

@@ -1,19 +1,17 @@
 # CI
 
-KFDX uses two workflows:
+KFDX uses three main workflows:
 
-- `ci.yml` — workspace checks on every push/PR to `main`.
-- `tv-build.yml` — **reusable** TV build/release pipeline (`workflow_call`).
+- `ci.yml` — path-filtered Node & Rust workspace checks on push/PR to `main` and manual dispatch.
+- `tv-build.yml` — **reusable** TV build/release pipeline (`workflow_call`), used by `rdx-tv.yml` and `udx-tv.yml`.
+- `desktop-build.yml` — **reusable** Tauri desktop build/release pipeline (`workflow_call`), used by `rdx-desktop.yml` and `udx-desktop.yml`.
 
 ## `ci.yml`
 
-Runs on `main` pushes, PRs and manual dispatch:
+Uses `dorny/paths-filter@v3` on `main` pushes and PRs (or runs everything on `workflow_dispatch`):
 
-1. `npm ci`
-2. `npm run typecheck --if-present`
-3. `npm run build --if-present`
-
-Until apps are imported, these steps are no-ops and the workflow stays green.
+- `workspace-node`: `npm ci`, `npm run typecheck --if-present`, `npm run test --if-present`, `npm run build --if-present` (Node 22).
+- `workspace-rust`: `cargo test --workspace --lib` on `ubuntu-24.04` with WebKitGTK/GStreamer/ALSA deps.
 
 ## `tv-build.yml` (reusable)
 

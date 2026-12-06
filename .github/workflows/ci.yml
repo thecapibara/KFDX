@@ -13,8 +13,42 @@ permissions:
   contents: read
 
 jobs:
-  workspace:
-    name: Workspace checks
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.filter.outputs.node }}
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Path filter
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            node:
+              - 'package.json'
+              - 'package-lock.json'
+              - 'packages/**'
+              - 'apps/*/src/**'
+              - 'apps/*/package.json'
+              - 'apps/*/vite.config.ts'
+              - 'apps/*/tsconfig*.json'
+              - 'apps/*/vitest.config.ts'
+              - '.github/workflows/ci.yml'
+            rust:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'crates/**'
+              - 'apps/*-desktop/src-tauri/**'
+              - '.github/workflows/ci.yml'
+
+  workspace-node:
+    name: Node workspaces (typecheck, test, build)
+    needs: changes
+    if: ${{ needs.changes.outputs.node == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,7 +57,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install
@@ -32,5 +66,47 @@ jobs:
       - name: Typecheck
         run: npm run typecheck --if-present
 
+      - name: Test
+        run: npm run test --if-present
+
       - name: Build
         run: npm run build --if-present
+
+  workspace-rust:
+    name: Rust Cargo workspace (tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libssl-dev \
+            build-essential \
+            libxdo-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly \
+            gstreamer1.0-libav \
+            gstreamer1.0-tools \
+            gstreamer1.0-vaapi
+
+      - name: Run Cargo workspace tests
+        run: cargo test --workspace --lib

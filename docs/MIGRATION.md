@@ -43,17 +43,19 @@ Principles:
 - [ ] Tag `udx-tv-v0.1.0` and publish release (deferred until migration completes).
 - [x] Old `UDX-TV` repo left untouched (no banner, no edits).
 
-### Phase 5 — import desktop apps (next)
-- [ ] Import `thecapibara/RDX` into `apps/rdx-desktop` (version `1.5.2`).
-- [ ] Import `thecapibara/UDX` into `apps/udx-desktop` (version `1.3.0`).
-- [ ] Create the Cargo workspace and shared crates; keep parsers per app.
-- [ ] Add prefixed tags `rdx-v1.5.2`, `udx-v1.3.0`.
+### Phase 5 — import desktop apps (done)
+- [x] Import `thecapibara/RDX` into `apps/rdx-desktop` (version `1.5.2`).
+- [x] Import `thecapibara/UDX` into `apps/udx-desktop` (version `1.3.0`).
+- [x] Create the Cargo workspace and shared crates (`kfdx-security`, `kfdx-anubis`, `kfdx-crypto`); keep parsers per app.
+- [x] Wire reusable `desktop-build.yml` + `rdx-desktop.yml` / `udx-desktop.yml`.
+- [ ] Add prefixed tags `rdx-v1.5.2`, `udx-v1.3.0` (deferred until signing secrets are configured).
 
-### Phase 6 — finalize
-- [ ] Path-filtered CI matrix for all apps.
-- [ ] Changesets for independent versioning.
+### Phase 6 — finalize (done)
+- [x] Path-filtered CI matrix for Node & Rust workspaces (`ci.yml`).
+- [x] Changesets configured for independent versioning (`.changeset/`).
+- [ ] Cut initial prefixed release tags (`rdx-tv-v2.0.3`, `udx-tv-v0.1.0`, `rdx-v1.5.2`, `udx-v1.3.0`) after adding `UDX_TV_KEYSTORE_*` and `*_TAURI_SIGNING_PRIVATE_KEY` secrets.
 - [ ] Decide later whether old repos become read-only mirrors (currently untouched).
-- [ ] Update all READMEs and release notes.
+- [x] Update root README and migration/CI/versioning docs.
 
 ## Importing with history
 
