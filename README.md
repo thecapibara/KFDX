@@ -1,25 +1,65 @@
 # KFDX — KinoForge Digital Experience
 
 <p align="center">
+  <a href="https://github.com/thecapibara/KFDX/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/thecapibara/KFDX/ci.yml?style=flat-square&label=CI" alt="CI Status" />
+  </a>
+  <a href="https://github.com/thecapibara/KFDX/releases/tag/rdx-v1.5.2">
+    <img src="https://img.shields.io/badge/RDX-1.5.2-e11d48?style=flat-square" alt="RDX 1.5.2" />
+  </a>
+  <a href="https://github.com/thecapibara/KFDX/releases/tag/rdx-tv-v2.0.3">
+    <img src="https://img.shields.io/badge/RDX--TV-2.0.3-e11d48?style=flat-square" alt="RDX-TV 2.0.3" />
+  </a>
+  <a href="https://github.com/thecapibara/KFDX/releases/tag/udx-v1.3.0">
+    <img src="https://img.shields.io/badge/UDX-1.3.0-e11d48?style=flat-square" alt="UDX 1.3.0" />
+  </a>
+  <a href="https://github.com/thecapibara/KFDX/releases/tag/udx-tv-v0.1.0">
+    <img src="https://img.shields.io/badge/UDX--TV-0.1.0-e11d48?style=flat-square" alt="UDX-TV 0.1.0" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Desktop%20%7C%20Android%20TV%20%7C%20Tizen%20%7C%20webOS-18181b?style=flat-square" alt="Platforms" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=flat-square" alt="GPL-3.0 License" />
+  </a>
+</p>
+
+<p align="center">
   <img src="assets/banner.jpg" width="100%" alt="KFDX — KinoForge Digital Experience" />
 </p>
 
-Unified monorepo for the **KinoForge** family of Ukrainian streaming clients:
-**RDX**, **RDX-TV**, **UDX** and **UDX-TV**.
+<p align="center">
+  <b>Unified monorepo for the KinoForge family of Ukrainian streaming clients — Desktop (Linux, Windows, macOS) &amp; Smart TV (Android TV, Samsung Tizen, LG webOS).</b><br/>
+  Built with <b>Rust (Tauri v2)</b>, <b>React 19</b>, <b>Preact</b>, <b>TypeScript</b>, and <b>Tailwind CSS</b>.
+</p>
 
-The name continues the original **RDX = Rezka Desktop Xperience**; now that the
-family spans both Desktop and Smart TV, “Desktop” becomes **Digital**.
+---
+
+> [!IMPORTANT]
+> **🇺🇦 Interface Language Note:**
+> The application interfaces (menus, OSD controls, and settings) are **in Ukrainian** (`Українська`), with built-in prioritization and `🇺🇦` badge highlighting for Ukrainian voiceover studios.
+
+The name continues the original **RDX = Rezka Desktop Xperience**; now that the family spans both Desktop and Smart TV, “Desktop” becomes **Digital**.
 
 ## Apps
 
 | App | Platform | Providers | Version | Release |
 | :--- | :--- | :--- | :--- | :--- |
-| **RDX** | Desktop (Tauri) | HDRezka | `1.5.2` | [rdx-v1.5.2](https://github.com/thecapibara/KFDX/releases/tag/rdx-v1.5.2) |
-| **RDX-TV** | Android TV · Tizen · webOS | HDRezka | `2.0.3` | [rdx-tv-v2.0.3](https://github.com/thecapibara/KFDX/releases/tag/rdx-tv-v2.0.3) |
-| **UDX** | Desktop (Tauri) | Eneyida · UASerials · UAFLIX · AniTube | `1.3.0` | [udx-v1.3.0](https://github.com/thecapibara/KFDX/releases/tag/udx-v1.3.0) |
-| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | `0.1.0` | [udx-tv-v0.1.0](https://github.com/thecapibara/KFDX/releases/tag/udx-tv-v0.1.0) |
+| **RDX** | Linux · Windows · macOS | HDRezka | `1.5.2` | [RDX 1.5.2](https://github.com/thecapibara/KFDX/releases/tag/rdx-v1.5.2) |
+| **RDX-TV** | Android TV · Tizen · webOS | HDRezka | `2.0.3` | [RDX-TV 2.0.3](https://github.com/thecapibara/KFDX/releases/tag/rdx-tv-v2.0.3) |
+| **UDX** | Linux · Windows · macOS | Eneyida · UASerials · UAFLIX · AniTube | `1.3.0` | [UDX 1.3.0](https://github.com/thecapibara/KFDX/releases/tag/udx-v1.3.0) |
+| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | `0.1.0` | [UDX-TV 0.1.0](https://github.com/thecapibara/KFDX/releases/tag/udx-tv-v0.1.0) |
 
-All downloads are published on [Releases](https://github.com/thecapibara/KFDX/releases).
+## ⬇️ Download & Installation
+
+Prebuilt binaries for all 4 apps are published on **[GitHub Releases](https://github.com/thecapibara/KFDX/releases)**:
+
+- **Desktop (`RDX`, `UDX` — with OTA auto-updates):**
+  - **Linux**: `.AppImage` (`chmod +x *.AppImage && ./*.AppImage`), `.deb`, or `.rpm`.
+  - **Windows**: `.exe` or `.msi` installer.
+  - **macOS**: `.dmg` (if Gatekeeper blocks an unsigned build, run `xattr -cr /Applications/RDX.app` or `UDX.app`).
+- **Smart TV (`RDX-TV`, `UDX-TV`):**
+  - **Android TV**: `*-armv7.apk` (32-bit) or `*-arm64.apk` (64-bit).
+  - **Samsung Tizen**: `*-tizen.wgt`.
+  - **LG webOS**: `*.ipk`.
 
 ## Layout
 
@@ -53,7 +93,7 @@ cargo test --workspace --lib
 ## Versioning & OTA
 
 - Versions are **independent per app** using [Changesets](https://github.com/changesets/changesets) (`npm run changeset`) and app-prefixed tags (`rdx-v*`, `rdx-tv-v*`, `udx-v*`, `udx-tv-v*`).
-- Desktop Tauri auto-updates read per-app manifests from the `updater` branch (`rdx-latest.json`, `udx-latest.json`); in-app update checks filter [KFDX Releases](https://github.com/thecapibara/KFDX/releases) by each app's tag prefix.
+- Desktop Tauri auto-updates read per-app manifests from the dedicated `updater` branch (`rdx-latest.json`, `udx-latest.json`); in-app update checks filter [KFDX Releases](https://github.com/thecapibara/KFDX/releases) by each app's tag prefix.
 
 ## Docs
 
