@@ -3,12 +3,12 @@
 Unified monorepo for the **KinoForge** family of Ukrainian streaming clients:
 RDX, RDX-TV, UDX and UDX-TV.
 
-> **Status: Phase 6 — all 4 apps migrated.**
+> **Status: Phase 6 — all 4 apps migrated & releasing from KFDX.**
 > `RDX` (`1.5.2`), `RDX-TV` (`2.0.3`), `UDX` (`1.3.0`) and `UDX-TV` (`0.1.0`)
 > all live in KFDX with their full git histories, shared TV packages
 > (`@kfdx/tv-core`, `@kfdx/tv-shell`), shared Rust crates (`crates/`),
 > path-filtered Node/Rust CI, reusable TV/desktop release pipelines, and Changesets.
-> The original repositories remain untouched until final tag cutover.
+> The original repositories remain untouched.
 
 The name continues the original **RDX = Rezka Desktop Xperience**; now that the
 family also covers TVs, “Desktop” becomes **Digital**.
