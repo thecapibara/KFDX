@@ -3,5 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared TV utilities: platform HTTP/Anubis, PlayerJS, dedup, fuzzy search, TMDB and provider crypto."
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./anubis": "./src/anubis.ts",
+    "./tmdb": "./src/tmdb.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
 }
