@@ -1,5 +1,9 @@
 # KFDX — KinoForge Digital Experience
 
+<p align="center">
+  <img src="assets/banner.jpg" width="100%" alt="KFDX — KinoForge Digital Experience" />
+</p>
+
 Unified monorepo for the **KinoForge** family of Ukrainian streaming clients:
 RDX, RDX-TV, UDX and UDX-TV.
 
