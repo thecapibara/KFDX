@@ -54,7 +54,7 @@ Principles:
 - [x] Path-filtered CI matrix for Node & Rust workspaces (`ci.yml`).
 - [x] Changesets configured for independent versioning (`.changeset/`).
 - [x] Cut initial prefixed release tags (`rdx-tv-v2.0.3`, `udx-tv-v0.1.0`, `rdx-v1.5.2`, `udx-v1.3.0`).
-- [ ] Decide later whether old repos become read-only mirrors (currently untouched).
+- [x] Archived the 4 old repositories (`RDX`, `RDX-TV`, `UDX`, `UDX-TV`) with migration banners pointing to KFDX.
 - [x] Update root README and migration/CI/versioning docs.
 
 ## Importing with history
