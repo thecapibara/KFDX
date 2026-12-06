@@ -7,22 +7,27 @@ import type {
   MediaDetails,
   MirrorStatus,
   WatchProgress,
-} from "./types";
+} from "@kfdx/tv-core";
+import {
+  BookmarksView,
+  CategoryFilterBar,
+  ContinueWatchingSwimlane,
+  HeroBanner,
+  MediaCard,
+  MediaDetailsModal,
+  SearchModal,
+  Swimlane,
+  TopBar,
+  VideoPlayer,
+  platform,
+  playButtonClickSound,
+  useTvBack,
+  useTvNavigation,
+  type NavTab,
+  type PlayerMode,
+} from "@kfdx/tv-shell";
 import { api } from "./services/api";
-import { platform } from "./platform";
-import { TopBar, type NavTab } from "./components/TopBar";
-import { HeroBanner } from "./components/HeroBanner";
-import { Swimlane } from "./components/Swimlane";
-import { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane";
-import { MediaCard } from "./components/MediaCard";
-import { MediaDetailsModal } from "./components/MediaDetailsModal";
-import { VideoPlayer, type PlayerMode } from "./components/VideoPlayer";
 import { MirrorModal } from "./components/MirrorModal";
-import { SearchModal } from "./components/SearchModal";
-import { BookmarksView } from "./components/BookmarksView";
-import { CategoryFilterBar } from "./components/CategoryFilterBar";
-import { playButtonClickSound } from "./services/sound";
-import { useTvNavigation, useTvBack } from "./hooks/useTvNavigation";
 
 export default function App() {
   // Navigation & Settings State

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { UaFlag } from "./UaFlag";
 import {
   X,
   Server,
@@ -21,26 +20,26 @@ import {
   Play,
   Sparkles,
 } from "lucide-react";
-import type { AppSettings, MirrorStatus } from "../types";
-import { api } from "../services/api";
-import { cn } from "../lib/utils";
+import type { AppSettings, MirrorStatus } from "@kfdx/tv-core";
 import {
-  getUiSoundsEnabled,
-  setUiSoundsEnabled,
-  playButtonClickSound,
-} from "../services/sound";
-import {
-  getAccentColor,
-  setAccentColor,
-  getBgTheme,
-  setBgTheme,
-  getOledCare,
-  setOledCare,
   ACCENT_OPTIONS,
+  UaFlag,
+  cn,
+  focusFirstInScope,
+  getAccentColor,
+  getBgTheme,
+  getOledCare,
+  getUiSoundsEnabled,
+  playButtonClickSound,
+  setAccentColor,
+  setBgTheme,
+  setOledCare,
+  setUiSoundsEnabled,
+  useTvBack,
   type AccentColor,
   type BgTheme,
-} from "../services/theme";
-import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
+} from "@kfdx/tv-shell";
+import { api } from "../services/api";
 
 interface MirrorModalProps {
   isOpen: boolean;

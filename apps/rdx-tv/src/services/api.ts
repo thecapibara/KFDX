@@ -11,7 +11,7 @@ import type {
   SmartRotationResult,
   StreamData,
   WatchProgress,
-} from "../types";
+} from "@kfdx/tv-core";
 
 const PRESET_MIRRORS = [
   "https://rezka-tv.org",

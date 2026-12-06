@@ -26,4 +26,4 @@ export { SearchModal } from "./components/SearchModal";
 export { Swimlane } from "./components/Swimlane";
 export { TopBar, type NavTab } from "./components/TopBar";
 export { UaFlag } from "./components/UaFlag";
-export { VideoPlayer } from "./components/VideoPlayer";
+export { VideoPlayer, type PlayerMode } from "./components/VideoPlayer";
