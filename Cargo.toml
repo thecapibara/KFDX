@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/*",
+  "apps/rdx-desktop/src-tauri",
+  "apps/udx-desktop/src-tauri",
+]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

@@ -1,19 +1,15 @@
 # Rust crates
 
-**Status: placeholder (Phase 1).** The Cargo workspace is created in Phase 5,
-together with the desktop apps.
+The root Cargo workspace ([Cargo.toml](../Cargo.toml)) manages shared crates under
+`crates/` alongside the two Tauri desktop apps (`apps/rdx-desktop/src-tauri` and
+`apps/udx-desktop/src-tauri`).
 
-Planned layout:
+## Active crates
 
-```
-crates/
-  http/        # shared HTTP client
-  playerjs/    # PlayerJS parser
-  dedup/       # cross-provider deduplication
-  tmdb/        # TMDB client
-  crypto/      # provider crypto helpers
-  rdx-parser/  # HDRezka parser (RDX)
-  udx-parser/  # 4-provider parser (UDX)
-```
+| Crate | Purpose | Consumers |
+| :--- | :--- | :--- |
+| [`kfdx-security`](kfdx-security) | Local HTTP/remote auth token generation & constant-time check | `rdx`, `udx` |
+| [`kfdx-anubis`](kfdx-anubis) | Pure-Rust Anubis SHA-256 proof-of-work challenge solver | `rdx`, `udx` |
+| [`kfdx-crypto`](kfdx-crypto) | UASerials AES-256-CBC/PBKDF2 tag decryption & TortugaCore XOR decoder | `udx` |
 
-The parsers stay separate; only the utilities are shared.
+Provider parsers stay inside each app because their HTML/JSON structures differ.
