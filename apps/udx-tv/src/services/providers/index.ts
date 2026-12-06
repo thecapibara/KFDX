@@ -13,21 +13,21 @@ import type {
   SearchItem,
   SeasonTab,
   StreamData,
-} from "../../types";
+} from "@kfdx/tv-core";
 import { eneyida } from "./eneyida";
 import { uafix } from "./uafix";
 import { uaserials } from "./uaserials";
 import { anitube } from "./anitube";
-import type { Provider, ProviderDetailsResult } from "./types";
+import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 import {
   deduplicateCards,
   disambiguateTranslatorNames,
   filterIrrelevantSearchResults,
   interleaveAndDedupSearchItemsMulti,
   interleaveMulti,
-} from "./dedup";
-import { suggestTypoCorrections } from "./fuzzy";
-import { suggestTitlesForQuery } from "./tmdb";
+} from "@kfdx/tv-core";
+import { suggestTypoCorrections } from "@kfdx/tv-core";
+import { suggestTitlesForQuery } from "@kfdx/tv-core";
 
 const providers: Provider[] = [eneyida, uafix, uaserials, anitube];
 

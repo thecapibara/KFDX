@@ -10,10 +10,10 @@ import type {
   SeasonTab,
   StreamData,
   Translator,
-} from "../../types";
-import { fetchHtml, getAjax, parseHtml, postForm, resolveUrl } from "./http";
-import { parsePlayerJsHtml } from "./playerjs";
-import type { Provider, ProviderDetailsResult } from "./types";
+} from "@kfdx/tv-core";
+import { fetchHtml, getAjax, parseHtml, postForm, resolveUrl } from "@kfdx/tv-core";
+import { parsePlayerJsHtml } from "@kfdx/tv-core";
+import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 
 export const ANITUBE_BASE = "https://anitube.in.ua";
 

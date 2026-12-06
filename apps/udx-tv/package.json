@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc && vite build",
     "build:tizen": "RDX_CLASSIC_IIFE=1 npm run build && rm -rf dist-tizen && cp -r dist dist-tizen && cp tizen/config.xml dist-tizen/config.xml",
     "build:webos": "RDX_CLASSIC_IIFE=1 npm run build && rm -rf dist-webos && cp -r dist dist-webos && cp webos/appinfo.json webos/icon80.png webos/icon130.png dist-webos/",
@@ -14,6 +15,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@kfdx/tv-core": "*",
+    "@kfdx/tv-shell": "*",
     "hls.js": "^1.5.20",
     "lucide-react": "^1.16.0",
     "preact": "^11.2.0"

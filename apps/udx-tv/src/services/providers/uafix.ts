@@ -2,10 +2,10 @@
  * UAFLIX provider — TypeScript port of `UDX/src-tauri/src/parser/uafix.rs`.
  * Base site: https://uafix.net
  */
-import type { MediaCard, MediaDetails, SearchItem, StreamData } from "../../types";
-import { fetchHtml, parseHtml, resolveUrl } from "./http";
-import { parsePlayerJsHtml } from "./playerjs";
-import type { Provider, ProviderDetailsResult } from "./types";
+import type { MediaCard, MediaDetails, SearchItem, StreamData } from "@kfdx/tv-core";
+import { fetchHtml, parseHtml, resolveUrl } from "@kfdx/tv-core";
+import { parsePlayerJsHtml } from "@kfdx/tv-core";
+import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 
 export const UAFIX_BASE = "https://uafix.net";
 

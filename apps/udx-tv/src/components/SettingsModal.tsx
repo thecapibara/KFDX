@@ -16,26 +16,25 @@ import {
   Sparkles,
   ExternalLink,
 } from "lucide-react";
-import type { AppSettings, SourceStatus } from "../types";
-import { api } from "../services/api";
-import { cn } from "../lib/utils";
+import type { BaseAppSettings as AppSettings, SourceStatus } from "@kfdx/tv-core";
 import {
-  getUiSoundsEnabled,
-  setUiSoundsEnabled,
-  playButtonClickSound,
-} from "../services/sound";
-import {
-  getAccentColor,
-  setAccentColor,
-  getBgTheme,
-  setBgTheme,
-  getOledCare,
-  setOledCare,
   ACCENT_OPTIONS,
+  cn,
+  focusFirstInScope,
+  getAccentColor,
+  getBgTheme,
+  getOledCare,
+  getUiSoundsEnabled,
+  playButtonClickSound,
+  setAccentColor,
+  setBgTheme,
+  setOledCare,
+  setUiSoundsEnabled,
+  useTvBack,
   type AccentColor,
   type BgTheme,
-} from "../services/theme";
-import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
+} from "@kfdx/tv-shell";
+import { api } from "../services/api";
 
 interface SettingsModalProps {
   isOpen: boolean;

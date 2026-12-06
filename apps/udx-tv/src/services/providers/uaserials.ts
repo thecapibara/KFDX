@@ -15,10 +15,10 @@ import type {
   StreamQuality,
   SubtitleTrack,
   Translator,
-} from "../../types";
-import { fetchHtml, parseHtml, resolveUrl } from "./http";
-import { decryptPlayerTag, decodeTortugaString } from "./crypto";
-import type { Provider, ProviderDetailsResult } from "./types";
+} from "@kfdx/tv-core";
+import { fetchHtml, parseHtml, resolveUrl } from "@kfdx/tv-core";
+import { decryptPlayerTag, decodeTortugaString } from "@kfdx/tv-core";
+import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 
 export const UASERIALS_BASE = "https://uaserials.com";
 

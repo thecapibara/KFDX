@@ -20,9 +20,7 @@ export interface HttpAdapter {
   request(req: HttpRequest): Promise<HttpResponse>;
 }
 
-export interface AppSettings {
-  active_mirror: string;
-  custom_mirrors: string[];
+export interface BaseAppSettings {
   proxy_url: string;
   preferred_quality: string;
   preferred_translator: string;
@@ -30,6 +28,11 @@ export interface AppSettings {
   autoplay_next?: boolean;
   start_fullscreen?: boolean;
   hide_premium?: boolean;
+}
+
+export interface AppSettings extends BaseAppSettings {
+  active_mirror: string;
+  custom_mirrors: string[];
 }
 
 export interface EpisodeProgress {
@@ -90,11 +93,12 @@ export interface SmartRotationResult {
 }
 
 export interface SourceStatus {
-  id: string;
-  name: string;
+  id?: string;
+  name?: string;
   url: string;
   online: boolean;
   latency_ms: number;
+  message?: string;
   status_message?: string;
 }
 

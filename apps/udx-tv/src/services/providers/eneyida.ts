@@ -2,10 +2,10 @@
  * Eneyida provider — TypeScript port of `UDX/src-tauri/src/parser/eneyida.rs`.
  * Base site: https://eneyida.tv
  */
-import type { MediaCard, MediaDetails, SearchItem } from "../../types";
-import { fetchHtml, postForm, parseHtml, resolveUrl, normalizeText } from "./http";
-import { parsePlayerJsHtml } from "./playerjs";
-import type { Provider, ProviderDetailsResult } from "./types";
+import type { MediaCard, MediaDetails, SearchItem } from "@kfdx/tv-core";
+import { fetchHtml, postForm, parseHtml, resolveUrl, normalizeText } from "@kfdx/tv-core";
+import { parsePlayerJsHtml } from "@kfdx/tv-core";
+import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 
 export const ENEYIDA_BASE = "https://eneyida.tv";
 

@@ -1,18 +1,19 @@
+import {
+  getBackdrop as tmdbGetBackdrop,
+  getTmdbRecommendations as tmdbGetRecommendations,
+  type BaseAppSettings as AppSettings,
+  type Bookmark,
+  type EpisodeProgress,
+  type EpisodesData,
+  type MediaCard,
+  type MediaDetails,
+  type SearchItem,
+  type SourceStatus,
+  type StreamData,
+  type WatchProgress,
+} from "@kfdx/tv-core";
+import { platform } from "@kfdx/tv-shell";
 import { sources } from "./providers";
-import { getBackdrop as tmdbGetBackdrop, getTmdbRecommendations as tmdbGetRecommendations } from "./providers/tmdb";
-import { platform } from "../platform";
-import type {
-  AppSettings,
-  Bookmark,
-  EpisodeProgress,
-  EpisodesData,
-  MediaCard,
-  MediaDetails,
-  SearchItem,
-  SourceStatus,
-  StreamData,
-  WatchProgress,
-} from "../types";
 
 const SOURCE_BASES = [
   "https://eneyida.tv",
