@@ -1,0 +1,862 @@
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { RefreshCw, AlertCircle } from "lucide-react";
+import type {
+  Bookmark,
+  MediaCard as MediaCardType,
+  MediaDetails,
+  WatchProgress,
+} from "./types";
+import { api } from "./services/api";
+import { platform } from "./platform";
+import { TopBar, type NavTab } from "./components/TopBar";
+import { HeroBanner } from "./components/HeroBanner";
+import { Swimlane } from "./components/Swimlane";
+import { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane";
+import { MediaCard } from "./components/MediaCard";
+import { MediaDetailsModal } from "./components/MediaDetailsModal";
+import { VideoPlayer, type PlayerMode } from "./components/VideoPlayer";
+import { SettingsModal } from "./components/SettingsModal";
+import { SearchModal } from "./components/SearchModal";
+import { BookmarksView } from "./components/BookmarksView";
+import { CategoryFilterBar } from "./components/CategoryFilterBar";
+import { playButtonClickSound } from "./services/sound";
+import { useTvNavigation, useTvBack } from "./hooks/useTvNavigation";
+
+export default function App() {
+  // Navigation & Settings State
+  const [activeTab, setActiveTab] = useState<NavTab>("home");
+
+  // Catalog State
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [continueWatching, setContinueWatching] = useState<WatchProgress[]>([]);
+  const [homeItems, setHomeItems] = useState<MediaCardType[]>([]);
+  const [watchingHeroItems, setWatchingHeroItems] = useState<MediaCardType[]>([]);
+  const [categoryItems, setCategoryItems] = useState<MediaCardType[]>([]);
+  const [categoryPage, setCategoryPage] = useState<number>(1);
+  const [activeSort, setActiveSort] = useState<string>("last");
+  const [activeGenre, setActiveGenre] = useState<string | null>(null);
+
+  // Modals State
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [selectedMediaForDetails, setSelectedMediaForDetails] = useState<MediaCardType | null>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [releaseNotifications, setReleaseNotifications] = useState<Bookmark[]>([]);
+  const [exitToast, setExitToast] = useState(false);
+  const lastBackPressRef = useRef<number>(0);
+
+  // Player State
+  const [activePlayerDetails, setActivePlayerDetails] = useState<MediaDetails | null>(null);
+
+  // Double-Back on Home screen exits the TV app cleanly (Tizen / Android TV standard UX)
+  const isHomeRoot =
+    activeTab === "home" &&
+    !isDetailsOpen &&
+    !isSearchOpen &&
+    !isSettingsOpen &&
+    !activePlayerDetails;
+
+  useTvBack(isHomeRoot, () => {
+    const now = Date.now();
+    if (now - lastBackPressRef.current < 2200) {
+      platform.exitApp();
+      window.close();
+    } else {
+      lastBackPressRef.current = now;
+      setExitToast(true);
+      setTimeout(() => setExitToast(false), 2200);
+    }
+  });
+
+  // Global TV D-Pad Spatial Navigation (stays active inside VideoPlayer OSD/drawers via data-tv-scope="modal")
+  useTvNavigation(false);
+  const [playerMode, setPlayerMode] = useState<PlayerMode>("full");
+  const [activeTranslatorId, setActiveTranslatorId] = useState<string | undefined>();
+  const [activeSeason, setActiveSeason] = useState<number | undefined>();
+  const [activeEpisode, setActiveEpisode] = useState<number | undefined>();
+  const [initialPositionSec, setInitialPositionSec] = useState<number>(0);
+
+  // Bookmarks check state for current media
+  const [isCurrentBookmarked, setIsCurrentBookmarked] = useState(false);
+  const [bookmarksRefreshKey, setBookmarksRefreshKey] = useState(0);
+
+  // Check pending ("В очікуванні") bookmarks for newly released streams on startup
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      try {
+        const released = await api.checkPendingBookmarkReleases();
+        if (released.length > 0) {
+          setReleaseNotifications(released);
+        }
+      } catch (err) {
+        console.warn("Pending bookmark release check error:", err);
+      }
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Global shortcut Ctrl+K / Cmd+K to open search anywhere, even when TopBar is hidden
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Load catalog for the active tab from the aggregated providers.
+  const loadCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    setCatalogError(null);
+    try {
+      if (activeTab === "home") {
+        const [homeList, watchingList] = await Promise.all([
+          api.getHomeCatalog().catch(() => [] as MediaCardType[]),
+          api.getHomeCatalog("watching").catch(() => [] as MediaCardType[]),
+        ]);
+        if (homeList.length === 0) {
+          setCatalogError(
+            "Не вдалося завантажити каталог з джерел. Перевірте підключення до мережі."
+          );
+        }
+        setHomeItems(homeList);
+        setWatchingHeroItems(watchingList);
+      } else if (activeTab !== "bookmarks") {
+        const catList = await api.getCategoryCatalog(
+          activeTab,
+          activeGenre || undefined,
+          activeSort !== "last" ? activeSort : undefined,
+          categoryPage
+        );
+        setCategoryItems(catList);
+      }
+    } catch (err) {
+      console.error("Failed to load catalog:", err);
+      setCatalogError(
+        "Не вдалося з'єднатися з джерелами. Будь ласка, перевірте з'єднання з мережею."
+      );
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, [activeTab, activeGenre, activeSort, categoryPage]);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinSplashDone(true), 2200);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Smoothly dismiss and remove persistent DOM #rdx-splash once animation finishes
+  useEffect(() => {
+    if (minSplashDone) {
+      const splash = document.getElementById("rdx-splash");
+      if (splash) {
+        splash.classList.add("rdx-splash-hide");
+        const cleanup = setTimeout(() => {
+          splash.remove();
+        }, 550);
+        return () => clearTimeout(cleanup);
+      }
+    }
+  }, [minSplashDone]);
+
+  // Load "Continue Watching" row
+  const refreshContinueWatching = useCallback(async () => {
+    try {
+      const items = await api.getContinueWatching(20);
+      setContinueWatching(items);
+    } catch (err) {
+      console.warn("Failed to load continue watching items:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshContinueWatching();
+  }, [refreshContinueWatching]);
+
+  // Handle Tab Switch (resets page and category filters)
+  const handleTabChange = useCallback((tab: NavTab) => {
+    if (tab === activeTab && categoryPage === 1 && activeGenre === null && activeSort === "last") {
+      return;
+    }
+    setActiveTab(tab);
+    setCategoryPage(1);
+    setActiveGenre(null);
+    setActiveSort("last");
+    setCategoryItems([]);
+  }, [activeTab, categoryPage, activeGenre, activeSort]);
+
+  // Filter & Sort Change Handlers
+  const handleSortChange = useCallback((sort: string) => {
+    if (sort === activeSort && categoryPage === 1) return;
+    setActiveSort(sort);
+    setCategoryPage(1);
+    setCategoryItems([]);
+  }, [activeSort, categoryPage]);
+
+  const handleGenreChange = useCallback((genre: string | null) => {
+    if (genre === activeGenre && categoryPage === 1) return;
+    setActiveGenre(genre);
+    setCategoryPage(1);
+    setCategoryItems([]);
+  }, [activeGenre, categoryPage]);
+
+  // Open Details Modal
+  const handleOpenDetails = useCallback(async (card: MediaCardType) => {
+    setSelectedMediaForDetails(card);
+    setIsDetailsOpen(true);
+    try {
+      const category = await api.isBookmarked(card.id);
+      setIsCurrentBookmarked(Boolean(category));
+    } catch {
+      setIsCurrentBookmarked(false);
+    }
+  }, []);
+
+  // Toggle Bookmark
+  const handleToggleBookmark = useCallback(async (bookmark: Bookmark) => {
+    try {
+      const added = await api.toggleBookmark(bookmark);
+      setIsCurrentBookmarked(added);
+      setBookmarksRefreshKey((k) => k + 1);
+    } catch (err) {
+      console.error("Failed to toggle bookmark:", err);
+    }
+  }, []);
+
+  // Start Playback
+  const handleStartPlayback = useCallback((
+    details: MediaDetails,
+    translatorId?: string,
+    season?: number,
+    episode?: number,
+    positionSec?: number
+  ) => {
+    setActivePlayerDetails(details);
+    setActiveTranslatorId(translatorId);
+    setActiveSeason(season);
+    setActiveEpisode(episode);
+    setInitialPositionSec(positionSec || 0);
+    setPlayerMode("full");
+  }, []);
+
+  // Handle in-player translator change for series
+  const handlePlayerTranslatorChange = async (tId: string) => {
+    setActiveTranslatorId(tId);
+    if (!activePlayerDetails) return;
+
+    if (activePlayerDetails.seasons && activePlayerDetails.seasons.length > 0) {
+      try {
+        const epData = await api.getEpisodes(
+          activePlayerDetails.id,
+          tId,
+          activePlayerDetails.url
+        );
+        const updatedDetails: MediaDetails = {
+          ...activePlayerDetails,
+          seasons: epData.seasons,
+          episodes: epData.episodes,
+          initial_streams: epData.stream_data || activePlayerDetails.initial_streams,
+        };
+        setActivePlayerDetails(updatedDetails);
+
+        // Check if currently activeSeason exists in new translator's seasons
+        const seasonExists = epData.seasons.some(
+          (s) => parseInt(s.id, 10) === activeSeason
+        );
+        if (!seasonExists && epData.seasons.length > 0) {
+          const firstSeasonNum = parseInt(epData.seasons[0].id, 10);
+          setActiveSeason(isNaN(firstSeasonNum) ? 1 : firstSeasonNum);
+          setActiveEpisode(1);
+          setInitialPositionSec(0);
+        }
+      } catch (err) {
+        console.error("Failed to update episodes on translator change:", err);
+      }
+    }
+  };
+
+  // 1-Click direct play from MediaCard
+  const handleDirectPlay = useCallback(async (card: MediaCardType) => {
+    try {
+      let details = await api.getMediaDetails(card.url);
+      let saved = details.id
+        ? await api.getWatchProgress(details.id).catch(() => null)
+        : null;
+      if (!saved && card.id && card.id !== details.id) {
+        saved = await api.getWatchProgress(card.id).catch(() => null);
+      }
+
+      const isSeries = Boolean(
+        (details.seasons && details.seasons.length > 0) || saved?.season
+      );
+      const translatorId =
+        saved?.translator_id ||
+        details.translators.find((t) => t.is_active)?.id ||
+        details.translators[0]?.id;
+
+      if (isSeries && translatorId) {
+        try {
+          const epData = await api.getEpisodes(details.id, translatorId, details.url);
+          if (epData.episodes && epData.episodes.length > 0) {
+            details = {
+              ...details,
+              seasons: epData.seasons.length > 0 ? epData.seasons : details.seasons,
+              episodes: epData.episodes,
+              initial_streams: epData.stream_data || details.initial_streams,
+            };
+          }
+        } catch (epErr) {
+          console.warn("Failed to fetch episodes for direct play translator:", epErr);
+        }
+      }
+
+      const season = isSeries ? saved?.season || 1 : undefined;
+      const episode = isSeries ? saved?.episode || 1 : undefined;
+      const pos = saved?.position_sec || 0;
+
+      handleStartPlayback(details, translatorId, season, episode, pos);
+    } catch (e) {
+      console.error("Direct play error:", e);
+      handleOpenDetails(card);
+    }
+  }, [handleStartPlayback, handleOpenDetails]);
+
+  // Resume from Continue Watching Card
+  const handleResumeContinueWatching = useCallback(async (item: WatchProgress) => {
+    try {
+      let details = await api.getMediaDetails(item.media_url);
+
+      const isSeries = Boolean(
+        (details.seasons && details.seasons.length > 0) || item.season
+      );
+      const targetTranslator =
+        item.translator_id ||
+        details.translators.find((t) => t.is_active)?.id ||
+        details.translators[0]?.id;
+
+      if (isSeries && targetTranslator) {
+        try {
+          const epData = await api.getEpisodes(details.id, targetTranslator, details.url);
+          if (epData.episodes && epData.episodes.length > 0) {
+            details = {
+              ...details,
+              seasons: epData.seasons.length > 0 ? epData.seasons : details.seasons,
+              episodes: epData.episodes,
+              initial_streams: epData.stream_data || details.initial_streams,
+            };
+          }
+        } catch (epErr) {
+          console.warn("Failed to fetch episodes for resumed translator:", epErr);
+        }
+      }
+
+      handleStartPlayback(
+        details,
+        targetTranslator,
+        item.season || undefined,
+        item.episode || undefined,
+        item.position_sec
+      );
+    } catch (e) {
+      console.error("Resume error:", e);
+    }
+  }, [handleStartPlayback]);
+
+  // Remove from Continue Watching
+  const handleRemoveContinueWatching = useCallback(async (mediaId: string) => {
+    try {
+      await api.deleteWatchProgress(mediaId);
+      setContinueWatching((prev) => prev.filter((p) => p.media_id !== mediaId));
+    } catch (e) {
+      console.error("Failed to delete watch progress:", e);
+    }
+  }, []);
+
+  // Memoized Hero Banner items from "Зараз дивляться" (Top-10 trending hits)
+  const featuredHeroItems = useMemo(() => {
+    const source = watchingHeroItems.length > 0 ? watchingHeroItems : homeItems;
+    if (source.length === 0) return [];
+
+    const valid = source.filter(
+      (item) => item.title && item.poster && !item.poster.includes("placeholder")
+    );
+
+    const selected: MediaCardType[] = [];
+    const seen = new Set<string>();
+
+    for (const item of valid) {
+      const key = item.id || item.url;
+      if (!seen.has(key)) {
+        seen.add(key);
+        selected.push(item);
+      }
+      if (selected.length >= 10) break;
+    }
+
+    return selected.length > 0 ? selected : valid.slice(0, 10);
+  }, [watchingHeroItems, homeItems]);
+
+  const trendingHomeItems = useMemo(() => homeItems.slice(0, 18), [homeItems]);
+  const filmsHomeItems = useMemo(
+    () =>
+      homeItems
+        .filter(
+          (i) =>
+            !i.series_info &&
+            !i.entity_type?.toLowerCase().includes("series") &&
+            !i.entity_type?.toLowerCase().includes("аніме")
+        )
+        .slice(0, 18),
+    [homeItems]
+  );
+  const seriesHomeItems = useMemo(
+    () =>
+      homeItems
+        .filter(
+          (i) =>
+            i.series_info ||
+            i.entity_type?.toLowerCase().includes("series") ||
+            i.entity_type?.toLowerCase().includes("серіал")
+        )
+        .slice(0, 18),
+    [homeItems]
+  );
+  const cartoonsHomeItems = useMemo(
+    () =>
+      homeItems
+        .filter(
+          (i) =>
+            i.entity_type?.toLowerCase().includes("cartoon") ||
+            i.entity_type?.toLowerCase().includes("anime") ||
+            i.entity_type?.toLowerCase().includes("мульт") ||
+            i.entity_type?.toLowerCase().includes("аніме")
+        )
+        .slice(0, 18),
+    [homeItems]
+  );
+  const handleMoreFilms = useCallback(() => handleTabChange("films"), [handleTabChange]);
+  const handleMoreSeries = useCallback(() => handleTabChange("series"), [handleTabChange]);
+  const handleMoreCartoons = useCallback(() => handleTabChange("cartoons"), [handleTabChange]);
+
+  const isBackgroundHidden = isDetailsOpen || Boolean(activePlayerDetails && playerMode === "full");
+
+  // Close Video Player
+  const handleClosePlayer = useCallback(() => {
+    setActivePlayerDetails(null);
+    refreshContinueWatching();
+  }, [refreshContinueWatching]);
+
+  return (
+    <div
+      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
+        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
+      }`}
+    >
+      {/* Top Android TV Navigation Bar */}
+      {!isBackgroundHidden && (
+        <TopBar
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          onOpenSearch={() => setIsSearchOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
+
+      {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
+      <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+        {activeTab === "bookmarks" ? (
+          <BookmarksView
+            onSelectMedia={handleOpenDetails}
+            onPlayDirect={handleDirectPlay}
+            refreshKey={`${bookmarksRefreshKey}-${isDetailsOpen}`}
+          />
+        ) : catalogError ? (
+          <div className="flex-1 flex flex-col items-center justify-center py-32 px-6 text-center space-y-4">
+            <div className="w-16 h-16 rounded-3xl bg-rose-950/40 border border-rose-500/30 flex items-center justify-center text-rose-500">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-white">Помилка завантаження</h3>
+            <p className="text-xs text-zinc-400 max-w-md">{catalogError}</p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                onClick={loadCatalog}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition-colors cursor-pointer shadow-lg shadow-rose-950/50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Спробувати знову</span>
+              </button>
+              <button
+                onClick={() => setIsSettingsOpen(true)}
+                className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/10 transition-colors cursor-pointer"
+              >
+                Налаштування джерел
+              </button>
+            </div>
+          </div>
+        ) : activeTab === "home" ? (
+          loadingCatalog && trendingHomeItems.length === 0 ? (
+            <>
+              {/* Hero Banner Skeleton */}
+              <div
+                data-testid="hero-skeleton"
+                className="w-full h-[52vh] min-h-[380px] max-h-[560px] bg-zinc-950 relative overflow-hidden flex items-end pb-12 px-[clamp(1.25rem,4vw,4rem)]"
+              >
+                <div className="absolute inset-0 bg-gradient-to-tr from-zinc-950 via-zinc-900/40 to-zinc-950" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent" />
+                <div className="relative z-10 w-full max-w-2xl space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-6 w-20 rounded-lg bg-zinc-800/80 animate-pulse" />
+                    <div className="h-6 w-28 rounded-lg bg-zinc-800/60 animate-pulse" />
+                    <div className="h-6 w-16 rounded-lg bg-zinc-800/60 animate-pulse" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="h-10 w-3/4 rounded-xl bg-zinc-800/90 animate-pulse" />
+                    <div className="h-6 w-1/2 rounded-lg bg-zinc-800/60 animate-pulse" />
+                  </div>
+                  <div className="space-y-1.5 pt-1">
+                    <div className="h-3.5 w-full max-w-lg rounded-md bg-zinc-800/50 animate-pulse" />
+                    <div className="h-3.5 w-4/5 max-w-md rounded-md bg-zinc-800/50 animate-pulse" />
+                  </div>
+                  <div className="flex items-center gap-3 pt-3">
+                    <div className="h-12 w-44 rounded-2xl bg-rose-600/30 border border-rose-500/20 animate-pulse" />
+                    <div className="h-12 w-36 rounded-2xl bg-zinc-800/80 border border-white/5 animate-pulse" />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Skeleton Swimlane Rows */}
+              <div className="space-y-4">
+                <Swimlane
+                  title="Завантаження..."
+                  items={[]}
+                  loading={true}
+                  onSelectCard={() => {}}
+                />
+                <Swimlane
+                  title="Завантаження..."
+                  items={[]}
+                  loading={true}
+                  onSelectCard={() => {}}
+                />
+                <Swimlane
+                  title="Завантаження..."
+                  items={[]}
+                  loading={true}
+                  onSelectCard={() => {}}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Ambient Hero Banner Carousel */}
+              <HeroBanner
+                items={featuredHeroItems}
+                onPlay={handleDirectPlay}
+                onOpenDetails={handleOpenDetails}
+              />
+
+              {/* Special "Продовжити перегляд" Swimlane */}
+              {continueWatching.length > 0 && (
+                <ContinueWatchingSwimlane
+                  items={continueWatching}
+                  onResume={handleResumeContinueWatching}
+                  onRemove={handleRemoveContinueWatching}
+                  onOpenDetails={handleOpenDetails}
+                />
+              )}
+
+              {/* Swimlanes for Home Rows */}
+              <div className="space-y-4">
+                <Swimlane
+                  title="Популярне та оновлення"
+                  badge="Сьогодні"
+                  items={trendingHomeItems}
+                  onSelectCard={handleOpenDetails}
+                  onPlayDirect={handleDirectPlay}
+                />
+
+                {/* Categorized Swimlanes (Off-screen rows deferred via content-visibility: auto) */}
+                <Swimlane
+                  title="Фільми"
+                  subtitle="Кращі кінопрем'єри"
+                  items={filmsHomeItems}
+                  onSelectCard={handleOpenDetails}
+                  onPlayDirect={handleDirectPlay}
+                  onMoreClick={handleMoreFilms}
+                  className="cv-auto"
+                />
+
+                <Swimlane
+                  title="Серіали"
+                  subtitle="Популярні багатосерійні шоу"
+                  items={seriesHomeItems}
+                  onSelectCard={handleOpenDetails}
+                  onPlayDirect={handleDirectPlay}
+                  onMoreClick={handleMoreSeries}
+                  className="cv-auto"
+                />
+
+                <Swimlane
+                  title="Мультфільми та Аніме"
+                  items={cartoonsHomeItems}
+                  onSelectCard={handleOpenDetails}
+                  onPlayDirect={handleDirectPlay}
+                  onMoreClick={handleMoreCartoons}
+                  className="cv-auto"
+                />
+              </div>
+            </>
+          )
+        ) : (
+          /* Category Grid View (Films / Series / Cartoons / Anime / New) */
+          <div className="w-full px-[clamp(1.25rem,4vw,4rem)] py-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight capitalize">
+                {activeTab === "films"
+                  ? "Фільми"
+                  : activeTab === "series"
+                  ? "Серіали"
+                  : activeTab === "cartoons"
+                  ? "Мультфільми"
+                  : activeTab === "animation"
+                  ? "Аніме"
+                  : activeGenre === "films"
+                  ? "Новинки: Фільми"
+                  : activeGenre === "series"
+                  ? "Новинки: Серіали"
+                  : activeGenre === "cartoons"
+                  ? "Новинки: Мультфільми"
+                  : activeGenre === "animation"
+                  ? "Новинки: Аніме"
+                  : "Новинки кіно"}
+              </h1>
+              <div className="flex items-center gap-2 self-start sm:self-auto" data-tv-row>
+                <button
+                  data-tv-focusable
+                  disabled={categoryPage <= 1}
+                  onClick={() => {
+                    playButtonClickSound();
+                    setCategoryItems([]);
+                    setCategoryPage((p) => Math.max(1, p - 1));
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs font-semibold text-zinc-300 disabled:opacity-40 hover:text-white transition-colors cursor-pointer"
+                >
+                  Попередня
+                </button>
+                <span className="text-xs font-mono text-zinc-400">
+                  Сторінка {categoryPage}
+                </span>
+                <button
+                  data-tv-focusable
+                  onClick={() => {
+                    playButtonClickSound();
+                    setCategoryItems([]);
+                    setCategoryPage((p) => p + 1);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  Наступна
+                </button>
+              </div>
+            </div>
+
+            {/* Category Filters & Genres Bar */}
+            <CategoryFilterBar
+              category={activeTab}
+              activeSort={activeSort}
+              onSortChange={handleSortChange}
+              activeGenre={activeGenre}
+              onGenreChange={handleGenreChange}
+            />
+
+            {loadingCatalog && categoryItems.length === 0 ? (
+              <div
+                data-testid="category-skeleton-grid"
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5"
+              >
+                {Array.from({ length: 12 }).map((_, idx) => (
+                  <div key={idx} className="space-y-2.5">
+                    <div className="aspect-[2/3] rounded-2xl bg-zinc-900/80 border border-white/5 animate-pulse bg-gradient-to-tr from-zinc-900 via-zinc-800/60 to-zinc-900" />
+                    <div className="h-3.5 w-3/4 rounded-md bg-zinc-800/80 animate-pulse" />
+                    <div className="h-2.5 w-1/2 rounded-md bg-zinc-900/80 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : categoryItems.length === 0 ? (
+              <div className="py-24 text-center space-y-2">
+                <p className="text-zinc-300 font-semibold text-base">Нічого не знайдено</p>
+                <p className="text-zinc-500 text-xs max-w-sm mx-auto">
+                  За обраним фільтром або жанром немає елементів. Спробуйте змінити сортування або скинути жанр.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(185px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-5">
+                  {categoryItems.map((card) => (
+                    <MediaCard
+                      key={card.id || card.url}
+                      card={card}
+                      onSelect={handleOpenDetails}
+                      onPlayDirect={handleDirectPlay}
+                    />
+                  ))}
+                </div>
+                {/* Bottom Pagination Bar for effortless TV D-pad browsing */}
+                <div className="flex items-center justify-center gap-4 pt-6 pb-4" data-tv-row>
+                  <button
+                    data-tv-focusable
+                    disabled={categoryPage <= 1}
+                    onClick={() => {
+                      playButtonClickSound();
+                      setCategoryItems([]);
+                      setCategoryPage((p) => Math.max(1, p - 1));
+                      window.scrollTo({ top: 0, behavior: "auto" });
+                    }}
+                    className="px-6 py-3 rounded-2xl bg-zinc-900 border border-white/10 text-sm font-bold text-zinc-200 disabled:opacity-40 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
+                  >
+                    ← Попередня сторінка
+                  </button>
+                  <span className="text-sm font-mono text-zinc-400">
+                    Сторінка {categoryPage}
+                  </span>
+                  <button
+                    data-tv-focusable
+                    onClick={() => {
+                      playButtonClickSound();
+                      setCategoryItems([]);
+                      setCategoryPage((p) => p + 1);
+                      window.scrollTo({ top: 0, behavior: "auto" });
+                    }}
+                    className="px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white shadow-lg transition-colors cursor-pointer"
+                  >
+                    Наступна сторінка →
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Media Details Modal (hidden while VideoPlayer is active so it never overlaps native video or steals Back) */}
+      <MediaDetailsModal
+        media={selectedMediaForDetails}
+        isOpen={isDetailsOpen && !activePlayerDetails}
+        onClose={() => setIsDetailsOpen(false)}
+        onPlay={handleStartPlayback}
+        isBookmarked={isCurrentBookmarked}
+        onToggleBookmark={handleToggleBookmark}
+        onSelectMedia={handleOpenDetails}
+      />
+
+      {/* Spotlight Search Modal */}
+      <SearchModal
+        isOpen={isSearchOpen && !activePlayerDetails}
+        onClose={() => setIsSearchOpen(false)}
+        onSelectMedia={handleOpenDetails}
+      />
+
+      {/* Settings Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen && !activePlayerDetails}
+        onClose={() => setIsSettingsOpen(false)}
+      />
+
+      {/* Custom Cinema Video Player */}
+      {activePlayerDetails && (
+        <VideoPlayer
+          details={activePlayerDetails}
+          initialStreams={activePlayerDetails.initial_streams}
+          activeTranslatorId={activeTranslatorId}
+          activeSeason={activeSeason}
+          activeEpisode={activeEpisode}
+          initialPositionSec={initialPositionSec}
+          mode={playerMode}
+          onModeChange={setPlayerMode}
+          onClose={handleClosePlayer}
+          onEpisodeChange={(season, episode) => {
+            setActiveSeason(season);
+            setActiveEpisode(episode);
+            setInitialPositionSec(0);
+          }}
+          onTranslatorChange={handlePlayerTranslatorChange}
+        />
+      )}
+
+      {/* Double-Back Exit Toast */}
+      {exitToast && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-zinc-900/95 border border-white/15 text-sm font-semibold text-white shadow-2xl pointer-events-none">
+          Натисніть «Назад» ще раз для виходу
+        </div>
+      )}
+
+      {/* Release Notifications Toast Stack (for bookmarked titles that left "В очікуванні") */}
+      {releaseNotifications.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+          {releaseNotifications.map((bm) => (
+            <div
+              key={bm.media_id}
+              className="pointer-events-auto flex items-center gap-3.5 p-3.5 rounded-2xl bg-zinc-900/95 border border-emerald-500/40 shadow-2xl shadow-black/70 backdrop-blur-xl"
+            >
+              {bm.poster_url && (
+                <img
+                  src={bm.poster_url}
+                  alt={bm.title}
+                  className="w-11 h-16 object-cover rounded-lg border border-white/10 shrink-0"
+                />
+              )}
+              <button
+                data-tv-focusable
+                className="flex-1 min-w-0 text-left focus:outline-none focus:ring-2 focus:ring-emerald-400 rounded-lg p-1 cursor-pointer"
+                onClick={() => {
+                  handleOpenDetails({
+                    id: bm.media_id,
+                    url: bm.media_url,
+                    title: bm.title,
+                    poster: bm.poster_url,
+                    entity_type: bm.media_type,
+                    series_info: null,
+                    misc_info: bm.year_info || "",
+                    rating: bm.rating,
+                  });
+                  setReleaseNotifications((prev) =>
+                    prev.filter((item) => item.media_id !== bm.media_id)
+                  );
+                }}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  Вийшло на сайті!
+                </p>
+                <p className="text-sm font-bold text-white truncate">{bm.title}</p>
+                <p className="text-xs text-zinc-400">
+                  З&apos;явився плеєр — натисніть, щоб відкрити
+                </p>
+              </button>
+              <button
+                data-tv-focusable
+                onClick={() =>
+                  setReleaseNotifications((prev) =>
+                    prev.filter((item) => item.media_id !== bm.media_id)
+                  )
+                }
+                title="Закрити"
+                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-rose-500 transition-colors cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

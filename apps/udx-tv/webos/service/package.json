@@ -1,0 +1,9 @@
+{
+  "name": "com.udx.tv.service",
+  "version": "0.1.0",
+  "main": "index.js",
+  "private": true,
+  "dependencies": {
+    "webos-service": "^0.1.0"
+  }
+}

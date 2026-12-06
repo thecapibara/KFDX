@@ -1,0 +1,9 @@
+{
+  "id": "com.udx.tv.service",
+  "description": "UDX-TV local DoH & HTTP service for LG webOS",
+  "services": [
+    {
+      "name": "com.udx.tv.service"
+    }
+  ]
+}
