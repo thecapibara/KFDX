@@ -66,9 +66,8 @@ jobs:
 
       - name: Install frontend dependencies & sync Android assets
         run: |
-          cd "$APP_DIR"
           npm ci
-          npm run build:android-assets
+          npm --workspace="$APP_DIR" run build:android-assets
 
       - name: Prepare signing keystore
         run: |
@@ -150,10 +149,8 @@ jobs:
 
       - name: Build Tizen bundle
         run: |
-          cd "$APP_DIR"
           npm ci
-          npm run build:tizen
-          cd "$GITHUB_WORKSPACE"
+          npm --workspace="$APP_DIR" run build:tizen
           mkdir -p artifacts
           (cd "$APP_DIR/dist-tizen" && zip -r "$GITHUB_WORKSPACE/artifacts/${TIZEN_NAME}-tizen.wgt" .)
           (cd "$APP_DIR/dist-tizen" && zip -r "$GITHUB_WORKSPACE/artifacts/${TIZEN_NAME}-tizen-dist.zip" .)
@@ -182,10 +179,8 @@ jobs:
 
       - name: Build & Package LG webOS IPK
         run: |
-          cd "$APP_DIR"
           npm ci
-          npm run build:webos
-          cd "$GITHUB_WORKSPACE"
+          npm --workspace="$APP_DIR" run build:webos
           mkdir -p artifacts
           npm install -g @webos-tools/cli
           ares-package --no-minify "$APP_DIR/dist-webos" "$APP_DIR/webos/service" -o artifacts/
