@@ -3,8 +3,9 @@
 Unified monorepo for the **KinoForge** family of Ukrainian streaming clients:
 RDX, RDX-TV, UDX and UDX-TV.
 
-> **Status: Phase 2 — RDX-TV imported.**
-> RDX-TV now lives in `apps/rdx-tv` with its full history and version `2.0.3`.
+> **Status: Phase 3 — shared TV shell & core extracted.**
+> `RDX-TV` (`2.0.3`) now lives in `apps/rdx-tv` and consumes `@kfdx/tv-core` and
+> `@kfdx/tv-shell` via npm workspaces. Next up: Phase 4 (`UDX-TV` import).
 > The other apps remain in their original repositories; nothing is archived and
 > every app keeps its current version and release tags.
 

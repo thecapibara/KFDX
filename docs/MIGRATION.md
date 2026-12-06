@@ -23,19 +23,19 @@ Principles:
 - [x] `LICENSE`, docs (architecture, migration, versioning, CI).
 - [x] Workspace CI (`ci.yml`), reusable TV build workflow, Dependabot, templates.
 
-### Phase 2 — import RDX-TV (current)
+### Phase 2 — import RDX-TV
 - [x] Import `thecapibara/RDX-TV` into `apps/rdx-tv` with history.
 - [x] Preserve version `2.0.3`.
-- [ ] Tag `rdx-tv-v2.0.3`.
-- [ ] Build and release from KFDX; verify APK/Tizen/webOS artifacts.
+- [x] Verify Android TV APK, Tizen WGT and webOS IPK builds from KFDX.
+- [ ] Tag `rdx-tv-v2.0.3` and publish release (deferred until migration completes).
 - [x] Old `RDX-TV` repo left untouched (no banner, no edits — per request).
 
-### Phase 3 — extract the shared TV shell
-- [ ] Move shared UI/hooks/platform/packaging into `packages/tv-shell`.
-- [ ] Move http/playerjs/dedup/fuzzy/tmdb/crypto into `packages/tv-core`.
-- [ ] `rdx-tv` consumes the packages; builds and releases still green.
+### Phase 3 — extract the shared TV shell (done)
+- [x] Move shared UI/hooks/platform into `packages/tv-shell`.
+- [x] Move shared TV types, Anubis PoW solver and TMDB helpers into `packages/tv-core`.
+- [x] `rdx-tv` consumes `@kfdx/tv-core` and `@kfdx/tv-shell` via npm workspaces; builds still green.
 
-### Phase 4 — import UDX-TV
+### Phase 4 — import UDX-TV (next)
 - [ ] Import `thecapibara/UDX-TV` into `apps/udx-tv` with history.
 - [ ] Preserve version `0.1.0`; tag `udx-tv-v0.1.0`.
 - [ ] Replace the duplicated shell with `packages/tv-shell` + `tv-core`.
