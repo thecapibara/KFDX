@@ -94,6 +94,14 @@ jobs:
           projectPath: apps/${{ inputs.app_dir }}
           args: ${{ matrix.args }}
 
+      - name: Extract clean release version
+        id: meta
+        if: "startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))"
+        shell: bash
+        env:
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+        run: echo "version=${GITHUB_REF_NAME#${TAG_PREFIX}}" >> "$GITHUB_OUTPUT"
+
       - name: Build & Publish Tauri Release
         if: "startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))"
         uses: tauri-apps/tauri-action@v0
@@ -104,7 +112,7 @@ jobs:
         with:
           projectPath: apps/${{ inputs.app_dir }}
           tagName: ${{ github.ref_name }}
-          releaseName: '${{ inputs.app_name }} ${{ github.ref_name }}'
+          releaseName: '${{ inputs.app_name }} ${{ steps.meta.outputs.version }}'
           releaseBody: 'See the assets to download and install this version.'
           releaseDraft: false
           prerelease: false

@@ -216,8 +216,15 @@ jobs:
           name: ${{ inputs.app_name }}-webos-ipk
           path: release-assets
 
+      - name: Extract clean release version
+        id: meta
+        env:
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+        run: echo "version=${GITHUB_REF_NAME#${TAG_PREFIX}}" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: '${{ inputs.app_name }} ${{ steps.meta.outputs.version }}'
           files: release-assets/*
           generate_release_notes: true
