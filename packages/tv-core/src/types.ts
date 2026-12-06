@@ -206,3 +206,32 @@ export interface EpisodesData {
   episodes: EpisodeTab[];
   stream_data: StreamData | null;
 }
+
+/** Map of `"{translator_id}|{season}|{episode}"` -> playable stream. */
+export type StreamsMap = Record<string, StreamData>;
+
+/** Lazy episode payloads (e.g. `page|{tabIndex}|{url}`) resolved on demand. */
+export type LazyMap = Record<string, string>;
+
+export interface ProviderDetailsResult {
+  details: MediaDetails;
+  streams: StreamsMap;
+  lazy: LazyMap;
+}
+
+export interface Provider {
+  readonly name: string;
+  readonly baseUrl: string;
+  matches(url: string): boolean;
+  getCatalog(category: string, genre?: string, filter?: string, page?: number): Promise<MediaCard[]>;
+  searchMedia(query: string): Promise<MediaCard[]>;
+  searchAutocomplete(query: string): Promise<SearchItem[]>;
+  getDetailsWithStreams(url: string): Promise<ProviderDetailsResult>;
+  resolveLazy?(payload: string, refererUrl: string): Promise<StreamData>;
+}
+
+export interface ProviderEpisodes {
+  seasons: EpisodesData["seasons"];
+  episodes: EpisodesData["episodes"];
+  streamData: StreamData | null;
+}

@@ -1,3 +1,5 @@
+import type { MediaCard } from "./types";
+
 export interface TmdbMatch {
   id: number;
   mediaType: "movie" | "tv";
@@ -155,4 +157,76 @@ export async function fetchTmdbRecommendationCandidates(
   }
 
   return recs;
+}
+
+export const getBackdrop = getTmdbBackdrop;
+
+/** Title suggestions from TMDB for the fuzzy typo-correction pass. */
+export async function suggestTitlesForQuery(query: string): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(query)}&include_adult=false&language=uk-UA`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{ title?: string; name?: string }>;
+    };
+    return (data.results || [])
+      .map((r) => (r.title || r.name || "").trim())
+      .filter(Boolean)
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+export async function getTmdbRecommendations(
+  title: string,
+  origTitle: string | undefined,
+  year: string | undefined,
+  mediaType: "movie" | "tv" | undefined,
+  excludeId: string | undefined,
+  search: (q: string) => Promise<MediaCard[]>
+): Promise<MediaCard[]> {
+  const recs = await fetchTmdbRecommendationCandidates(title, origTitle, year, mediaType, 10);
+  if (recs.length === 0) return [];
+
+  const limited = recs.slice(0, 6);
+  const settled: (MediaCard | null)[] = new Array(limited.length).fill(null);
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(2, limited.length) }, async () => {
+    while (nextIdx < limited.length) {
+      const idx = nextIdx++;
+      const rec = limited[idx];
+      let results = await search(rec.title).catch(() => []);
+      if (results.length === 0 && rec.origTitle) {
+        results = await search(rec.origTitle).catch(() => []);
+      }
+      settled[idx] =
+        results.find((card) => {
+          if (excludeId && card.id === excludeId) return false;
+          if (mediaType) {
+            const isSeries =
+              card.entity_type.toLowerCase().includes("сериал") ||
+              card.entity_type.toLowerCase().includes("серіал") ||
+              card.url.includes("/series/");
+            if (mediaType === "tv" && !isSeries) return false;
+            if (mediaType === "movie" && isSeries) return false;
+          }
+          if (rec.year && card.misc_info.includes(rec.year)) return true;
+          return true;
+        }) || null;
+    }
+  });
+  await Promise.all(workers);
+
+  const out: MediaCard[] = [];
+  const usedIds = new Set<string>();
+  for (const c of settled) {
+    if (c && !usedIds.has(c.id)) {
+      usedIds.add(c.id);
+      out.push(c);
+    }
+  }
+  return out;
 }
