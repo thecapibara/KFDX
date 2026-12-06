@@ -3,10 +3,11 @@
 Unified monorepo for the **KinoForge** family of Ukrainian streaming clients:
 RDX, RDX-TV, UDX and UDX-TV.
 
-> **Status: Phase 3 — shared TV shell & core extracted.**
-> `RDX-TV` (`2.0.3`) now lives in `apps/rdx-tv` and consumes `@kfdx/tv-core` and
-> `@kfdx/tv-shell` via npm workspaces. Next up: Phase 4 (`UDX-TV` import).
-> The other apps remain in their original repositories; nothing is archived and
+> **Status: Phase 4 — UDX-TV imported & wired to shared shell.**
+> Both TV apps (`RDX-TV` `2.0.3` in `apps/rdx-tv` and `UDX-TV` `0.1.0` in `apps/udx-tv`)
+> now live in KFDX and consume `@kfdx/tv-core` and `@kfdx/tv-shell`.
+> Next up: Phase 5 (desktop pair `RDX` + `UDX`).
+> The desktop apps remain in their original repositories; nothing is archived and
 > every app keeps its current version and release tags.
 
 The name continues the original **RDX = Rezka Desktop Xperience**; now that the
@@ -19,7 +20,7 @@ family also covers TVs, “Desktop” becomes **Digital**.
 | **RDX** | Desktop (Tauri) | HDRezka | `1.5.2` | [thecapibara/RDX](https://github.com/thecapibara/RDX) | planned (Phase 5) |
 | **RDX-TV** | Android TV · Tizen · webOS | HDRezka | `2.0.3` | [thecapibara/RDX-TV](https://github.com/thecapibara/RDX-TV) | imported (Phase 2) |
 | **UDX** | Desktop (Tauri) | Eneyida · UASerials · UAFLIX · AniTube | `1.3.0` | [thecapibara/UDX](https://github.com/thecapibara/UDX) | planned (Phase 5) |
-| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | `0.1.0` | [thecapibara/UDX-TV](https://github.com/thecapibara/UDX-TV) | Phase 4 |
+| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | `0.1.0` | [thecapibara/UDX-TV](https://github.com/thecapibara/UDX-TV) | imported (Phase 4) |
 
 ## Target layout
 

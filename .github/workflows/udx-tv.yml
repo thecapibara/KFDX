@@ -1,0 +1,25 @@
+name: UDX-TV
+
+on:
+  push:
+    tags:
+      - 'udx-tv-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/tv-build.yml
+    with:
+      app_dir: udx-tv
+      app_name: UDX-TV
+      apk_prefix: UDX-TV
+      tizen_name: UDX-TV
+      tag_prefix: udx-tv-v
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.UDX_TV_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.UDX_TV_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.UDX_TV_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.UDX_TV_KEY_PASSWORD }}

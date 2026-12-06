@@ -35,13 +35,15 @@ Principles:
 - [x] Move shared TV types, Anubis PoW solver and TMDB helpers into `packages/tv-core`.
 - [x] `rdx-tv` consumes `@kfdx/tv-core` and `@kfdx/tv-shell` via npm workspaces; builds still green.
 
-### Phase 4 — import UDX-TV (next)
-- [ ] Import `thecapibara/UDX-TV` into `apps/udx-tv` with history.
-- [ ] Preserve version `0.1.0`; tag `udx-tv-v0.1.0`.
-- [ ] Replace the duplicated shell with `packages/tv-shell` + `tv-core`.
-- [ ] Old `UDX-TV` repo left untouched (no banner, no edits).
+### Phase 4 — import UDX-TV (done)
+- [x] Import `thecapibara/UDX-TV` into `apps/udx-tv` with history.
+- [x] Preserve version `0.1.0`.
+- [x] Replace the duplicated shell with `@kfdx/tv-shell` + `@kfdx/tv-core`.
+- [x] Wire `.github/workflows/udx-tv.yml` to `tv-build.yml`.
+- [ ] Tag `udx-tv-v0.1.0` and publish release (deferred until migration completes).
+- [x] Old `UDX-TV` repo left untouched (no banner, no edits).
 
-### Phase 5 — import desktop apps
+### Phase 5 — import desktop apps (next)
 - [ ] Import `thecapibara/RDX` into `apps/rdx-desktop` (version `1.5.2`).
 - [ ] Import `thecapibara/UDX` into `apps/udx-desktop` (version `1.3.0`).
 - [ ] Create the Cargo workspace and shared crates; keep parsers per app.
