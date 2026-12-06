@@ -1,0 +1,12 @@
+name: ✨ Feature Request
+description: Suggest a new feature or RDX Labs enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature idea
+      description: Describe the feature and how it improves the RDX experience.
+    validations:
+      required: true
