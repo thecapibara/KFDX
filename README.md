@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner.jpg" width="100%" alt="KFDX — KinoForge Digital Experience" />
+  <img src="assets/banner.jpg" width="100%" alt="KFDX — KinoForge Digital Xperience" />
 </p>
 
 <p align="center">
