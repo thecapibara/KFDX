@@ -32,8 +32,6 @@ pub struct RemotePlaybackState {
     #[serde(default)]
     pub labs_auto_loudness: bool,
     #[serde(default)]
-    pub labs_crossfeed: bool,
-    #[serde(default)]
     pub labs_frame_boost: bool,
 }
 
@@ -387,7 +385,7 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
   .vol-row{display:flex;align-items:center;gap:12px}
   .vol-btn{width:46px;height:44px;border-radius:14px;font-size:18px;flex-shrink:0}
   .eq-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
-  .labs-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+  .labs-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
   .eq-btn{height:38px;font-size:11px;border-radius:12px;padding:0 4px}
   .eq-btn.active{background:rgba(225,29,72,.28);border-color:#f43f5e;color:#fff}
   .btn-intro{height:48px;font-size:13px;border-radius:16px;background:rgba(225,29,72,.22);border-color:rgba(244,63,94,.55);color:#fecdd3;width:100%}
@@ -449,7 +447,6 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
     <div class="labs-row">
       <button class="eq-btn" id="labAmbi" onclick="cmd('toggle_labs', null, 'ambilight')">Ambilight</button>
       <button class="eq-btn" id="labRms" onclick="cmd('toggle_labs', null, 'auto_loudness')">Auto-RMS</button>
-      <button class="eq-btn" id="labCross" onclick="cmd('toggle_labs', null, 'crossfeed')">Crossfeed</button>
       <button class="eq-btn" id="labBoost" onclick="cmd('toggle_labs', null, 'frame_boost')">60 FPS</button>
     </div>
   </div>
@@ -517,7 +514,6 @@ async function poll() {
     $('skipIntroBtn').style.display = s.can_skip_intro ? 'block' : 'none';
     $('labAmbi').classList.toggle('active', !!s.labs_ambilight);
     $('labRms').classList.toggle('active', !!s.labs_auto_loudness);
-    $('labCross').classList.toggle('active', !!s.labs_crossfeed);
     $('labBoost').classList.toggle('active', !!s.labs_frame_boost);
     const rate = s.playback_rate || 1;
     document.querySelectorAll('.spd-btn').forEach(b => {

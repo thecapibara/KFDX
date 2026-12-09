@@ -44,7 +44,6 @@ export interface RemotePlaybackState {
   can_skip_intro?: boolean;
   labs_ambilight?: boolean;
   labs_auto_loudness?: boolean;
-  labs_crossfeed?: boolean;
   labs_frame_boost?: boolean;
 }
 

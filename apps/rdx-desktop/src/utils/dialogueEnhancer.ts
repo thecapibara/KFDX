@@ -139,11 +139,6 @@ interface VideoAudioGraph {
   makeupGain: GainNode;
   analyser: AnalyserNode;
   loudnessGain: GainNode;
-  directGainL: GainNode;
-  directGainR: GainNode;
-  crossGainL: GainNode;
-  crossGainR: GainNode;
-  crossfeedOut: ChannelMergerNode;
   outputGate: GainNode;
   mode: "bypass" | "enhanced";
   activePreset: AudioPreset;
@@ -371,33 +366,6 @@ function getOrCreateGraph(
     const loudnessGain = ctx.createGain();
     loudnessGain.gain.value = 1.0;
 
-    // BS2B-style Headphone Crossfeed matrix (0.26ms interaural delay + 700Hz head-shadow LPF)
-    const splitter = ctx.createChannelSplitter(2);
-    const directGainL = ctx.createGain();
-    const directGainR = ctx.createGain();
-    directGainL.gain.value = 1.0;
-    directGainR.gain.value = 1.0;
-
-    const crossLpfL = ctx.createBiquadFilter();
-    crossLpfL.type = "lowpass";
-    crossLpfL.frequency.value = 700;
-    crossLpfL.Q.value = 0.707;
-    const crossDelayL = ctx.createDelay(0.01);
-    crossDelayL.delayTime.value = 0.00026;
-    const crossGainL = ctx.createGain();
-    crossGainL.gain.value = 0.0;
-
-    const crossLpfR = ctx.createBiquadFilter();
-    crossLpfR.type = "lowpass";
-    crossLpfR.frequency.value = 700;
-    crossLpfR.Q.value = 0.707;
-    const crossDelayR = ctx.createDelay(0.01);
-    crossDelayR.delayTime.value = 0.00026;
-    const crossGainR = ctx.createGain();
-    crossGainR.gain.value = 0.0;
-
-    const crossfeedOut = ctx.createChannelMerger(2);
-
     const outputGate = ctx.createGain();
     outputGate.gain.value = video.paused ? 0 : 1;
 
@@ -488,21 +456,6 @@ function getOrCreateGraph(
     compressor.connect(makeupGain);
     makeupGain.connect(analyser);
     analyser.connect(loudnessGain);
-    loudnessGain.connect(splitter);
-    // Direct L->L, R->R
-    splitter.connect(directGainL, 0);
-    directGainL.connect(crossfeedOut, 0, 0);
-    splitter.connect(directGainR, 1);
-    directGainR.connect(crossfeedOut, 0, 1);
-    // Crossfeed L->R and R->L
-    splitter.connect(crossLpfL, 0);
-    crossLpfL.connect(crossDelayL);
-    crossDelayL.connect(crossGainL);
-    crossGainL.connect(crossfeedOut, 0, 1);
-    splitter.connect(crossLpfR, 1);
-    crossLpfR.connect(crossDelayR);
-    crossDelayR.connect(crossGainR);
-    crossGainR.connect(crossfeedOut, 0, 0);
 
     source.connect(outputGate);
     outputGate.connect(ctx.destination);
@@ -518,11 +471,6 @@ function getOrCreateGraph(
       makeupGain,
       analyser,
       loudnessGain,
-      directGainL,
-      directGainR,
-      crossGainL,
-      crossGainR,
-      crossfeedOut,
       outputGate,
       mode: "bypass",
       activePreset: "off",
@@ -539,7 +487,6 @@ export class DialogueEnhancerController {
   private video: HTMLVideoElement;
   private wantPreset: AudioPreset = "off";
   private wantAutoLoudness = false;
-  private wantCrossfeed = false;
   private watchdogTimer: number | null = null;
   private loudnessTimer: number | null = null;
   private smoothedRms = LOUDNESS_TARGET_RMS;
@@ -547,8 +494,8 @@ export class DialogueEnhancerController {
   private onUnavailable?: (reason: string) => void;
   private onNeedElementReset?: () => void;
   private onCtxUnlocked = () => {
-    if (this.wantPreset !== "off" || this.wantAutoLoudness || this.wantCrossfeed) {
-      this.syncConfig(this.wantPreset, this.wantAutoLoudness, this.wantCrossfeed);
+    if (this.wantPreset !== "off" || this.wantAutoLoudness) {
+      this.syncConfig(this.wantPreset, this.wantAutoLoudness);
     }
   };
 
@@ -565,21 +512,20 @@ export class DialogueEnhancerController {
 
   /** Legacy boolean helper (maps true -> "dialogue", false -> "off") */
   public sync(enabled: boolean): boolean {
-    return this.syncConfig(enabled ? "dialogue" : "off", this.wantAutoLoudness, this.wantCrossfeed);
+    return this.syncConfig(enabled ? "dialogue" : "off", this.wantAutoLoudness);
   }
 
   public syncPreset(preset: AudioPreset): boolean {
-    return this.syncConfig(preset, this.wantAutoLoudness, this.wantCrossfeed);
+    return this.syncConfig(preset, this.wantAutoLoudness);
   }
 
-  public syncConfig(preset: AudioPreset, autoLoudness: boolean, crossfeed = false): boolean {
+  public syncConfig(preset: AudioPreset, autoLoudness: boolean): boolean {
     this.wantPreset = preset;
     this.wantAutoLoudness = autoLoudness;
-    this.wantCrossfeed = crossfeed;
     this.clearWatchdog();
     this.clearLoudnessTimer();
 
-    const needsGraph = preset !== "off" || autoLoudness || crossfeed;
+    const needsGraph = preset !== "off" || autoLoudness;
 
     if (!needsGraph) {
       const existing = getCachedGraph(this.video);
@@ -590,21 +536,13 @@ export class DialogueEnhancerController {
         try {
           const t = existing.ctx.currentTime;
           existing.loudnessGain.gain.setTargetAtTime(1.0, t, 0.04);
-          existing.directGainL.gain.setTargetAtTime(1.0, t, 0.025);
-          existing.directGainR.gain.setTargetAtTime(1.0, t, 0.025);
-          existing.crossGainL.gain.setTargetAtTime(0.0, t, 0.025);
-          existing.crossGainR.gain.setTargetAtTime(0.0, t, 0.025);
         } catch {
           existing.loudnessGain.gain.value = 1.0;
-          existing.directGainL.gain.value = 1.0;
-          existing.directGainR.gain.value = 1.0;
-          existing.crossGainL.gain.value = 0.0;
-          existing.crossGainR.gain.value = 0.0;
         }
         if (existing.mode !== "bypass") {
           try {
             existing.source.disconnect();
-            existing.crossfeedOut.disconnect();
+            existing.loudnessGain.disconnect();
             existing.source.connect(existing.outputGate);
             existing.mode = "bypass";
             existing.activePreset = "off";
@@ -639,29 +577,13 @@ export class DialogueEnhancerController {
       }
     }
 
-    // Apply BS2B Headphone Crossfeed gains smoothly without reconnecting the graph
-    const directAmt = crossfeed ? 0.88 : 1.0;
-    const crossAmt = crossfeed ? 0.24 : 0.0;
-    try {
-      const t = ctx.currentTime;
-      graph.directGainL.gain.setTargetAtTime(directAmt, t, 0.025);
-      graph.directGainR.gain.setTargetAtTime(directAmt, t, 0.025);
-      graph.crossGainL.gain.setTargetAtTime(crossAmt, t, 0.025);
-      graph.crossGainR.gain.setTargetAtTime(crossAmt, t, 0.025);
-    } catch {
-      graph.directGainL.gain.value = directAmt;
-      graph.directGainR.gain.value = directAmt;
-      graph.crossGainL.gain.value = crossAmt;
-      graph.crossGainR.gain.value = crossAmt;
-    }
-
     if (graph.mode !== "enhanced") {
       try {
         graph.source.disconnect();
-        graph.crossfeedOut.disconnect();
+        graph.loudnessGain.disconnect();
 
         graph.source.connect(graph.band1);
-        graph.crossfeedOut.connect(graph.outputGate);
+        graph.loudnessGain.connect(graph.outputGate);
         graph.mode = "enhanced";
       } catch {
         return false;
@@ -749,8 +671,7 @@ export class DialogueEnhancerController {
         if (this.silentStrikes >= 6) {
           this.wantPreset = "off";
           this.wantAutoLoudness = false;
-          this.wantCrossfeed = false;
-          this.syncConfig("off", false, false);
+          this.syncConfig("off", false);
           this.onUnavailable?.("Відновлено прямий аудіоканал для цього кодека");
           this.onNeedElementReset?.();
         }
@@ -770,7 +691,6 @@ export class DialogueEnhancerController {
   public destroy() {
     this.wantPreset = "off";
     this.wantAutoLoudness = false;
-    this.wantCrossfeed = false;
     stateListeners.delete(this.onCtxUnlocked);
     this.clearWatchdog();
     this.clearLoudnessTimer();
@@ -779,7 +699,7 @@ export class DialogueEnhancerController {
       if (existing.mode !== "bypass") {
         try {
           existing.source.disconnect();
-          existing.crossfeedOut.disconnect();
+          existing.loudnessGain.disconnect();
           existing.source.connect(existing.outputGate);
           existing.mode = "bypass";
           existing.activePreset = "off";

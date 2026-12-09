@@ -878,8 +878,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const syncDialogueBoost = useCallback(() => {
     if (!videoRef.current) return;
-    if (effectiveAudioPreset === "off" && !labs.autoLoudness && !labs.headphoneCrossfeed) {
-      dialogueControllerRef.current?.syncConfig("off", false, false);
+    if (effectiveAudioPreset === "off" && !labs.autoLoudness) {
+      dialogueControllerRef.current?.syncConfig("off", false);
       return;
     }
     if (!dialogueControllerRef.current) {
@@ -890,10 +890,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
     dialogueControllerRef.current.syncConfig(
       effectiveAudioPreset,
-      labs.autoLoudness,
-      labs.headphoneCrossfeed
+      labs.autoLoudness
     );
-  }, [effectiveAudioPreset, labs.autoLoudness, labs.headphoneCrossfeed]);
+  }, [effectiveAudioPreset, labs.autoLoudness]);
 
   useEffect(() => {
     syncDialogueBoost();
@@ -2125,7 +2124,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           can_skip_intro: Boolean(isSeries && introSegment && isInIntroWindow),
           labs_ambilight: labs.ambilight,
           labs_auto_loudness: labs.autoLoudness,
-          labs_crossfeed: labs.headphoneCrossfeed,
           labs_frame_boost: labs.frameBoost !== "off",
         })
         .catch(() => {});
@@ -2563,8 +2561,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       // context on every click/play kept WebKit's audio thread busy while idle.
       if (
         effectiveAudioPreset !== "off" ||
-        labs.autoLoudness ||
-        labs.headphoneCrossfeed
+        labs.autoLoudness
       ) {
         unlockSharedAudioContext();
       }
@@ -3033,11 +3030,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             if (next) unlockSharedAudioContext();
             updateLabsSettings({ enabled: true, autoLoudness: next });
             showHud(next ? "🔊 Auto-RMS: Увімкнено" : "🔊 Auto-RMS: Вимкнено");
-          } else if (feat === "crossfeed") {
-            const next = !cur.headphoneCrossfeed;
-            if (next) unlockSharedAudioContext();
-            updateLabsSettings({ enabled: true, headphoneCrossfeed: next });
-            showHud(next ? "🎧 Crossfeed (BS2B): Увімкнено" : "🎧 Crossfeed: Вимкнено");
           } else if (feat === "frame_boost") {
             const next = cur.frameBoost === "off" ? "smooth" : "off";
             updateLabsSettings({ enabled: true, frameBoost: next });

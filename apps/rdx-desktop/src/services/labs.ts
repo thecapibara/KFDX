@@ -45,8 +45,6 @@ export interface LabsSettings {
   dialogueBoost: boolean;
   /** Slow RMS Auto-Loudness Normalizer (evens out quiet/loud tracks & episodes) */
   autoLoudness: boolean;
-  /** BS2B Headphone Crossfeed (0.26ms + 700Hz LPF natural stereo soundstage) */
-  headphoneCrossfeed: boolean;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -68,7 +66,6 @@ export interface EffectiveLabsState {
   introSkip: IntroSkipMode;
   dialogueBoost: boolean;
   autoLoudness: boolean;
-  headphoneCrossfeed: boolean;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -87,7 +84,6 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   introSkip: "off",
   dialogueBoost: false,
   autoLoudness: false,
-  headphoneCrossfeed: false,
   ecoMode: "off",
 };
 
@@ -137,7 +133,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     introSkip,
     dialogueBoost: asBool(input.dialogueBoost),
     autoLoudness: asBool(input.autoLoudness),
-    headphoneCrossfeed: asBool(input.headphoneCrossfeed),
     ecoMode,
   };
 }
@@ -266,7 +261,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       introSkip: "off",
       dialogueBoost: false,
       autoLoudness: false,
-      headphoneCrossfeed: false,
     };
   }
 
@@ -292,7 +286,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     introSkip: raw.introSkip,
     dialogueBoost: raw.dialogueBoost,
     autoLoudness: raw.autoLoudness,
-    headphoneCrossfeed: raw.headphoneCrossfeed,
   };
 }
 
@@ -325,7 +318,6 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     introSkip: "button",
     dialogueBoost: false,
     autoLoudness: false,
-    headphoneCrossfeed: false,
     ecoMode: "auto_battery",
   });
 }
@@ -355,7 +347,6 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.introSkip !== "off") count++;
   if (state.dialogueBoost) count++;
   if (state.autoLoudness) count++;
-  if (state.headphoneCrossfeed) count++;
   if (state.ecoActive) count++;
   return count;
 }

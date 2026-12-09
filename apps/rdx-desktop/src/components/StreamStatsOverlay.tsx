@@ -140,7 +140,6 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.ambilight && "Ambilight",
       labs.dialogueBoost && "Діалоги",
       labs.autoLoudness && "Auto-RMS",
-      labs.headphoneCrossfeed && "Crossfeed",
     ]
       .filter(Boolean)
       .join(" • ");
