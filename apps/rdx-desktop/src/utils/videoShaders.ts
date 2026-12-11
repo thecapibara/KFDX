@@ -67,7 +67,9 @@ uniform sampler2D u_src;
 varying vec2 v_uv;
 
 void main() {
-    gl_FragColor = texture2D(u_src, v_uv);
+    vec3 c = texture2D(u_src, v_uv).rgb;
+    float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    gl_FragColor = vec4(c, y);
 }
 `;
 
@@ -81,19 +83,15 @@ uniform float u_usePrior;   // 0.0 on coarse 60x34 pass, 1.0 on fine 240x135 pas
 uniform float u_priorSign;  // +1.0 for forward (prev->curr), -1.0 for backward (curr->prev)
 varying vec2 v_uv;
 
-float luma(vec3 c) {
-    return dot(c, vec3(0.2126, 0.7152, 0.0722));
-}
-
 float patchDiff(vec2 uvPrev, vec2 uvCurr) {
-    float c0 = abs(luma(texture2D(u_prevLow, uvPrev).rgb) - luma(texture2D(u_currLow, uvCurr).rgb));
+    float c0 = abs(texture2D(u_prevLow, uvPrev).a - texture2D(u_currLow, uvCurr).a);
     float cx = abs(
-        luma(texture2D(u_prevLow, uvPrev + vec2(u_lowTexel.x, 0.0)).rgb) -
-        luma(texture2D(u_currLow, uvCurr + vec2(u_lowTexel.x, 0.0)).rgb)
+        texture2D(u_prevLow, uvPrev + vec2(u_lowTexel.x, 0.0)).a -
+        texture2D(u_currLow, uvCurr + vec2(u_lowTexel.x, 0.0)).a
     );
     float cy = abs(
-        luma(texture2D(u_prevLow, uvPrev + vec2(0.0, u_lowTexel.y)).rgb) -
-        luma(texture2D(u_currLow, uvCurr + vec2(0.0, u_lowTexel.y)).rgb)
+        texture2D(u_prevLow, uvPrev + vec2(0.0, u_lowTexel.y)).a -
+        texture2D(u_currLow, uvCurr + vec2(0.0, u_lowTexel.y)).a
     );
     return (c0 * 2.0 + cx + cy) * 0.25;
 }
@@ -109,21 +107,23 @@ void main() {
     vec2 basePrevUV = clamp(v_uv - priorFlow * u_lowTexel * 0.5, vec2(0.002), vec2(0.998));
     vec2 baseCurrUV = clamp(v_uv + priorFlow * u_lowTexel * 0.5, vec2(0.002), vec2(0.998));
 
-    vec3 currRGB = texture2D(u_currLow, baseCurrUV).rgb;
-    vec3 prevRGB = texture2D(u_prevLow, basePrevUV).rgb;
+    vec4 currSample = texture2D(u_currLow, baseCurrUV);
+    vec4 prevSample = texture2D(u_prevLow, basePrevUV);
+    vec3 currRGB = currSample.rgb;
+    vec3 prevRGB = prevSample.rgb;
 
-    float lCurr = luma(currRGB);
-    float lPrev = luma(prevRGB);
+    float lCurr = currSample.a;
+    float lPrev = prevSample.a;
     float it = lCurr - lPrev;
 
-    float gxCurr = luma(texture2D(u_currLow, baseCurrUV + vec2(u_lowTexel.x, 0.0)).rgb) -
-                   luma(texture2D(u_currLow, baseCurrUV - vec2(u_lowTexel.x, 0.0)).rgb);
-    float gyCurr = luma(texture2D(u_currLow, baseCurrUV + vec2(0.0, u_lowTexel.y)).rgb) -
-                   luma(texture2D(u_currLow, baseCurrUV - vec2(0.0, u_lowTexel.y)).rgb);
-    float gxPrev = luma(texture2D(u_prevLow, basePrevUV + vec2(u_lowTexel.x, 0.0)).rgb) -
-                   luma(texture2D(u_prevLow, basePrevUV - vec2(u_lowTexel.x, 0.0)).rgb);
-    float gyPrev = luma(texture2D(u_prevLow, basePrevUV + vec2(0.0, u_lowTexel.y)).rgb) -
-                   luma(texture2D(u_prevLow, basePrevUV - vec2(0.0, u_lowTexel.y)).rgb);
+    float gxCurr = texture2D(u_currLow, baseCurrUV + vec2(u_lowTexel.x, 0.0)).a -
+                   texture2D(u_currLow, baseCurrUV - vec2(u_lowTexel.x, 0.0)).a;
+    float gyCurr = texture2D(u_currLow, baseCurrUV + vec2(0.0, u_lowTexel.y)).a -
+                   texture2D(u_currLow, baseCurrUV - vec2(0.0, u_lowTexel.y)).a;
+    float gxPrev = texture2D(u_prevLow, basePrevUV + vec2(u_lowTexel.x, 0.0)).a -
+                   texture2D(u_prevLow, basePrevUV - vec2(u_lowTexel.x, 0.0)).a;
+    float gyPrev = texture2D(u_prevLow, basePrevUV + vec2(0.0, u_lowTexel.y)).a -
+                   texture2D(u_prevLow, basePrevUV - vec2(0.0, u_lowTexel.y)).a;
 
     float ix = (gxCurr + gxPrev) * 0.25;
     float iy = (gyCurr + gyPrev) * 0.25;
@@ -243,11 +243,10 @@ void main() {
         s6.rg * k6 + s7.rg * k7 + s8.rg * k8
     ) / kSum;
 
-    // Forward-Backward consistency check (occlusion detection):
-    // fwdFlow (in fine texels) + bwdFlow(v_uv + fwdFlowUV) should sum to ~0 on non-occluded surfaces.
+    // Forward-Backward consistency check (occlusion detection) at midpoint v_uv:
+    // Both forward and backward passes are centered at midpoint v_uv, so fwd + bwd(v_uv) ≈ 0.
     vec2 fwdTexels = (cleanV - 0.5) * 20.0;
-    vec2 bwdSampleUV = clamp(v_uv + fwdTexels * u_lowTexel, vec2(0.002), vec2(0.998));
-    vec2 bwdEnc = texture2D(u_bwdFlow, bwdSampleUV).rg;
+    vec2 bwdEnc = texture2D(u_bwdFlow, v_uv).rg;
     vec2 bwdTexels = (bwdEnc - 0.5) * 20.0;
     float fbErr = length(fwdTexels + bwdTexels);
     float fbGuard = 1.0 - smoothstep(0.9, 2.8, fbErr);
@@ -307,7 +306,11 @@ void main() {
 
 // Unified Single-Pass Shader: evaluates `sampleBoosted` ONCE per pixel (`outMotionDiff` guards spatial deltas)
 const FRAGMENT_MAIN_COMPOSITE = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 uniform sampler2D u_currTex;
 uniform sampler2D u_prevTex;
@@ -413,13 +416,10 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
     }
 
     vec4 fCenter = texture2D(u_flowTex, uv);
-    vec2 fN = texture2D(u_flowTex, uv + vec2(0.0, -u_lowTexelSize.y)).rg;
-    vec2 fS = texture2D(u_flowTex, uv + vec2(0.0,  u_lowTexelSize.y)).rg;
-    vec2 fW = texture2D(u_flowTex, uv + vec2(-u_lowTexelSize.x, 0.0)).rg;
-    vec2 fE = texture2D(u_flowTex, uv + vec2( u_lowTexelSize.x, 0.0)).rg;
-
-    vec2 avgEnc = (fCenter.rg * 2.0 + fN + fS + fW + fE) / 6.0;
-    vec2 flowUV = (avgEnc - 0.5) * 20.0 * u_lowTexelSize;
+    if (fCenter.b <= 0.25) {
+        return cleanBlend;
+    }
+    vec2 flowUV = (fCenter.rg - 0.5) * 20.0 * u_lowTexelSize;
 
     vec2 uvPrev = clamp(uv - flowUV * u_phase, vec2(0.001), vec2(0.999));
     vec2 uvCurr = clamp(uv + flowUV * (1.0 - u_phase), vec2(0.001), vec2(0.999));
@@ -781,7 +781,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 21;
+  public static readonly VERSION = 22;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -922,8 +922,8 @@ export class VideoShaderRenderer {
 
   private lastRenderedMediaTime = -1;
   private lastVideoFrameWallTime = 0;
+  private lastRvfcWallTime = 0;
   private avgVideoFrameIntervalMs = 41.67;
-  private lastDisplayPaintTime = 0;
   private frameSeedCounter = 0;
 
   private sourceFps = 24;
@@ -1517,6 +1517,9 @@ export class VideoShaderRenderer {
       hdrToneMap: this.hdrToneMap,
       smartVibrance: this.smartVibrance,
       filmGrain: this.filmGrain,
+      filmHalation: this.filmHalation,
+      lutPreset: this.lutPreset,
+      lutIntensity: this.lutIntensity,
       aspectMode: this.aspectMode,
     });
   }
@@ -1599,19 +1602,20 @@ export class VideoShaderRenderer {
           this.rvfcId = null;
           return;
         }
-        if (this.lastVideoFrameWallTime > 0) {
-          const delta = now - this.lastVideoFrameWallTime;
+        if (this.lastRvfcWallTime > 0) {
+          const delta = now - this.lastRvfcWallTime;
           if (delta >= 14 && delta <= 80) {
             this.avgVideoFrameIntervalMs = this.avgVideoFrameIntervalMs * 0.82 + delta * 0.18;
           }
         }
-        this.lastVideoFrameWallTime = now;
+        this.lastRvfcWallTime = now;
         this.decodedFrameCounter++;
 
         // Offload slow WebKitGTK YUV/SAR->RGBA conversion (especially 1281x534 odd SAR!) off main thread
         if (typeof createImageBitmap === "function" && !this.video.paused) {
           this.scheduleAsyncVideoCapture();
         } else {
+          this.lastVideoFrameWallTime = now;
           this.newVideoFrameAvailable = true;
         }
 
@@ -1775,11 +1779,6 @@ export class VideoShaderRenderer {
     }
 
     const boostActive = this.effectiveBoostMode !== "off";
-
-    if (boostActive && !this.newVideoFrameAvailable && now - this.lastDisplayPaintTime < 11.5) {
-      this.animFrameId = requestAnimationFrame(this.renderLoop);
-      return;
-    }
 
     this.renderFrame(false, now);
 
@@ -2146,11 +2145,17 @@ export class VideoShaderRenderer {
       try {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
         this.lastRenderedMediaTime = uploadMediaTime;
+        if ((!force && !resized) || this.lastVideoFrameWallTime === 0) {
+          this.lastVideoFrameWallTime = wallNow;
+        }
         this.newVideoFrameAvailable = false;
       } catch (err) {
         try {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
           this.lastRenderedMediaTime = uploadMediaTime;
+          if ((!force && !resized) || this.lastVideoFrameWallTime === 0) {
+            this.lastVideoFrameWallTime = wallNow;
+          }
           this.newVideoFrameAvailable = false;
         } catch (err2) {
           if (bmpToUpload) {
@@ -2398,7 +2403,6 @@ export class VideoShaderRenderer {
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    this.lastDisplayPaintTime = wallNow;
     this.outputFrameCounter++;
 
     const elapsedMs = wallNow - this.lastFpsWindowTime;
