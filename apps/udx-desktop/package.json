@@ -1,7 +1,7 @@
 {
   "name": "udx",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "justgl",
   "license": "GPL-3.0-only",
   "type": "module",
