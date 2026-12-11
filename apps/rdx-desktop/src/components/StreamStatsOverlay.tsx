@@ -139,6 +139,7 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.hdrToneMap && effectiveEnhanceMode !== "cinema_hdr" && "Fake-HDR",
       labs.smartVibrance && effectiveEnhanceMode !== "cinema_hdr" && "Vibrance",
       labs.ambilight && "Ambilight",
+      labs.filmHalation && "Halation",
       labs.lutPreset !== "off" &&
         `LUT: ${getLutLabel(labs.lutPreset) ?? labs.lutPreset} (${Math.round(labs.lutIntensity * 100)}%)`,
     ]

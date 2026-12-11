@@ -29,6 +29,7 @@ export interface ShaderPipelineConfig {
   hdrToneMap?: boolean;
   smartVibrance?: boolean;
   filmGrain?: boolean;
+  filmHalation?: boolean;
   lutPreset?: string;
   lutIntensity?: number;
   aspectMode?: string;
@@ -327,6 +328,7 @@ uniform vec2 u_cropScale;     // (xScale, yBarFrac) for UltraWide Auto-Crop (1.0
 uniform int u_hdrToneMap;     // 0: off, 1: OLED HDR Local Contrast
 uniform int u_smartVibrance;  // 0: off, 1: Smart Vibrance with Skin-Tone Guard
 uniform int u_filmGrain;      // 0: off, 1: Adaptive 35mm midtone film grain
+uniform int u_filmHalation;   // 0: off, 1: 35mm Film Halation (warm optical highlight scatter)
 uniform float u_phase;
 uniform float u_frameSeed;
 uniform float u_sharpness;
@@ -350,6 +352,36 @@ vec3 applyLut3D(sampler2D lutTex, vec3 c, float lutSize) {
     vec3 s0 = texture2D(lutTex, vec2((b0 * lutSize + rCoord) / texW, v)).rgb;
     vec3 s1 = texture2D(lutTex, vec2((b1 * lutSize + rCoord) / texW, v)).rgb;
     return mix(s0, s1, bFrac);
+}
+
+vec3 applyFilmHalation(vec2 uv, vec3 color) {
+    float acc = 0.0;
+    vec2 t1 = u_texelSize * 4.5;
+    vec2 t2 = u_texelSize * 10.5;
+    vec2 dirs[8];
+    dirs[0] = vec2( 1.0,  0.0);
+    dirs[1] = vec2(-1.0,  0.0);
+    dirs[2] = vec2( 0.0,  1.0);
+    dirs[3] = vec2( 0.0, -1.0);
+    dirs[4] = vec2( 0.7071,  0.7071);
+    dirs[5] = vec2(-0.7071,  0.7071);
+    dirs[6] = vec2( 0.7071, -0.7071);
+    dirs[7] = vec2(-0.7071, -0.7071);
+
+    for (int i = 0; i < 4; i++) {
+        vec3 sA = texture2D(u_currTex, clamp(uv + dirs[i] * t1, 0.0, 1.0)).rgb;
+        float pA = max(max(sA.r, sA.g), sA.b);
+        acc += smoothstep(0.76, 0.98, pA) * luma(sA);
+    }
+    for (int j = 4; j < 8; j++) {
+        vec3 sB = texture2D(u_currTex, clamp(uv + dirs[j] * t2, 0.0, 1.0)).rgb;
+        float pB = max(max(sB.r, sB.g), sB.b);
+        acc += smoothstep(0.76, 0.98, pB) * luma(sB) * 0.65;
+    }
+
+    float energy = acc / 6.6;
+    vec3 glow = vec3(1.0, 0.30, 0.08) * energy * 0.30;
+    return clamp(1.0 - (1.0 - color) * (1.0 - glow), 0.0, 1.0);
 }
 
 float luma(vec3 c) {
@@ -725,6 +757,10 @@ void main() {
         color = applySmartVibrance(color);
     }
 
+    if (u_filmHalation == 1) {
+        color = applyFilmHalation(vidUV, color);
+    }
+
     if (u_lutSize >= 2.0 && u_lutIntensity > 0.001) {
         vec3 graded = applyLut3D(u_lutTex, color, u_lutSize);
         color = mix(color, graded, clamp(u_lutIntensity, 0.0, 1.0));
@@ -751,7 +787,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 19;
+  public static readonly VERSION = 20;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -822,6 +858,7 @@ export class VideoShaderRenderer {
   private uHdrToneMapLoc: WebGLUniformLocation | null = null;
   private uSmartVibranceLoc: WebGLUniformLocation | null = null;
   private uFilmGrainLoc: WebGLUniformLocation | null = null;
+  private uFilmHalationLoc: WebGLUniformLocation | null = null;
   private uPhaseLoc: WebGLUniformLocation | null = null;
   private uFrameSeedLoc: WebGLUniformLocation | null = null;
   private uSharpnessLoc: WebGLUniformLocation | null = null;
@@ -856,6 +893,7 @@ export class VideoShaderRenderer {
   private hdrToneMap = false;
   private smartVibrance = false;
   private filmGrain = false;
+  private filmHalation = false;
   private lutPreset = "off";
   private lutIntensity = 0.65;
   private lutTex: WebGLTexture | null = null;
@@ -1051,6 +1089,7 @@ export class VideoShaderRenderer {
       this.hdrToneMap ||
       this.smartVibrance ||
       this.filmGrain ||
+      this.filmHalation ||
       this.lutPreset !== "off"
     );
   }
@@ -1131,6 +1170,7 @@ export class VideoShaderRenderer {
     this.uHdrToneMapLoc = gl.getUniformLocation(mp, "u_hdrToneMap");
     this.uSmartVibranceLoc = gl.getUniformLocation(mp, "u_smartVibrance");
     this.uFilmGrainLoc = gl.getUniformLocation(mp, "u_filmGrain");
+    this.uFilmHalationLoc = gl.getUniformLocation(mp, "u_filmHalation");
     this.uPhaseLoc = gl.getUniformLocation(mp, "u_phase");
     this.uFrameSeedLoc = gl.getUniformLocation(mp, "u_frameSeed");
     this.uSharpnessLoc = gl.getUniformLocation(mp, "u_sharpness");
@@ -1364,6 +1404,7 @@ export class VideoShaderRenderer {
     const nextHdr = Boolean(config.hdrToneMap);
     const nextVibrance = Boolean(config.smartVibrance);
     const nextFilmGrain = Boolean(config.filmGrain);
+    const nextFilmHalation = Boolean(config.filmHalation);
     const nextLutPreset = config.lutPreset || "off";
     const nextLutIntensity =
       typeof config.lutIntensity === "number" && Number.isFinite(config.lutIntensity)
@@ -1383,6 +1424,7 @@ export class VideoShaderRenderer {
       this.hdrToneMap !== nextHdr ||
       this.smartVibrance !== nextVibrance ||
       this.filmGrain !== nextFilmGrain ||
+      this.filmHalation !== nextFilmHalation ||
       this.lutPreset !== nextLutPreset ||
       Math.abs(this.lutIntensity - nextLutIntensity) > 0.001 ||
       this.aspectMode !== nextAspect;
@@ -1400,6 +1442,7 @@ export class VideoShaderRenderer {
     this.hdrToneMap = nextHdr;
     this.smartVibrance = nextVibrance;
     this.filmGrain = nextFilmGrain;
+    this.filmHalation = nextFilmHalation;
     this.lutPreset = nextLutPreset;
     this.lutIntensity = nextLutIntensity;
     this.aspectMode = nextAspect;
@@ -2350,6 +2393,7 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uHdrToneMapLoc, this.hdrToneMap ? 1 : 0);
     gl.uniform1i(this.uSmartVibranceLoc, this.smartVibrance ? 1 : 0);
     gl.uniform1i(this.uFilmGrainLoc, this.filmGrain ? 1 : 0);
+    gl.uniform1i(this.uFilmHalationLoc, this.filmHalation ? 1 : 0);
     gl.uniform1f(this.uPhaseLoc, phase);
     gl.uniform1f(this.uFrameSeedLoc, this.frameSeedCounter);
     gl.uniform1f(this.uSharpnessLoc, this.sharpness);

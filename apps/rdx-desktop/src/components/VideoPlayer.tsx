@@ -756,6 +756,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     labs.hdrToneMap ||
     labs.smartVibrance ||
     labs.filmGrain ||
+    labs.filmHalation ||
     labs.lutPreset !== "off";
 
   // 3D LUT live catalog & file input ref
@@ -818,6 +819,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       hdrToneMap: labs.hdrToneMap,
       smartVibrance: labs.smartVibrance,
       filmGrain: labs.filmGrain,
+      filmHalation: labs.filmHalation,
       lutPreset: labs.lutPreset,
       lutIntensity: labs.lutIntensity,
       aspectMode: aspectRatioMode,
@@ -834,6 +836,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     labs.hdrToneMap,
     labs.smartVibrance,
     labs.filmGrain,
+    labs.filmHalation,
     labs.lutPreset,
     labs.lutIntensity,
     aspectRatioMode,
@@ -5212,6 +5215,32 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     )}
                   >
                     {labs.raw.ambilight ? "Увімк" : "Вимк"}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const next = !labs.raw.filmHalation;
+                    updateLabsSettings({ filmHalation: next });
+                    showHud(
+                      next
+                        ? "🎞️ Кіно-ореол (35mm Halation): Увімкнено"
+                        : "🎞️ Кіно-ореол (35mm Halation): Вимкнено"
+                    );
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Кіно-ореол (Halation)</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold font-mono",
+                      labs.raw.filmHalation ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  >
+                    {labs.raw.filmHalation ? "Увімк" : "Вимк"}
                   </span>
                 </button>
 

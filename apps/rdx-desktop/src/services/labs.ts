@@ -38,6 +38,8 @@ export interface LabsSettings {
   smartVibrance: boolean;
   /** Subtle procedural 35mm midtone film grain (zero-cost OLED-safe texture) */
   filmGrain: boolean;
+  /** Pure-GPU 35mm Film Halation (warm optical glow around bright highlights) */
+  filmHalation: boolean;
   /** 3D LUT color grading preset ("off", built-in ID, or "custom:...") */
   lutPreset: string;
   /** 3D LUT blend intensity [0.0 .. 1.0] */
@@ -60,6 +62,7 @@ export interface EffectiveLabsState {
   hdrToneMap: boolean;
   smartVibrance: boolean;
   filmGrain: boolean;
+  filmHalation: boolean;
   lutPreset: string;
   lutIntensity: number;
 }
@@ -77,6 +80,7 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   hdrToneMap: false,
   smartVibrance: false,
   filmGrain: false,
+  filmHalation: false,
   lutPreset: "off",
   lutIntensity: 0.65,
   ecoMode: "off",
@@ -127,6 +131,7 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     hdrToneMap: asBool(input.hdrToneMap),
     smartVibrance: asBool(input.smartVibrance),
     filmGrain: asBool(input.filmGrain),
+    filmHalation: asBool(input.filmHalation),
     lutPreset,
     lutIntensity,
     ecoMode,
@@ -254,6 +259,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       hdrToneMap: false,
       smartVibrance: false,
       filmGrain: false,
+      filmHalation: false,
       lutPreset: "off",
       lutIntensity: 0.65,
     };
@@ -278,6 +284,7 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     filmGrain: ecoActive ? false : raw.filmGrain,
+    filmHalation: ecoActive ? false : raw.filmHalation,
     lutPreset: ecoActive ? "off" : raw.lutPreset,
     lutIntensity: raw.lutIntensity,
   };
@@ -309,6 +316,7 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     hdrToneMap: true,
     smartVibrance: true,
     filmGrain: false,
+    filmHalation: false,
     lutPreset: "off",
     lutIntensity: 0.65,
     ecoMode: "auto_battery",
@@ -337,6 +345,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.filmGrain) count++;
+  if (state.filmHalation) count++;
   if (state.lutPreset !== "off") count++;
   if (state.ecoActive) count++;
   return count;
