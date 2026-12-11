@@ -33,6 +33,10 @@ export interface LabsSettings {
   hdrToneMap: boolean;
   /** Smart Vibrance with Skin-Tone Guard (vivid colors without orange faces) */
   smartVibrance: boolean;
+  /** 3D LUT color grading preset ("off", built-in ID, or "custom:...") */
+  lutPreset: string;
+  /** 3D LUT blend intensity [0.0 .. 1.0] */
+  lutIntensity: number;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -49,6 +53,8 @@ export interface EffectiveLabsState {
   ambilight: boolean;
   hdrToneMap: boolean;
   smartVibrance: boolean;
+  lutPreset: string;
+  lutIntensity: number;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -62,6 +68,8 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   ambilight: false,
   hdrToneMap: false,
   smartVibrance: false,
+  lutPreset: "off",
+  lutIntensity: 0.65,
   ecoMode: "off",
 };
 
@@ -95,6 +103,10 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
       : "off";
   const ecoMode: EcoPowerMode =
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
+  const lutPreset =
+    typeof input.lutPreset === "string" && input.lutPreset.trim() ? input.lutPreset.trim() : "off";
+  const rawLutInt = typeof input.lutIntensity === "number" ? input.lutIntensity : 0.65;
+  const lutIntensity = Number.isFinite(rawLutInt) ? Math.min(1, Math.max(0, rawLutInt)) : 0.65;
 
   return {
     enabled: asBool(input.enabled),
@@ -104,6 +116,8 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     ambilight: asBool(input.ambilight),
     hdrToneMap: asBool(input.hdrToneMap),
     smartVibrance: asBool(input.smartVibrance),
+    lutPreset,
+    lutIntensity,
     ecoMode,
   };
 }
@@ -204,6 +218,8 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       ambilight: false,
       hdrToneMap: false,
       smartVibrance: false,
+      lutPreset: "off",
+      lutIntensity: 0.65,
     };
   }
 
@@ -224,6 +240,8 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     ambilight: ecoActive ? false : raw.ambilight,
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
+    lutPreset: ecoActive ? "off" : raw.lutPreset,
+    lutIntensity: raw.lutIntensity,
   };
 }
 
@@ -251,6 +269,8 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     ambilight: true,
     hdrToneMap: true,
     smartVibrance: true,
+    lutPreset: "off",
+    lutIntensity: 0.65,
     ecoMode: "auto_battery",
   });
 }
@@ -275,6 +295,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.ambilight) count++;
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
+  if (state.lutPreset !== "off") count++;
   if (state.ecoActive) count++;
   return count;
 }

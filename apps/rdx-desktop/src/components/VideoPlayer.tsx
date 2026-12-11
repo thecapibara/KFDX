@@ -75,6 +75,12 @@ import {
   type AudioPreset,
 } from "../utils/dialogueEnhancer";
 import type { RemoteCommandEvent } from "../types";
+import {
+  getAllLutPresets,
+  importCustomCubeLut,
+  deleteCustomLut,
+  LUT_CHANGE_EVENT,
+} from "../utils/lutEngine";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -758,7 +764,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     effectiveAutoCrop ||
     labs.hdrToneMap ||
     labs.smartVibrance ||
-    labs.filmGrain;
+    labs.filmGrain ||
+    labs.lutPreset !== "off";
+
+  // 3D LUT live catalog & file input ref
+  const [lutCatalogVersion, setLutCatalogVersion] = useState(0);
+  const lutFileInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    const sync = () => setLutCatalogVersion((v) => v + 1);
+    window.addEventListener(LUT_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(LUT_CHANGE_EVENT, sync);
+  }, []);
 
   // Dialogue Enhancer 2.0 ref
   const dialogueControllerRef = useRef<DialogueEnhancerController | null>(null);
@@ -814,6 +830,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       hdrToneMap: labs.hdrToneMap,
       smartVibrance: labs.smartVibrance,
       filmGrain: labs.filmGrain,
+      lutPreset: labs.lutPreset,
+      lutIntensity: labs.lutIntensity,
       aspectMode: aspectRatioMode,
     });
     shaderRendererRef.current.start();
@@ -828,6 +846,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     labs.hdrToneMap,
     labs.smartVibrance,
     labs.filmGrain,
+    labs.lutPreset,
+    labs.lutIntensity,
     aspectRatioMode,
     labs.isActive,
     streamData,
@@ -5173,6 +5193,121 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* 2b. 3D LUT Live Color Grading */}
+              <div className="px-2 space-y-1.5 pt-1 border-t border-white/10" data-lut-ver={lutCatalogVersion}>
+                <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <Palette className="w-3 h-3 text-rose-400" />
+                    3D LUT (Кіно-колір)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => lutFileInputRef.current?.click()}
+                    className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[9px] font-bold text-zinc-200 cursor-pointer transition-colors"
+                  >
+                    + .cube
+                  </button>
+                  <input
+                    ref={lutFileInputRef}
+                    type="file"
+                    accept=".cube"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        const text = await file.text();
+                        const meta = importCustomCubeLut(file.name, text);
+                        updateLabsSettings({ lutPreset: meta.id });
+                        showHud(`🎨 LUT: ${meta.name}`);
+                      } catch (err) {
+                        showHud(
+                          `⚠ ${err instanceof Error ? err.message : "Не вдалося прочитати .cube"}`
+                        );
+                      }
+                    }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateLabsSettings({ lutPreset: "off" });
+                      showHud("🎨 3D LUT: Вимкнено");
+                    }}
+                    className={cn(
+                      "py-1 px-2 rounded-lg text-[10px] font-bold cursor-pointer transition-colors text-left truncate",
+                      labs.raw.lutPreset === "off"
+                        ? "bg-rose-600 text-white"
+                        : "bg-white/5 hover:bg-white/15 text-zinc-300"
+                    )}
+                  >
+                    Вимкнено
+                  </button>
+                  {getAllLutPresets().map((preset) => {
+                    const active = labs.raw.lutPreset === preset.id;
+                    return (
+                      <div key={preset.id} className="relative flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateLabsSettings({ lutPreset: preset.id });
+                            showHud(`🎨 LUT: ${preset.name}`);
+                          }}
+                          className={cn(
+                            "w-full py-1 px-2 rounded-lg text-[10px] font-bold cursor-pointer transition-colors text-left truncate",
+                            preset.isCustom && "pr-5",
+                            active
+                              ? "bg-rose-600 text-white"
+                              : "bg-white/5 hover:bg-white/15 text-zinc-300"
+                          )}
+                          title={preset.subtitle}
+                        >
+                          {preset.name}
+                        </button>
+                        {preset.isCustom && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (active) updateLabsSettings({ lutPreset: "off" });
+                              deleteCustomLut(preset.id);
+                              showHud(`Видалено LUT: ${preset.name}`);
+                            }}
+                            title="Видалити LUT"
+                            className="absolute right-1 text-zinc-400 hover:text-white cursor-pointer p-0.5"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {labs.raw.lutPreset !== "off" && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <span className="text-[10px] text-zinc-400 whitespace-nowrap">
+                      Інтенсивність
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(labs.raw.lutIntensity * 100)}
+                      onChange={(e) =>
+                        updateLabsSettings({ lutIntensity: Number(e.target.value) / 100 })
+                      }
+                      className="w-full accent-rose-500 h-1 cursor-pointer"
+                    />
+                    <span className="text-[10px] font-mono text-zinc-200 w-8 text-right">
+                      {Math.round(labs.raw.lutIntensity * 100)}%
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* 3. Quick Toggles: Fake-HDR, Vibrance, Ambilight, Dialogue 2.0, Eco Mode */}

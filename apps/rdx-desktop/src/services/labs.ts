@@ -38,6 +38,10 @@ export interface LabsSettings {
   smartVibrance: boolean;
   /** Subtle procedural 35mm midtone film grain (zero-cost OLED-safe texture) */
   filmGrain: boolean;
+  /** 3D LUT color grading preset ("off", built-in ID, or "custom:...") */
+  lutPreset: string;
+  /** 3D LUT blend intensity [0.0 .. 1.0] */
+  lutIntensity: number;
   /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
   dialogueBoost: boolean;
   /** Slow RMS Auto-Loudness Normalizer (evens out quiet/loud tracks & episodes) */
@@ -60,6 +64,8 @@ export interface EffectiveLabsState {
   hdrToneMap: boolean;
   smartVibrance: boolean;
   filmGrain: boolean;
+  lutPreset: string;
+  lutIntensity: number;
   dialogueBoost: boolean;
   autoLoudness: boolean;
 }
@@ -77,6 +83,8 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   hdrToneMap: false,
   smartVibrance: false,
   filmGrain: false,
+  lutPreset: "off",
+  lutIntensity: 0.65,
   dialogueBoost: false,
   autoLoudness: false,
   ecoMode: "off",
@@ -112,6 +120,10 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
       : "off";
   const ecoMode: EcoPowerMode =
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
+  const lutPreset =
+    typeof input.lutPreset === "string" && input.lutPreset.trim() ? input.lutPreset.trim() : "off";
+  const rawLutInt = typeof input.lutIntensity === "number" ? input.lutIntensity : 0.65;
+  const lutIntensity = Number.isFinite(rawLutInt) ? Math.min(1, Math.max(0, rawLutInt)) : 0.65;
 
   return {
     enabled: asBool(input.enabled),
@@ -123,6 +135,8 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     hdrToneMap: asBool(input.hdrToneMap),
     smartVibrance: asBool(input.smartVibrance),
     filmGrain: asBool(input.filmGrain),
+    lutPreset,
+    lutIntensity,
     dialogueBoost: asBool(input.dialogueBoost),
     autoLoudness: asBool(input.autoLoudness),
     ecoMode,
@@ -250,6 +264,8 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       hdrToneMap: false,
       smartVibrance: false,
       filmGrain: false,
+      lutPreset: "off",
+      lutIntensity: 0.65,
       dialogueBoost: false,
       autoLoudness: false,
     };
@@ -274,6 +290,8 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     filmGrain: ecoActive ? false : raw.filmGrain,
+    lutPreset: ecoActive ? "off" : raw.lutPreset,
+    lutIntensity: raw.lutIntensity,
     dialogueBoost: raw.dialogueBoost,
     autoLoudness: raw.autoLoudness,
   };
@@ -305,6 +323,8 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     hdrToneMap: true,
     smartVibrance: true,
     filmGrain: false,
+    lutPreset: "off",
+    lutIntensity: 0.65,
     dialogueBoost: false,
     autoLoudness: false,
     ecoMode: "auto_battery",
@@ -333,6 +353,7 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.filmGrain) count++;
+  if (state.lutPreset !== "off") count++;
   if (state.dialogueBoost) count++;
   if (state.autoLoudness) count++;
   if (state.ecoActive) count++;

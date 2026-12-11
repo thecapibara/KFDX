@@ -3,6 +3,7 @@ import { Info, X } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { VideoEnhanceMode, ResolvedUpscaleMode } from "../utils/videoShaders";
 import type { EffectiveLabsState } from "../services/labs";
+import { getLutLabel } from "../utils/lutEngine";
 
 export interface LiveFpsTelemetry {
   renderFps: number;
@@ -132,6 +133,8 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.hdrToneMap && effectiveEnhanceMode !== "cinema_hdr" && "Fake-HDR",
       labs.smartVibrance && effectiveEnhanceMode !== "cinema_hdr" && "Vibrance",
       labs.ambilight && "Ambilight",
+      labs.lutPreset !== "off" &&
+        `LUT: ${getLutLabel(labs.lutPreset) ?? labs.lutPreset} (${Math.round(labs.lutIntensity * 100)}%)`,
     ]
       .filter(Boolean)
       .join(" • ");

@@ -13,6 +13,7 @@
  */
 
 import type { FrameBoostMode, VideoEnhanceMode } from "../services/labs";
+import { resolveLutData } from "./lutEngine";
 
 export type { VideoEnhanceMode };
 export type ResolvedUpscaleMode = "off" | "cinema" | "anime";
@@ -28,6 +29,8 @@ export interface ShaderPipelineConfig {
   hdrToneMap?: boolean;
   smartVibrance?: boolean;
   filmGrain?: boolean;
+  lutPreset?: string;
+  lutIntensity?: number;
   aspectMode?: string;
 }
 
@@ -309,6 +312,7 @@ uniform sampler2D u_currTex;
 uniform sampler2D u_prevTex;
 uniform sampler2D u_flowTex;
 uniform sampler2D u_ambiTex;
+uniform sampler2D u_lutTex;
 
 uniform vec2 u_texelSize;
 uniform vec2 u_lowTexelSize;
@@ -328,8 +332,25 @@ uniform float u_frameSeed;
 uniform float u_sharpness;
 uniform float u_debandThreshold;
 uniform float u_hardBarFrac;
+uniform float u_lutSize;
+uniform float u_lutIntensity;
 
 varying vec2 v_uv;
+
+vec3 applyLut3D(sampler2D lutTex, vec3 c, float lutSize) {
+    vec3 col = clamp(c, 0.0, 1.0);
+    float maxIdx = lutSize - 1.0;
+    float bPos = col.b * maxIdx;
+    float b0 = floor(bPos);
+    float b1 = min(maxIdx, b0 + 1.0);
+    float bFrac = bPos - b0;
+    float texW = lutSize * lutSize;
+    float rCoord = col.r * maxIdx + 0.5;
+    float v = (col.g * maxIdx + 0.5) / lutSize;
+    vec3 s0 = texture2D(lutTex, vec2((b0 * lutSize + rCoord) / texW, v)).rgb;
+    vec3 s1 = texture2D(lutTex, vec2((b1 * lutSize + rCoord) / texW, v)).rgb;
+    return mix(s0, s1, bFrac);
+}
 
 float luma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -700,6 +721,11 @@ void main() {
         color = applySmartVibrance(color);
     }
 
+    if (u_lutSize >= 2.0 && u_lutIntensity > 0.001) {
+        vec3 graded = applyLut3D(u_lutTex, color, u_lutSize);
+        color = mix(color, graded, clamp(u_lutIntensity, 0.0, 1.0));
+    }
+
     if (u_filmGrain == 1) {
         float gLum = luma(color);
         float midMask = smoothstep(0.05, 0.22, gLum) * (1.0 - smoothstep(0.75, 0.96, gLum));
@@ -721,7 +747,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 16;
+  public static readonly VERSION = 17;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -778,6 +804,7 @@ export class VideoShaderRenderer {
   private uPrevTexLoc: WebGLUniformLocation | null = null;
   private uFlowTexLoc: WebGLUniformLocation | null = null;
   private uAmbiTexLoc: WebGLUniformLocation | null = null;
+  private uLutTexLoc: WebGLUniformLocation | null = null;
   private uTexelSizeLoc: WebGLUniformLocation | null = null;
   private uLowTexelSizeLoc: WebGLUniformLocation | null = null;
   private uVideoRectLoc: WebGLUniformLocation | null = null;
@@ -796,6 +823,8 @@ export class VideoShaderRenderer {
   private uSharpnessLoc: WebGLUniformLocation | null = null;
   private uDebandThresholdLoc: WebGLUniformLocation | null = null;
   private uHardBarFracLoc: WebGLUniformLocation | null = null;
+  private uLutSizeLoc: WebGLUniformLocation | null = null;
+  private uLutIntensityLoc: WebGLUniformLocation | null = null;
 
   private uDownSrcLoc: WebGLUniformLocation | null = null;
   private uFlowPrevLoc: WebGLUniformLocation | null = null;
@@ -823,6 +852,11 @@ export class VideoShaderRenderer {
   private hdrToneMap = false;
   private smartVibrance = false;
   private filmGrain = false;
+  private lutPreset = "off";
+  private lutIntensity = 0.65;
+  private lutTex: WebGLTexture | null = null;
+  private uploadedLutId: string | null = null;
+  private lutSize = 0;
   private aspectMode = "auto";
   private sharpness = 0.82;
   private debandThreshold = 0.0105;
@@ -926,6 +960,9 @@ export class VideoShaderRenderer {
     this.flowSmoothTex = null;
     this.ambiCurrTex = null;
     this.ambiPrevTex = null;
+    this.lutTex = null;
+    this.uploadedLutId = null;
+    this.lutSize = 0;
     this.currLowFbo = null;
     this.prevLowFbo = null;
     this.currCoarseFbo = null;
@@ -996,7 +1033,8 @@ export class VideoShaderRenderer {
       this.autoCrop ||
       this.hdrToneMap ||
       this.smartVibrance ||
-      this.filmGrain
+      this.filmGrain ||
+      this.lutPreset !== "off"
     );
   }
 
@@ -1062,6 +1100,7 @@ export class VideoShaderRenderer {
     this.uPrevTexLoc = gl.getUniformLocation(mp, "u_prevTex");
     this.uFlowTexLoc = gl.getUniformLocation(mp, "u_flowTex");
     this.uAmbiTexLoc = gl.getUniformLocation(mp, "u_ambiTex");
+    this.uLutTexLoc = gl.getUniformLocation(mp, "u_lutTex");
     this.uTexelSizeLoc = gl.getUniformLocation(mp, "u_texelSize");
     this.uLowTexelSizeLoc = gl.getUniformLocation(mp, "u_lowTexelSize");
     this.uVideoRectLoc = gl.getUniformLocation(mp, "u_videoRect");
@@ -1080,6 +1119,8 @@ export class VideoShaderRenderer {
     this.uSharpnessLoc = gl.getUniformLocation(mp, "u_sharpness");
     this.uDebandThresholdLoc = gl.getUniformLocation(mp, "u_debandThreshold");
     this.uHardBarFracLoc = gl.getUniformLocation(mp, "u_hardBarFrac");
+    this.uLutSizeLoc = gl.getUniformLocation(mp, "u_lutSize");
+    this.uLutIntensityLoc = gl.getUniformLocation(mp, "u_lutIntensity");
 
     if (this.downscalePass) {
       this.uDownSrcLoc = gl.getUniformLocation(this.downscalePass.program, "u_src");
@@ -1306,6 +1347,11 @@ export class VideoShaderRenderer {
     const nextHdr = Boolean(config.hdrToneMap);
     const nextVibrance = Boolean(config.smartVibrance);
     const nextFilmGrain = Boolean(config.filmGrain);
+    const nextLutPreset = config.lutPreset || "off";
+    const nextLutIntensity =
+      typeof config.lutIntensity === "number" && Number.isFinite(config.lutIntensity)
+        ? Math.min(1, Math.max(0, config.lutIntensity))
+        : 0.65;
     const nextAspect = config.aspectMode || "auto";
 
     const boostExplicitlyChanged = this.frameBoostMode !== config.frameBoost;
@@ -1320,6 +1366,8 @@ export class VideoShaderRenderer {
       this.hdrToneMap !== nextHdr ||
       this.smartVibrance !== nextVibrance ||
       this.filmGrain !== nextFilmGrain ||
+      this.lutPreset !== nextLutPreset ||
+      Math.abs(this.lutIntensity - nextLutIntensity) > 0.001 ||
       this.aspectMode !== nextAspect;
 
     this.mode = config.enhance;
@@ -1335,7 +1383,10 @@ export class VideoShaderRenderer {
     this.hdrToneMap = nextHdr;
     this.smartVibrance = nextVibrance;
     this.filmGrain = nextFilmGrain;
+    this.lutPreset = nextLutPreset;
+    this.lutIntensity = nextLutIntensity;
     this.aspectMode = nextAspect;
+    this.syncLutTexture();
 
     if (!changed) return;
 
@@ -1349,6 +1400,46 @@ export class VideoShaderRenderer {
       this.start();
       this.renderFrame(true);
     }
+  }
+
+  private syncLutTexture() {
+    const gl = this.gl;
+    if (!gl) return;
+    if (this.lutPreset === "off") {
+      this.lutSize = 0;
+      this.uploadedLutId = null;
+      return;
+    }
+    if (this.uploadedLutId === this.lutPreset && this.lutTex) return;
+
+    const lut = resolveLutData(this.lutPreset);
+    if (!lut) {
+      this.lutSize = 0;
+      this.uploadedLutId = null;
+      return;
+    }
+
+    if (!this.lutTex) {
+      this.lutTex = this.createLinearTexture();
+    }
+    if (!this.lutTex) return;
+
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      lut.size * lut.size,
+      lut.size,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      lut.data
+    );
+    this.lutSize = lut.size;
+    this.uploadedLutId = lut.id;
   }
 
   public setSplitComparePos(pos: number) {
@@ -2180,6 +2271,13 @@ export class VideoShaderRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.ambiCurrTex || this.currTexture);
     gl.uniform1i(this.uAmbiTexLoc, 3);
 
+    if (this.lutPreset !== "off" && this.uploadedLutId !== this.lutPreset) {
+      this.syncLutTexture();
+    }
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.lutTex || this.currTexture);
+    gl.uniform1i(this.uLutTexLoc, 4);
+
     gl.uniform2f(this.uTexelSizeLoc, 1.0 / srcW, 1.0 / srcH);
     gl.uniform2f(this.uLowTexelSizeLoc, 1.0 / FLOW_WIDTH, 1.0 / FLOW_HEIGHT);
     gl.uniform4f(
@@ -2236,6 +2334,8 @@ export class VideoShaderRenderer {
     gl.uniform1f(this.uSharpnessLoc, this.sharpness);
     gl.uniform1f(this.uDebandThresholdLoc, this.debandThreshold);
     gl.uniform1f(this.uHardBarFracLoc, this.ambilight ? this.detectedBarFrac : 0.0);
+    gl.uniform1f(this.uLutSizeLoc, this.lutTex && this.lutPreset !== "off" ? this.lutSize : 0.0);
+    gl.uniform1f(this.uLutIntensityLoc, this.lutIntensity);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -2318,6 +2418,7 @@ export class VideoShaderRenderer {
       if (this.flowSmoothTex) gl.deleteTexture(this.flowSmoothTex);
       if (this.ambiCurrTex) gl.deleteTexture(this.ambiCurrTex);
       if (this.ambiPrevTex) gl.deleteTexture(this.ambiPrevTex);
+      if (this.lutTex) gl.deleteTexture(this.lutTex);
       if (this.currLowFbo) gl.deleteFramebuffer(this.currLowFbo);
       if (this.prevLowFbo) gl.deleteFramebuffer(this.prevLowFbo);
       if (this.currCoarseFbo) gl.deleteFramebuffer(this.currCoarseFbo);
@@ -2347,6 +2448,9 @@ export class VideoShaderRenderer {
     this.flowSmoothTex = null;
     this.ambiCurrTex = null;
     this.ambiPrevTex = null;
+    this.lutTex = null;
+    this.uploadedLutId = null;
+    this.lutSize = 0;
     this.currLowFbo = null;
     this.prevLowFbo = null;
     this.currCoarseFbo = null;

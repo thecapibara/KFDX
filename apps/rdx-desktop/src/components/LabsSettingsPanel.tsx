@@ -28,11 +28,26 @@ import {
   type SmartUpscaleMode,
   type EcoPowerMode,
 } from "../services/labs";
+import {
+  getAllLutPresets,
+  importCustomCubeLut,
+  deleteCustomLut,
+  LUT_CHANGE_EVENT,
+} from "../utils/lutEngine";
 
 export const LabsSettingsPanel: React.FC = () => {
   const labs = useLabsSettings();
   const { raw, isActive, ecoActive, batteryLevel, batteryCharging } = labs;
   const activeCount = countActiveLabsFeatures(labs);
+  const [lutVersion, setLutVersion] = React.useState(0);
+  const [lutError, setLutError] = React.useState<string | null>(null);
+  const lutInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    const sync = () => setLutVersion((v) => v + 1);
+    window.addEventListener(LUT_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(LUT_CHANGE_EVENT, sync);
+  }, []);
 
   const toggleMaster = (enabled: boolean) => {
     updateLabsSettings({ enabled });
@@ -619,6 +634,136 @@ export const LabsSettingsPanel: React.FC = () => {
               )}
             />
           </button>
+        </div>
+
+        {/* CARD 5: 3D LUT Color Grading */}
+        <div
+          className="p-4.5 rounded-2xl bg-zinc-900/60 border border-white/10 space-y-3"
+          data-lut-ver={lutVersion}
+        >
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 flex-shrink-0">
+                <Palette className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white">Кіно-колір 3D LUT (.cube)</h4>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Живе перемикання прямо під час перегляду через ПКМ по відео → Labs
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => lutInputRef.current?.click()}
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-200 cursor-pointer transition-colors"
+            >
+              + Імпортувати .cube
+            </button>
+            <input
+              ref={lutInputRef}
+              type="file"
+              accept=".cube"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  setLutError(null);
+                  const text = await file.text();
+                  const meta = importCustomCubeLut(file.name, text);
+                  updateLabsSettings({ lutPreset: meta.id });
+                  playHoverSound();
+                } catch (err) {
+                  setLutError(
+                    err instanceof Error ? err.message : "Не вдалося розпізнати .cube файл"
+                  );
+                }
+              }}
+            />
+          </div>
+
+          {lutError && (
+            <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
+              {lutError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                updateLabsSettings({ lutPreset: "off" });
+                playHoverSound();
+              }}
+              className={cn(
+                "p-2.5 rounded-xl border text-left transition-all cursor-pointer",
+                raw.lutPreset === "off"
+                  ? "bg-rose-600/20 border-rose-500 text-white shadow-md shadow-rose-950/30"
+                  : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:bg-white/5"
+              )}
+            >
+              <div className="text-xs font-bold">Вимкнено</div>
+              <div className="text-[10px] text-zinc-400 mt-0.5">Оригінальний колір</div>
+            </button>
+            {getAllLutPresets().map((opt) => {
+              const selected = raw.lutPreset === opt.id;
+              return (
+                <div key={opt.id} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateLabsSettings({ lutPreset: opt.id });
+                      playHoverSound();
+                    }}
+                    className={cn(
+                      "w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer",
+                      opt.isCustom && "pr-7",
+                      selected
+                        ? "bg-rose-600/20 border-rose-500 text-white shadow-md shadow-rose-950/30"
+                        : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:bg-white/5"
+                    )}
+                  >
+                    <div className="text-xs font-bold truncate">{opt.name}</div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5 truncate">{opt.subtitle}</div>
+                  </button>
+                  {opt.isCustom && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selected) updateLabsSettings({ lutPreset: "off" });
+                        deleteCustomLut(opt.id);
+                      }}
+                      title="Видалити LUT"
+                      className="absolute top-2 right-2 text-zinc-400 hover:text-rose-400 cursor-pointer text-xs leading-none"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {raw.lutPreset !== "off" && (
+            <div className="flex items-center gap-3 pt-1">
+              <span className="text-xs text-zinc-400 whitespace-nowrap">Інтенсивність LUT</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(raw.lutIntensity * 100)}
+                onChange={(e) => updateLabsSettings({ lutIntensity: Number(e.target.value) / 100 })}
+                className="w-full accent-rose-500 cursor-pointer"
+              />
+              <span className="text-xs font-mono text-white w-10 text-right">
+                {Math.round(raw.lutIntensity * 100)}%
+              </span>
+            </div>
+          )}
         </div>
 
         {/* CARD 6: Laptop Eco Battery Mode */}
