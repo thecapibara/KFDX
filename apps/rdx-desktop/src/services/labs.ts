@@ -17,7 +17,6 @@ import { initThemes } from "./theme";
 export type VideoEnhanceMode = "off" | "deband" | "cas" | "max" | "cinema_hdr";
 export type FrameBoostMode = "off" | "smooth" | "flow";
 export type SmartUpscaleMode = "off" | "auto" | "cinema" | "anime";
-export type IntroSkipMode = "off" | "button" | "auto";
 export type EcoPowerMode = "off" | "on" | "auto_battery";
 
 export interface LabsSettings {
@@ -39,8 +38,6 @@ export interface LabsSettings {
   smartVibrance: boolean;
   /** Subtle procedural 35mm midtone film grain (zero-cost OLED-safe texture) */
   filmGrain: boolean;
-  /** WebVTT sprite perceptual dHash intro detection + manual season memory */
-  introSkip: IntroSkipMode;
   /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
   dialogueBoost: boolean;
   /** Slow RMS Auto-Loudness Normalizer (evens out quiet/loud tracks & episodes) */
@@ -63,7 +60,6 @@ export interface EffectiveLabsState {
   hdrToneMap: boolean;
   smartVibrance: boolean;
   filmGrain: boolean;
-  introSkip: IntroSkipMode;
   dialogueBoost: boolean;
   autoLoudness: boolean;
 }
@@ -81,7 +77,6 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   hdrToneMap: false,
   smartVibrance: false,
   filmGrain: false,
-  introSkip: "off",
   dialogueBoost: false,
   autoLoudness: false,
   ecoMode: "off",
@@ -115,8 +110,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     input.smartUpscale === "anime"
       ? input.smartUpscale
       : "off";
-  const introSkip: IntroSkipMode =
-    input.introSkip === "button" || input.introSkip === "auto" ? input.introSkip : "off";
   const ecoMode: EcoPowerMode =
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
 
@@ -130,7 +123,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     hdrToneMap: asBool(input.hdrToneMap),
     smartVibrance: asBool(input.smartVibrance),
     filmGrain: asBool(input.filmGrain),
-    introSkip,
     dialogueBoost: asBool(input.dialogueBoost),
     autoLoudness: asBool(input.autoLoudness),
     ecoMode,
@@ -258,7 +250,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       hdrToneMap: false,
       smartVibrance: false,
       filmGrain: false,
-      introSkip: "off",
       dialogueBoost: false,
       autoLoudness: false,
     };
@@ -283,7 +274,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
     filmGrain: ecoActive ? false : raw.filmGrain,
-    introSkip: raw.introSkip,
     dialogueBoost: raw.dialogueBoost,
     autoLoudness: raw.autoLoudness,
   };
@@ -315,7 +305,6 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     hdrToneMap: true,
     smartVibrance: true,
     filmGrain: false,
-    introSkip: "button",
     dialogueBoost: false,
     autoLoudness: false,
     ecoMode: "auto_battery",
@@ -344,7 +333,6 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
   if (state.filmGrain) count++;
-  if (state.introSkip !== "off") count++;
   if (state.dialogueBoost) count++;
   if (state.autoLoudness) count++;
   if (state.ecoActive) count++;

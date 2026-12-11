@@ -4,7 +4,6 @@ import {
   Zap,
   Sparkles,
   Sun,
-  SkipForward,
   BatteryCharging,
   RotateCcw,
   ShieldCheck,
@@ -23,7 +22,6 @@ import {
   type VideoEnhanceMode,
   type FrameBoostMode,
   type SmartUpscaleMode,
-  type IntroSkipMode,
   type EcoPowerMode,
 } from "../services/labs";
 
@@ -451,55 +449,6 @@ export const LabsSettingsPanel: React.FC = () => {
             </button>
           </div>
 
-        </div>
-
-        {/* CARD 4: Smart Intro Skip */}
-        <div className="p-4.5 rounded-2xl bg-zinc-900/60 border border-white/10 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 flex-shrink-0">
-              <SkipForward className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-white">
-                Розумний пропуск заставки / інтро серіалів
-              </h4>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Локально порівнює WebVTT спрайти сусідніх серій (dHash) та дозволяє одним кліком
-                запам'ятати заставку на весь сезон
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {(
-              [
-                { id: "off", title: "Вимкнено", sub: "Без пошуку заставок" },
-                { id: "button", title: "Кнопка «Пропустити ⏭»", sub: "Показувати під час інтро" },
-                { id: "auto", title: "Автоматичний скіп", sub: "Сам перемотує заставку" },
-              ] as { id: IntroSkipMode; title: string; sub: string }[]
-            ).map((opt) => {
-              const selected = raw.introSkip === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    updateLabsSettings({ introSkip: opt.id });
-                    playHoverSound();
-                  }}
-                  className={cn(
-                    "p-2.5 rounded-xl border text-left transition-all cursor-pointer",
-                    selected
-                      ? "bg-rose-600/20 border-rose-500 text-white shadow-md shadow-rose-950/30"
-                      : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:bg-white/5"
-                  )}
-                >
-                  <div className="text-xs font-bold">{opt.title}</div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">{opt.sub}</div>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* CARD 6: Laptop Eco Battery Mode */}

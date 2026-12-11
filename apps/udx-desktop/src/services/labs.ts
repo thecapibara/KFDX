@@ -16,7 +16,6 @@ import { initThemes } from "./theme";
 export type VideoEnhanceMode = "off" | "deband" | "cas" | "max" | "cinema_hdr";
 export type FrameBoostMode = "off" | "smooth" | "flow";
 export type SmartUpscaleMode = "off" | "auto" | "cinema" | "anime";
-export type IntroSkipMode = "off" | "button" | "auto";
 export type EcoPowerMode = "off" | "on" | "auto_battery";
 
 export interface LabsSettings {
@@ -34,8 +33,6 @@ export interface LabsSettings {
   hdrToneMap: boolean;
   /** Smart Vibrance with Skin-Tone Guard (vivid colors without orange faces) */
   smartVibrance: boolean;
-  /** WebVTT sprite perceptual dHash intro detection + manual season memory */
-  introSkip: IntroSkipMode;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -52,7 +49,6 @@ export interface EffectiveLabsState {
   ambilight: boolean;
   hdrToneMap: boolean;
   smartVibrance: boolean;
-  introSkip: IntroSkipMode;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -66,7 +62,6 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   ambilight: false,
   hdrToneMap: false,
   smartVibrance: false,
-  introSkip: "off",
   ecoMode: "off",
 };
 
@@ -98,8 +93,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     input.smartUpscale === "anime"
       ? input.smartUpscale
       : "off";
-  const introSkip: IntroSkipMode =
-    input.introSkip === "button" || input.introSkip === "auto" ? input.introSkip : "off";
   const ecoMode: EcoPowerMode =
     input.ecoMode === "on" || input.ecoMode === "auto_battery" ? input.ecoMode : "off";
 
@@ -111,7 +104,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     ambilight: asBool(input.ambilight),
     hdrToneMap: asBool(input.hdrToneMap),
     smartVibrance: asBool(input.smartVibrance),
-    introSkip,
     ecoMode,
   };
 }
@@ -212,7 +204,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       ambilight: false,
       hdrToneMap: false,
       smartVibrance: false,
-      introSkip: "off",
     };
   }
 
@@ -233,7 +224,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     ambilight: ecoActive ? false : raw.ambilight,
     hdrToneMap: ecoActive ? false : raw.hdrToneMap,
     smartVibrance: ecoActive ? false : raw.smartVibrance,
-    introSkip: raw.introSkip,
   };
 }
 
@@ -261,7 +251,6 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     ambilight: true,
     hdrToneMap: true,
     smartVibrance: true,
-    introSkip: "button",
     ecoMode: "auto_battery",
   });
 }
@@ -286,7 +275,6 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.ambilight) count++;
   if (state.hdrToneMap) count++;
   if (state.smartVibrance) count++;
-  if (state.introSkip !== "off") count++;
   if (state.ecoActive) count++;
   return count;
 }

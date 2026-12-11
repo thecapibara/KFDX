@@ -63,13 +63,6 @@ import {
   type SmartUpscaleMode,
 } from "../services/labs";
 import type { RemoteCommandEvent } from "../types";
-import {
-  detectSeriesIntro,
-  saveSeasonIntro,
-  clearSeasonIntro,
-  getSavedSeasonIntro,
-  type IntroSegment,
-} from "../utils/introDetector";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -794,12 +787,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     labs.hdrToneMap ||
     labs.smartVibrance;
 
-  // Smart Series Intro Skip state & refs
-  const [introSegment, setIntroSegment] = useState<IntroSegment | null>(null);
-  const [isInIntroWindow, setIsInIntroWindow] = useState(false);
-  const [introDismissed, setIntroDismissed] = useState(false);
-  const autoSkippedIntroRef = useRef(false);
-
   useEffect(() => {
     if (!isShaderPipelineActive) {
       shaderRendererRef.current?.destroy();
@@ -876,77 +863,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setShaderReady(false);
     };
   }, []);
-
-  // Smart Series Intro Detection (WebVTT Sprite dHash + Season Manual Memory)
-  useEffect(() => {
-    setIntroSegment(null);
-    setIsInIntroWindow(false);
-    setIntroDismissed(false);
-    autoSkippedIntroRef.current = false;
-
-    const isSeriesMedia = details.seasons.length > 0 || details.episodes.length > 0;
-    if (!isSeriesMedia || labs.introSkip === "off") {
-      return;
-    }
-
-    const seasonNum = activeSeason || 1;
-    const episodeNum = activeEpisode || 1;
-
-    // Immediately load saved season intro if present
-    const saved = getSavedSeasonIntro(details.id, seasonNum);
-    if (saved) {
-      setIntroSegment(saved);
-      if (saved.source === "manual") return;
-    }
-
-    if (thumbnailCues.length < 6) {
-      return;
-    }
-
-    let cancelled = false;
-    const seasonEps = details.episodes
-      .filter((ep) => parseInt(ep.season_id, 10) === seasonNum)
-      .map((ep) => parseInt(ep.episode_id, 10))
-      .filter((n) => !Number.isNaN(n));
-
-    detectSeriesIntro({
-      mediaId: details.id,
-      mediaUrl: details.url,
-      season: seasonNum,
-      episode: episodeNum,
-      translatorId: activeTranslatorId,
-      availableEpisodesInSeason: seasonEps,
-      currentCues: thumbnailCues.map((c) => ({
-        start: c.start,
-        end: c.end,
-        url: c.url,
-        x: c.x ?? 0,
-        y: c.y ?? 0,
-        w: c.w ?? 160,
-        h: c.h ?? 90,
-      })),
-    })
-      .then((detected) => {
-        if (!cancelled && detected) {
-          setIntroSegment(detected);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    details.id,
-    details.url,
-    details.seasons.length,
-    details.episodes,
-    activeSeason,
-    activeEpisode,
-    activeTranslatorId,
-    labs.introSkip,
-    thumbnailCues,
-  ]);
 
   // Sync live timestamp immediately when Stream Info overlay opens
   useEffect(() => {
@@ -3088,22 +3004,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             if (!videoRef.current) return;
             clearBufferingIndicator();
             const time = videoRef.current.currentTime;
-            if (Number.isFinite(time) && introSegment && labs.introSkip !== "off") {
-              const insideIntro =
-                time >= introSegment.start && time < introSegment.end - 1.5;
-              setIsInIntroWindow((prev) => (prev === insideIntro ? prev : insideIntro));
-              if (
-                insideIntro &&
-                labs.introSkip === "auto" &&
-                !autoSkippedIntroRef.current &&
-                !isDraggingSeek
-              ) {
-                autoSkippedIntroRef.current = true;
-                setCurrentTime(introSegment.end);
-                commitSeekToVideo(introSegment.end);
-                showHud("⏭ Заставку пропущено автоматично");
-              }
-            }
             if (!isDraggingSeek && isTimeUiVisible && Number.isFinite(time)) {
               setCurrentTime((prev) =>
                 Math.abs(time - prev) >= 0.5 ? time : prev
@@ -3517,40 +3417,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </div>
             )}
 
-            {/* UDX Labs: Smart Skip Intro Floating Action Pill */}
-            {mode === "full" &&
-              isSeries &&
-              labs.introSkip === "button" &&
-              introSegment !== null &&
-              isInIntroWindow &&
-              !introDismissed &&
-              !loadingStream && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute bottom-28 right-6 sm:right-10 z-40 flex items-center gap-1.5 rounded-2xl bg-zinc-950/90 backdrop-blur-xl border border-rose-500/40 p-1.5 pl-4 shadow-2xl shadow-black/80 pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200"
-                >
-                  <button
-                    onClick={() => {
-                      setCurrentTime(introSegment.end);
-                      commitSeekToVideo(introSegment.end);
-                      setIsInIntroWindow(false);
-                      showHud(`⏭ Пропущено заставку (${formatTime(introSegment.end)})`);
-                    }}
-                    className="flex items-center gap-2 text-xs font-bold text-white hover:text-rose-300 py-1.5 pr-2 cursor-pointer transition-colors"
-                  >
-                    <SkipForward className="w-4 h-4 text-rose-400 fill-rose-400/25" />
-                    <span>Пропустити заставку</span>
-                  </button>
-                  <button
-                    onClick={() => setIntroDismissed(true)}
-                    title="Приховати для цієї серії"
-                    className="w-7 h-7 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
             {/* Next Episode Countdown Overlay Card */}
             {mode === "full" &&
               isSeries &&
@@ -3793,23 +3659,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         className="absolute top-0 bottom-0 left-0 bg-rose-600 rounded-full shadow-lg shadow-rose-600/50 pointer-events-none"
                         style={{ width: `${playedPct}%` }}
                       />
-
-                      {/* UDX Labs: Intro Segment Highlight Bar */}
-                      {effectiveDur > 0 && introSegment !== null && labs.introSkip !== "off" && (
-                        <div
-                          className="absolute top-0 bottom-0 bg-emerald-400/45 rounded-full pointer-events-none"
-                          style={{
-                            left: `${Math.min(100, (introSegment.start / effectiveDur) * 100)}%`,
-                            width: `${Math.max(
-                              0.5,
-                              Math.min(
-                                100,
-                                ((introSegment.end - introSegment.start) / effectiveDur) * 100
-                              )
-                            )}%`,
-                          }}
-                        />
-                      )}
                     </div>
 
                     {/* A Marker Tick */}
@@ -5322,64 +5171,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   </button>
                 )}
               </div>
-
-              {/* 4. Series Intro Manual Calibration */}
-              {isSeries && (
-                <div className="px-2 pt-1 pb-1 border-t border-white/10 space-y-1.5">
-                  <div className="text-[10px] font-bold text-zinc-400 flex items-center justify-between">
-                    <span>Заставка сезону (S{activeSeason || 1})</span>
-                    {introSegment && (
-                      <span className="font-mono text-emerald-400">
-                        {formatTime(introSegment.start)}–{formatTime(introSegment.end)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    <button
-                      onClick={() => {
-                        const nowSec = Math.floor(videoRef.current?.currentTime || currentTime || 0);
-                        const seg: IntroSegment =
-                          nowSec >= 25 && nowSec <= 480
-                            ? {
-                                start: Math.max(0, nowSec - 85),
-                                end: nowSec,
-                                source: "manual",
-                              }
-                            : {
-                                start: nowSec,
-                                end: nowSec + 85,
-                                source: "manual",
-                              };
-                        saveSeasonIntro(details.id, activeSeason || 1, seg);
-                        if (labs.raw.introSkip === "off") {
-                          updateLabsSettings({ introSkip: "button" });
-                        }
-                        setIntroSegment(seg);
-                        setIntroDismissed(false);
-                        showHud(
-                          `⏭ Запам'ятали заставку: ${formatTime(seg.start)}–${formatTime(seg.end)}`
-                        );
-                        setContextMenu(null);
-                      }}
-                      className="py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/30 text-emerald-200 cursor-pointer text-center"
-                    >
-                      📌 Позначити інтро
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearSeasonIntro(details.id, activeSeason || 1);
-                        setIntroSegment(null);
-                        setIsInIntroWindow(false);
-                        showHud("Мітку заставки скинуто");
-                        setContextMenu(null);
-                      }}
-                      className="py-1.5 px-2 rounded-lg text-[10px] font-semibold bg-white/5 hover:bg-white/15 text-zinc-300 cursor-pointer text-center"
-                    >
-                      Скинути мітку
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>

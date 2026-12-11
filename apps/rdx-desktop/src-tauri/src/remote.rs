@@ -26,8 +26,6 @@ pub struct RemotePlaybackState {
     #[serde(default)]
     pub playback_rate: f64,
     #[serde(default)]
-    pub can_skip_intro: bool,
-    #[serde(default)]
     pub labs_ambilight: bool,
     #[serde(default)]
     pub labs_auto_loudness: bool,
@@ -388,7 +386,6 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
   .labs-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
   .eq-btn{height:38px;font-size:11px;border-radius:12px;padding:0 4px}
   .eq-btn.active{background:rgba(225,29,72,.28);border-color:#f43f5e;color:#fff}
-  .btn-intro{height:48px;font-size:13px;border-radius:16px;background:rgba(225,29,72,.22);border-color:rgba(244,63,94,.55);color:#fecdd3;width:100%}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
   .label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 </style>
@@ -414,8 +411,6 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
     <button class="btn-play" id="playBtn" onclick="cmd('toggle_play')">▶</button>
     <button class="btn-seek" onclick="cmd('seek_delta', 10)">+10с ⏩</button>
   </div>
-
-  <button class="btn-intro" id="skipIntroBtn" style="display:none" onclick="cmd('skip_intro')">⏭ Пропустити заставку</button>
 
   <div class="grid2" id="epRow" style="display:none">
     <button class="btn-sm" onclick="cmd('prev_episode')">⏮ Попередня серія</button>
@@ -511,7 +506,6 @@ async function poll() {
     $('subtitle').textContent = s.active ? (s.subtitle || 'RDX Cinema') : 'Відкрийте фільм або серіал у RDX на ПК';
     $('playBtn').textContent = s.is_playing ? '⏸' : '▶';
     $('epRow').style.display = s.is_series ? 'grid' : 'none';
-    $('skipIntroBtn').style.display = s.can_skip_intro ? 'block' : 'none';
     $('labAmbi').classList.toggle('active', !!s.labs_ambilight);
     $('labRms').classList.toggle('active', !!s.labs_auto_loudness);
     $('labBoost').classList.toggle('active', !!s.labs_frame_boost);
