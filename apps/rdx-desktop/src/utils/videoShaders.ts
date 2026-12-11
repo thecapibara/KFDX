@@ -751,7 +751,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 18;
+  public static readonly VERSION = 19;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -1021,7 +1021,9 @@ export class VideoShaderRenderer {
   };
 
   private onVideoPause = () => {
-    // Snap paused still-frames to phase=1.0 and allow immediate bar re-check on paused/seeked frames
+    // Snap paused still-frames to phase=1.0 and sync prevTexture so resume never jumps backward
+    this.clearPendingBitmap();
+    this.hasPrevFrame = false;
     if (!this.isDestroyed && !this.contextLost && this.isPipelineActive && this.video.readyState >= 2) {
       this.lastBarScanTime = 0;
       this.newVideoFrameAvailable = true;
@@ -1601,11 +1603,15 @@ export class VideoShaderRenderer {
 
   private handleVideoPlay = () => {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive && !document.hidden) {
+      this.clearPendingBitmap();
+      this.hasPrevFrame = false;
       this.decodedFrameCounter = 0;
       this.outputFrameCounter = 0;
       this.lowFpsStrikeCount = 0;
-      this.lastFpsWindowTime = performance.now();
-      this.newVideoFrameAvailable = true;
+      const now = performance.now();
+      this.lastFpsWindowTime = now;
+      this.lastVideoFrameWallTime = now;
+      this.newVideoFrameAvailable = this.lastRenderedMediaTime === -1;
       this.setupRvfc(true);
       if (this.animFrameId === null) {
         this.animFrameId = requestAnimationFrame(this.renderLoop);
