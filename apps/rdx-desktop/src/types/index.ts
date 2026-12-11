@@ -39,10 +39,8 @@ export interface RemotePlaybackState {
   duration_sec: number;
   volume: number;
   muted: boolean;
-  audio_preset: string;
   playback_rate?: number;
   labs_ambilight?: boolean;
-  labs_auto_loudness?: boolean;
   labs_frame_boost?: boolean;
 }
 

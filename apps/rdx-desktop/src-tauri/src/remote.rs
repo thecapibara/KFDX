@@ -22,13 +22,10 @@ pub struct RemotePlaybackState {
     pub duration_sec: f64,
     pub volume: f64,
     pub muted: bool,
-    pub audio_preset: String,
     #[serde(default)]
     pub playback_rate: f64,
     #[serde(default)]
     pub labs_ambilight: bool,
-    #[serde(default)]
-    pub labs_auto_loudness: bool,
     #[serde(default)]
     pub labs_frame_boost: bool,
 }
@@ -383,7 +380,7 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
   .vol-row{display:flex;align-items:center;gap:12px}
   .vol-btn{width:46px;height:44px;border-radius:14px;font-size:18px;flex-shrink:0}
   .eq-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
-  .labs-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+  .labs-row{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:10px}
   .eq-btn{height:38px;font-size:11px;border-radius:12px;padding:0 4px}
   .eq-btn.active{background:rgba(225,29,72,.28);border-color:#f43f5e;color:#fff}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
@@ -427,21 +424,9 @@ const REMOTE_WEB_UI_HTML: &str = r##"<!DOCTYPE html>
   </div>
 
   <div class="card">
-    <div class="label">Аудіо-пресет (Еквалайзер)</div>
-    <div class="eq-row" id="eqRow">
-      <button class="eq-btn" data-eq="off" onclick="cmd('set_audio_preset', null, 'off')">Станд.</button>
-      <button class="eq-btn" data-eq="dialogue" onclick="cmd('set_audio_preset', null, 'dialogue')">Діалоги</button>
-      <button class="eq-btn" data-eq="cinema" onclick="cmd('set_audio_preset', null, 'cinema')">Кіно</button>
-      <button class="eq-btn" data-eq="night" onclick="cmd('set_audio_preset', null, 'night')">Ніч</button>
-      <button class="eq-btn" data-eq="headphones" onclick="cmd('set_audio_preset', null, 'headphones')">Навушн.</button>
-    </div>
-  </div>
-
-  <div class="card">
     <div class="label">RDX Labs • Швидкі тумблери</div>
     <div class="labs-row">
       <button class="eq-btn" id="labAmbi" onclick="cmd('toggle_labs', null, 'ambilight')">Ambilight</button>
-      <button class="eq-btn" id="labRms" onclick="cmd('toggle_labs', null, 'auto_loudness')">Auto-RMS</button>
       <button class="eq-btn" id="labBoost" onclick="cmd('toggle_labs', null, 'frame_boost')">60 FPS</button>
     </div>
   </div>
@@ -507,7 +492,6 @@ async function poll() {
     $('playBtn').textContent = s.is_playing ? '⏸' : '▶';
     $('epRow').style.display = s.is_series ? 'grid' : 'none';
     $('labAmbi').classList.toggle('active', !!s.labs_ambilight);
-    $('labRms').classList.toggle('active', !!s.labs_auto_loudness);
     $('labBoost').classList.toggle('active', !!s.labs_frame_boost);
     const rate = s.playback_rate || 1;
     document.querySelectorAll('.spd-btn').forEach(b => {
@@ -525,9 +509,6 @@ async function poll() {
       $('volVal').textContent = (s.muted ? 0 : vp) + '%';
     }
     $('muteBtn').textContent = s.muted || s.volume === 0 ? '🔇' : '🔊';
-    document.querySelectorAll('.eq-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.eq === (s.audio_preset || 'off'));
-    });
   } catch {
     $('dot').style.background = '#ef4444';
     $('statusPill').textContent = 'Немає зв\'язку';

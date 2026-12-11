@@ -37,7 +37,6 @@ import {
   AlertCircle,
   FlaskConical,
   Sun,
-  Mic,
   BatteryCharging,
   Contrast,
   Palette,
@@ -66,14 +65,6 @@ import {
   type FrameBoostMode,
   type SmartUpscaleMode,
 } from "../services/labs";
-import {
-  AUDIO_PRESET_META,
-  DialogueEnhancerController,
-  getSavedAudioPreset,
-  saveAudioPreset,
-  unlockSharedAudioContext,
-  type AudioPreset,
-} from "../utils/dialogueEnhancer";
 import type { RemoteCommandEvent } from "../types";
 import {
   getAllLutPresets,
@@ -494,7 +485,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     open: boolean;
     x: number;
     y: number;
-    page: "main" | "translators" | "episodes" | "quality" | "speed" | "aspect" | "sleep" | "subtitles" | "boost" | "audio_eq" | "labs";
+    page: "main" | "translators" | "episodes" | "quality" | "speed" | "aspect" | "sleep" | "subtitles" | "boost" | "labs";
   } | null>(null);
 
   // 1. True Fullscreen State & Sync
@@ -776,9 +767,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => window.removeEventListener(LUT_CHANGE_EVENT, sync);
   }, []);
 
-  // Dialogue Enhancer 2.0 ref
-  const dialogueControllerRef = useRef<DialogueEnhancerController | null>(null);
-
   useEffect(() => {
     if (!isShaderPipelineActive) {
       shaderRendererRef.current?.destroy();
@@ -855,58 +843,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     activeSeason,
     activeEpisode,
   ]);
-
-  // Cinema Audio EQ & Dialogue Boost lifecycle (5 presets: off, dialogue, cinema, night, headphones)
-  const [audioPreset, setAudioPreset] = useState<AudioPreset>(() => getSavedAudioPreset());
-  const effectiveAudioPreset: AudioPreset = !labs.isActive
-    ? "off"
-    : audioPreset !== "off"
-    ? audioPreset
-    : labs.dialogueBoost
-    ? "dialogue"
-    : "off";
-
-  const handleSelectAudioPreset = useCallback((preset: AudioPreset) => {
-    if (preset !== "off" && labs.isActive) {
-      unlockSharedAudioContext();
-    }
-    setAudioPreset(preset);
-    saveAudioPreset(preset);
-    if (preset !== "dialogue" && labs.raw.dialogueBoost) {
-      updateLabsSettings({ dialogueBoost: false });
-    }
-    const meta = AUDIO_PRESET_META.find((p) => p.id === preset);
-    showHud(`🔊 Звук: ${meta ? meta.label : "Стандарт"}`);
-  }, [labs.raw.dialogueBoost, labs.isActive]);
-
-  const syncDialogueBoost = useCallback(() => {
-    if (!videoRef.current) return;
-    if (effectiveAudioPreset === "off" && !labs.autoLoudness) {
-      dialogueControllerRef.current?.syncConfig("off", false);
-      return;
-    }
-    if (!dialogueControllerRef.current) {
-      dialogueControllerRef.current = new DialogueEnhancerController(
-        videoRef.current,
-        (reason) => showHud(`🔊 ${reason}`)
-      );
-    }
-    dialogueControllerRef.current.syncConfig(
-      effectiveAudioPreset,
-      labs.autoLoudness
-    );
-  }, [effectiveAudioPreset, labs.autoLoudness]);
-
-  useEffect(() => {
-    syncDialogueBoost();
-  }, [syncDialogueBoost, streamData, selectedQuality]);
-
-  useEffect(() => {
-    return () => {
-      dialogueControllerRef.current?.destroy();
-      dialogueControllerRef.current = null;
-    };
-  }, []);
 
   // Sync live timestamp immediately when Stream Info overlay opens
   useEffect(() => {
@@ -2023,10 +1959,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           duration_sec: effDur > 0 ? effDur : 0,
           volume: videoRef.current?.volume ?? volume,
           muted: videoRef.current?.muted ?? isMuted,
-          audio_preset: effectiveAudioPreset,
           playback_rate: videoRef.current?.playbackRate ?? playbackSpeed,
           labs_ambilight: labs.ambilight,
-          labs_auto_loudness: labs.autoLoudness,
           labs_frame_boost: labs.frameBoost !== "off",
         })
         .catch(() => {});
@@ -2042,7 +1976,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       isPlaying,
       volume,
       isMuted,
-      effectiveAudioPreset,
       getEffectiveDuration,
     ]
   );
@@ -2460,14 +2393,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     closeAllMenus();
     if (!videoRef.current) return;
     if (videoRef.current.paused) {
-      // Unlock WebAudio only when a processing feature is active. Creating the
-      // context on every click/play kept WebKit's audio thread busy while idle.
-      if (
-        effectiveAudioPreset !== "off" ||
-        labs.autoLoudness
-      ) {
-        unlockSharedAudioContext();
-      }
       videoRef.current.play().catch(() => {});
       setIsPlaying(true);
       syncMprisState(true, true);
@@ -2750,8 +2675,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   isSeriesRef.current = isSeries;
   const toggleFullscreenRef = useRef(toggleFullscreen);
   toggleFullscreenRef.current = toggleFullscreen;
-  const handleSelectAudioPresetRef = useRef(handleSelectAudioPreset);
-  handleSelectAudioPresetRef.current = handleSelectAudioPreset;
 
   // MPRIS & Wi-Fi Phone Remote Actions
   useEffect(() => {
@@ -2888,19 +2811,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         case "toggle_fullscreen":
           toggleFullscreenRef.current();
           break;
-        case "set_audio_preset": {
-          const p = cmd.str_value;
-          if (
-            p === "off" ||
-            p === "dialogue" ||
-            p === "cinema" ||
-            p === "night" ||
-            p === "headphones"
-          ) {
-            handleSelectAudioPresetRef.current(p);
-          }
-          break;
-        }
         case "set_speed": {
           if (typeof cmd.value === "number" && Number.isFinite(cmd.value)) {
             const clamped = Math.min(2, Math.max(0.5, cmd.value));
@@ -2918,11 +2828,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             const next = !cur.ambilight;
             updateLabsSettings({ enabled: true, ambilight: next, ...(next ? { autoCrop: false } : {}) });
             showHud(next ? "🌈 Ambilight: Увімкнено" : "🌈 Ambilight: Вимкнено");
-          } else if (feat === "auto_loudness") {
-            const next = !cur.autoLoudness;
-            if (next) unlockSharedAudioContext();
-            updateLabsSettings({ enabled: true, autoLoudness: next });
-            showHud(next ? "🔊 Auto-RMS: Увімкнено" : "🔊 Auto-RMS: Вимкнено");
           } else if (feat === "frame_boost") {
             const next = cur.frameBoost === "off" ? "smooth" : "off";
             updateLabsSettings({ enabled: true, frameBoost: next });
@@ -3069,12 +2974,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           onPlaying={() => {
             clearBufferingIndicator();
             if (!isSeekingRef.current) setIsPlaying(true);
-            syncDialogueBoost();
           }}
           onCanPlay={() => {
             syncDurationFromVideo();
             clearBufferingIndicator();
-            syncDialogueBoost();
           }}
           onTimeUpdate={() => {
             if (!videoRef.current) return;
@@ -4433,35 +4336,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 </div>
               </button>
 
-              {/* Audio Equalizer Presets Submenu */}
-              <button
-                onClick={() => setContextMenu({ ...contextMenu, page: "audio_eq" })}
-                className="w-full flex items-center justify-between gap-3 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Volume2
-                    className={cn(
-                      "w-4 h-4 flex-shrink-0 transition-colors",
-                      effectiveAudioPreset !== "off" ? "text-sky-400" : "text-zinc-400 group-hover:text-zinc-300"
-                    )}
-                  />
-                  <span className="truncate">Звук / Еквалайзер</span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-zinc-400 font-medium">
-                  <span
-                    className={cn(
-                      "px-1.5 py-0.5 rounded-md text-[10px] font-medium",
-                      effectiveAudioPreset !== "off"
-                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
-                        : "bg-white/5 text-zinc-400"
-                    )}
-                  >
-                    {AUDIO_PRESET_META.find((p) => p.id === effectiveAudioPreset)?.shortLabel || "Станд."}
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
-                </div>
-              </button>
-
               {/* RDX Labs Experimental Submenu (Visible ONLY when Labs Master Switch is ON) */}
               {labs.isActive && (
                 <button
@@ -5020,51 +4894,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </div>
           )}
 
-          {/* Submenu: Audio Equalizer Presets */}
-          {contextMenu.page === "audio_eq" && (
-            <div className="space-y-1">
-              <button
-                onClick={() => setContextMenu({ ...contextMenu, page: "main" })}
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer font-semibold text-[11px]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Звук / Еквалайзер</span>
-              </button>
-              <div className="h-px bg-white/10 my-1 mx-2" />
-              {AUDIO_PRESET_META.map((item) => {
-                const isSelected = effectiveAudioPreset === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      handleSelectAudioPreset(item.id);
-                      setContextMenu(null);
-                    }}
-                    className={cn(
-                      "w-full flex items-center justify-between px-3 py-2 rounded-xl text-left cursor-pointer transition-colors",
-                      isSelected
-                        ? "bg-rose-600 text-white"
-                        : "text-zinc-300 hover:bg-white/10"
-                    )}
-                  >
-                    <div>
-                      <div className="text-xs font-semibold">{item.label}</div>
-                      <div
-                        className={cn(
-                          "text-[10px]",
-                          isSelected ? "text-rose-100" : "text-zinc-400"
-                        )}
-                      >
-                        {item.desc}
-                      </div>
-                    </div>
-                    {isSelected && <Check className="w-4 h-4 flex-shrink-0 ml-2" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {/* Submenu: RDX Labs (Experimental Quick Controls) */}
           {contextMenu.page === "labs" && labs.isActive && (
             <div className="space-y-2 max-h-[72vh] overflow-y-auto px-1">
@@ -5383,58 +5212,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     )}
                   >
                     {labs.raw.ambilight ? "Увімк" : "Вимк"}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    const next = !labs.raw.dialogueBoost;
-                    if (next) unlockSharedAudioContext();
-                    updateLabsSettings({ dialogueBoost: next });
-                    showHud(
-                      next ? "🎙️ Чіткі діалоги 2.0: Увімкнено" : "🎙️ Чіткі діалоги: Вимкнено"
-                    );
-                  }}
-                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Mic className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Чіткі діалоги 2.0</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "text-[10px] font-bold font-mono",
-                      labs.raw.dialogueBoost ? "text-emerald-400" : "text-zinc-500"
-                    )}
-                  >
-                    {labs.raw.dialogueBoost ? "Увімк" : "Вимк"}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    const next = !labs.raw.autoLoudness;
-                    if (next) unlockSharedAudioContext();
-                    updateLabsSettings({ autoLoudness: next });
-                    showHud(
-                      next
-                        ? "🔊 Авто-вирівнювання гучності: Увімкнено"
-                        : "🔊 Авто-вирівнювання гучності: Вимкнено"
-                    );
-                  }}
-                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-white/10 text-zinc-200 cursor-pointer transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Авто-гучність (RMS)</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "text-[10px] font-bold font-mono",
-                      labs.raw.autoLoudness ? "text-emerald-400" : "text-zinc-500"
-                    )}
-                  >
-                    {labs.raw.autoLoudness ? "Увімк" : "Вимк"}
                   </span>
                 </button>
 

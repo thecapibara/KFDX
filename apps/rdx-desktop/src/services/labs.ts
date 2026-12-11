@@ -42,10 +42,6 @@ export interface LabsSettings {
   lutPreset: string;
   /** 3D LUT blend intensity [0.0 .. 1.0] */
   lutIntensity: number;
-  /** Speech clarity boost + compressor with WebKitGTK gesture unlock & silence guard */
-  dialogueBoost: boolean;
-  /** Slow RMS Auto-Loudness Normalizer (evens out quiet/loud tracks & episodes) */
-  autoLoudness: boolean;
   /** Laptop battery saver (OLED #000000 + 720p cap + GPU shader pause) */
   ecoMode: EcoPowerMode;
 }
@@ -66,8 +62,6 @@ export interface EffectiveLabsState {
   filmGrain: boolean;
   lutPreset: string;
   lutIntensity: number;
-  dialogueBoost: boolean;
-  autoLoudness: boolean;
 }
 
 const STORAGE_KEY = "rdx_labs_v1";
@@ -85,8 +79,6 @@ export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   filmGrain: false,
   lutPreset: "off",
   lutIntensity: 0.65,
-  dialogueBoost: false,
-  autoLoudness: false,
   ecoMode: "off",
 };
 
@@ -137,8 +129,6 @@ function sanitizeSettings(input: Partial<LabsSettings> | null | undefined): Labs
     filmGrain: asBool(input.filmGrain),
     lutPreset,
     lutIntensity,
-    dialogueBoost: asBool(input.dialogueBoost),
-    autoLoudness: asBool(input.autoLoudness),
     ecoMode,
   };
 }
@@ -266,8 +256,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
       filmGrain: false,
       lutPreset: "off",
       lutIntensity: 0.65,
-      dialogueBoost: false,
-      autoLoudness: false,
     };
   }
 
@@ -292,8 +280,6 @@ export function getEffectiveLabsState(): EffectiveLabsState {
     filmGrain: ecoActive ? false : raw.filmGrain,
     lutPreset: ecoActive ? "off" : raw.lutPreset,
     lutIntensity: raw.lutIntensity,
-    dialogueBoost: raw.dialogueBoost,
-    autoLoudness: raw.autoLoudness,
   };
 }
 
@@ -325,8 +311,6 @@ export function applyRecommendedLabsPreset(): EffectiveLabsState {
     filmGrain: false,
     lutPreset: "off",
     lutIntensity: 0.65,
-    dialogueBoost: false,
-    autoLoudness: false,
     ecoMode: "auto_battery",
   });
 }
@@ -354,8 +338,6 @@ export function countActiveLabsFeatures(state: EffectiveLabsState): number {
   if (state.smartVibrance) count++;
   if (state.filmGrain) count++;
   if (state.lutPreset !== "off") count++;
-  if (state.dialogueBoost) count++;
-  if (state.autoLoudness) count++;
   if (state.ecoActive) count++;
   return count;
 }

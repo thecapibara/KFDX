@@ -141,8 +141,6 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = React.memo(
       labs.ambilight && "Ambilight",
       labs.lutPreset !== "off" &&
         `LUT: ${getLutLabel(labs.lutPreset) ?? labs.lutPreset} (${Math.round(labs.lutIntensity * 100)}%)`,
-      labs.dialogueBoost && "Діалоги",
-      labs.autoLoudness && "Auto-RMS",
     ]
       .filter(Boolean)
       .join(" • ");
