@@ -557,6 +557,10 @@ void main() {
             float dist = sqrt(dx * dx + dy * dy);
 
             float halo = exp(-dist * 5.0) * 0.78;
+            if (u_lutSize >= 2.0 && u_lutIntensity > 0.001) {
+                vec3 gradedAmbi = applyLut3D(u_lutTex, ambi, u_lutSize);
+                ambi = mix(ambi, gradedAmbi, clamp(u_lutIntensity, 0.0, 1.0));
+            }
             gl_FragColor = vec4(ambi * halo, 1.0);
             return;
         }
@@ -672,7 +676,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 17;
+  public static readonly VERSION = 18;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -800,6 +804,7 @@ export class VideoShaderRenderer {
   private cachedStageWidth = 1920;
   private cachedStageHeight = 1080;
   private resizeObserver: ResizeObserver | null = null;
+  private resizeRafId: number | null = null;
   private currentVideoRect: [number, number, number, number] = [0, 0, 1, 1];
 
   private lastRenderedMediaTime = -1;
@@ -842,13 +847,23 @@ export class VideoShaderRenderer {
     this.cachedStageHeight = canvas.clientHeight || window.innerHeight || 1080;
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver((entries) => {
+        let dimsChanged = false;
         for (const entry of entries) {
           const w = entry.contentRect.width;
           const h = entry.contentRect.height;
-          if (w > 0 && h > 0) {
+          if (w > 0 && h > 0 && (w !== this.cachedStageWidth || h !== this.cachedStageHeight)) {
             this.cachedStageWidth = w;
             this.cachedStageHeight = h;
+            dimsChanged = true;
           }
+        }
+        if (dimsChanged && this.isPipelineActive && !this.isDestroyed && this.resizeRafId === null) {
+          this.resizeRafId = requestAnimationFrame(() => {
+            this.resizeRafId = null;
+            if (!this.isDestroyed && this.isPipelineActive) {
+              this.renderFrame(true);
+            }
+          });
         }
       });
       this.resizeObserver.observe(canvas);
@@ -2264,6 +2279,10 @@ export class VideoShaderRenderer {
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
+    }
+    if (this.resizeRafId !== null) {
+      cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = null;
     }
     const gl = this.gl;
     if (gl) {
