@@ -354,38 +354,32 @@ vec3 applyLut3D(sampler2D lutTex, vec3 c, float lutSize) {
     return mix(s0, s1, bFrac);
 }
 
-vec3 applyFilmHalation(vec2 uv, vec3 color) {
-    float acc = 0.0;
-    vec2 t1 = u_texelSize * 4.5;
-    vec2 t2 = u_texelSize * 10.5;
-    vec2 dirs[8];
-    dirs[0] = vec2( 1.0,  0.0);
-    dirs[1] = vec2(-1.0,  0.0);
-    dirs[2] = vec2( 0.0,  1.0);
-    dirs[3] = vec2( 0.0, -1.0);
-    dirs[4] = vec2( 0.7071,  0.7071);
-    dirs[5] = vec2(-0.7071,  0.7071);
-    dirs[6] = vec2( 0.7071, -0.7071);
-    dirs[7] = vec2(-0.7071, -0.7071);
+float luma(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
 
-    for (int i = 0; i < 4; i++) {
-        vec3 sA = texture2D(u_currTex, clamp(uv + dirs[i] * t1, 0.0, 1.0)).rgb;
-        float pA = max(max(sA.r, sA.g), sA.b);
-        acc += smoothstep(0.76, 0.98, pA) * luma(sA);
-    }
-    for (int j = 4; j < 8; j++) {
-        vec3 sB = texture2D(u_currTex, clamp(uv + dirs[j] * t2, 0.0, 1.0)).rgb;
-        float pB = max(max(sB.r, sB.g), sB.b);
-        acc += smoothstep(0.76, 0.98, pB) * luma(sB) * 0.65;
-    }
+float halationTap(vec2 uv) {
+    vec3 s = texture2D(u_currTex, clamp(uv, 0.0, 1.0)).rgb;
+    float p = max(max(s.r, s.g), s.b);
+    return smoothstep(0.76, 0.98, p) * luma(s);
+}
+
+vec3 applyFilmHalation(vec2 uv, vec3 color) {
+    vec2 t1 = u_texelSize * 4.5;
+    vec2 t2 = u_texelSize * 7.4246;
+    float acc =
+        halationTap(uv + vec2( t1.x,  0.0)) +
+        halationTap(uv + vec2(-t1.x,  0.0)) +
+        halationTap(uv + vec2( 0.0,   t1.y)) +
+        halationTap(uv + vec2( 0.0,  -t1.y)) +
+        (halationTap(uv + vec2( t2.x,  t2.y)) +
+         halationTap(uv + vec2(-t2.x,  t2.y)) +
+         halationTap(uv + vec2( t2.x, -t2.y)) +
+         halationTap(uv + vec2(-t2.x, -t2.y))) * 0.65;
 
     float energy = acc / 6.6;
     vec3 glow = vec3(1.0, 0.30, 0.08) * energy * 0.30;
     return clamp(1.0 - (1.0 - color) * (1.0 - glow), 0.0, 1.0);
-}
-
-float luma(vec3 c) {
-    return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
 float ign(vec2 fragPos, float seed) {
@@ -787,7 +781,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 20;
+  public static readonly VERSION = 21;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
