@@ -1,43 +1,43 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "notes": "See the assets to download and install this version.",
-  "pub_date": "2026-12-06T17:33:24.481Z",
+  "pub_date": "2026-12-11T22:57:35.397Z",
   "platforms": {
-    "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3VvVG84SVFzQnZzVkJvYnVUTUhJZUljUmU5d2VLR2VtdkNXaVEzckVmOVRleTEzVTFOV0JsLzVMMU8zT3g3QVptdFRoNldPSWM1Tm5pK2ZsajlVVHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MTU3CWZpbGU6VURYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjMuMApzNGJTTGpGNE5WM1p4ZFMweVphRG9ReTY4aWxCWkFWRGhLK3Vkamx1RkNGeE1xOFpoWGNKZHJQaE5sbHlNTkxhVm5VWk9HSTg4VWhFd05BUEM1WjJCUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_aarch64.app.tar.gz"
-    },
-    "darwin-aarch64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3VvVG84SVFzQnZzVkJvYnVUTUhJZUljUmU5d2VLR2VtdkNXaVEzckVmOVRleTEzVTFOV0JsLzVMMU8zT3g3QVptdFRoNldPSWM1Tm5pK2ZsajlVVHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MTU3CWZpbGU6VURYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjMuMApzNGJTTGpGNE5WM1p4ZFMweVphRG9ReTY4aWxCWkFWRGhLK3Vkamx1RkNGeE1xOFpoWGNKZHJQaE5sbHlNTkxhVm5VWk9HSTg4VWhFd05BUEM1WjJCUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_aarch64.app.tar.gz"
-    },
-    "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3ZPanRzMlRndzU4Ny9UaEk4MWthWTU1L0ttM0V1eitsRldYMjgyMVRUYkpQTFJqY0xXeC9lRVBHM3VFeUx3SmlRUldEeFRxa3hHRnBqWVBLUGpXS3dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MjIzCWZpbGU6VURYXzEuMy4wX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjMuMApNSHB2UURQUFN6WjRMMmFBNTFZMm1zV1VHdTJodXFsRnY3eVFjaUtjQTRGVVhRYk95cmt3dG8vRHIyaXhYWmpWajY4RWtINDdyaVFzUnVuaHFJM3RBUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_x64_en-US.msi"
-    },
-    "windows-x86_64-msi": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3ZPanRzMlRndzU4Ny9UaEk4MWthWTU1L0ttM0V1eitsRldYMjgyMVRUYkpQTFJqY0xXeC9lRVBHM3VFeUx3SmlRUldEeFRxa3hHRnBqWVBLUGpXS3dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MjIzCWZpbGU6VURYXzEuMy4wX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjMuMApNSHB2UURQUFN6WjRMMmFBNTFZMm1zV1VHdTJodXFsRnY3eVFjaUtjQTRGVVhRYk95cmt3dG8vRHIyaXhYWmpWajY4RWtINDdyaVFzUnVuaHFJM3RBUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_x64_en-US.msi"
-    },
-    "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM2x4YkxjdkkrUjhvSzRlMUh1eXNvQ29NRU14K2RYNnRpb1pxRGV3K0hsZG1jVkRDR21hZytqWE9SWjZueXc3c2laV2lTaDNhczQrUWwwQW9UTEpIdnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MjIzCWZpbGU6VURYXzEuMy4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjMuMApzZnUxcC93cE9Id2EwYzNOWS8rZnRsVVcwUi94a3czU3BpNitFS0hRSklnNTlZNEtZOGZ0d3dRWXpJVnBSMG5RM21YWXNIanY1RHZ6YjF5RVljQ3NDZz09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_x64-setup.exe"
-    },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3Z0aUl6UE1mRnRxMU5RVHlIelp5TUhUUDE4S0hLZ1hJeFU0ZWdBZGRGOVNtTENpNGRPcGhWMSswNTJPNmdDejQyOWlXSlpHMWZsNDhjUWZCaFFWRndZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MzkwCWZpbGU6VURYXzEuMy4wX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS4zLjAKV3MwUVRiM1UrekdwS1QvRTV0SDVPQWlmTWQ4Q3NVVWkwREZHL3BRSlgyWU5OejN6dE9CUThldHpZZ1lHZHZGVDgyV1hXY2gxZmJtc2MzMDl0b0R0QUE9PQo=",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3M1UytpMnM2dFo5Y3kwbTVaNmk3UGN5TlZDR0E2OXllRjVTdTJISFUvOWwvU3JEVVVxcnk3VURteTJtWHRnbnlxTUp5azFRMWhKSmMzNDNzVjQrY0FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5NzMwCWZpbGU6VURYXzEuMy4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS4zLjEKcE1XUklqeXd6ZHpPNzRQTXVhVVdqTXovUXdybFZwWFdZTGoyVUh4N1I2dUxOSUNBVFVoek92bDNVLzhXUDAxRmk2cUdmN210MFFVWnM4aUxGWktKREE9PQo=",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_amd64.AppImage"
     },
     "linux-x86_64-appimage": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3Z0aUl6UE1mRnRxMU5RVHlIelp5TUhUUDE4S0hLZ1hJeFU0ZWdBZGRGOVNtTENpNGRPcGhWMSswNTJPNmdDejQyOWlXSlpHMWZsNDhjUWZCaFFWRndZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MzkwCWZpbGU6VURYXzEuMy4wX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS4zLjAKV3MwUVRiM1UrekdwS1QvRTV0SDVPQWlmTWQ4Q3NVVWkwREZHL3BRSlgyWU5OejN6dE9CUThldHpZZ1lHZHZGVDgyV1hXY2gxZmJtc2MzMDl0b0R0QUE9PQo=",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3M1UytpMnM2dFo5Y3kwbTVaNmk3UGN5TlZDR0E2OXllRjVTdTJISFUvOWwvU3JEVVVxcnk3VURteTJtWHRnbnlxTUp5azFRMWhKSmMzNDNzVjQrY0FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5NzMwCWZpbGU6VURYXzEuMy4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS4zLjEKcE1XUklqeXd6ZHpPNzRQTXVhVVdqTXovUXdybFZwWFdZTGoyVUh4N1I2dUxOSUNBVFVoek92bDNVLzhXUDAxRmk2cUdmN210MFFVWnM4aUxGWktKREE9PQo=",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_amd64.AppImage"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM2xzSXd6ZFlVTGIzTWFIMzZ6cFhoaUwxeVFyRUhheEF2ZDdGTm9zenBSV0M5RmhQT0cvazM2RkdvZHY5SHlheCtadHk3d05LQk9aMm91Q0U5VGxXckFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MzkwCWZpbGU6VURYXzEuMy4wX2FtZDY0LmRlYgl2ZXJzaW9uOjEuMy4wCnhMRTFTYXNiQjlPWk5kSlAzbGc1WW5lbjBKblYxV0pBNUhtSVdORCtTMy9qZCt1VHdXeHZiR08reEw2WnJ2OTlFZ3Vma24zQjVpODlqcG42Y21YTkRRPT0K",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX_1.3.0_amd64.deb"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM2xtTWdDM0RDVEtZd0dQZW4rVnQxMURxdDlEL1BxTW8xUGhWYnI4YmtlazR5cVBUaUNUYS9sTjJxZE1QNEVrM1hVMG9aSExhV1pmVEkxQVo2aEVRZ0FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5NzMwCWZpbGU6VURYXzEuMy4xX2FtZDY0LmRlYgl2ZXJzaW9uOjEuMy4xCmtJTlJidUE5SCswN1o1TUtaSC9iMkhtMkNxcnJiZ0Qya01XSENGVEg4cDJlS3JjYlN3dFpON1lQanZCc2hZdW45aFdPUUZTZkwwUlN5NDlISjdSZUFBPT0K",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_amd64.deb"
     },
     "linux-x86_64-rpm": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM25yNkFoWlNyNlNNQlQ2Sm9kcGFtTDU2emhsYldDVTdSYXZXaVIrcEl2UENScTB2MCtVdjRYQVdhOEQ0OHdlSkhjYVVwdlVkUzZMaEJSNHExamlDOUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MzkwCWZpbGU6VURYLTEuMy4wLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjEuMy4wCjJPejRldVNFNG5hV1kvelZidjVtUnhaaFhWalp5ai9yUkpveHpTVEVtdGliOVI5ZTdySUNVaHBzTkE5REFETHN0VHJCbFpLaS9mdVpnTzZDQUxKSERBPT0K",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.0/UDX-1.3.0-1.x86_64.rpm"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3YrYlVTbTNlRkZMdS94c1ppWktwcWhmOG5iOTdKYURqVnVFa2xPNVdtOW5NN2FwRnR6RkNsakZTWVpXbng5RHFCTkNwSXJJdnRoajRlUzlINjRmZWdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5NzMwCWZpbGU6VURYLTEuMy4xLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjEuMy4xCmJIYmZQbk14ZjBKN2Uyb3J3aWNkWVZIaThveXdTUVE3Y0c5RTgxTzR1SUJUNjdvNXNNUFBVT3RHbEpoMzdoUW5lY3RWdmVsZjZHdDZ5a0xKSWtHTkN3PT0K",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX-1.3.1-1.x86_64.rpm"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3N4OEZsUEx1NTlqVGlGMExTZWVBcGN6aWd2U2ZrclhqVlBTOWduZ0UxbVZYUWlrTEFGVnBpNWVsU2JkcHU3VW5FV1BkN3F2OS8zNVRWc3RjSlRjWXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5ODIxCWZpbGU6VURYXzEuMy4xX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjMuMQpJbGxyVUNDZFJwby8vQU1hcWt1OEIyUzRTcHl2ZzVyWmgyd3p2bzY3R2dRL0NQSngzODQ5aEtLY24veVVlcGtwMllWdWdHTGVvQXpoU08vREZ4bFZCdz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_x64_en-US.msi"
+    },
+    "windows-x86_64-msi": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3N4OEZsUEx1NTlqVGlGMExTZWVBcGN6aWd2U2ZrclhqVlBTOWduZ0UxbVZYUWlrTEFGVnBpNWVsU2JkcHU3VW5FV1BkN3F2OS8zNVRWc3RjSlRjWXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5ODIxCWZpbGU6VURYXzEuMy4xX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjMuMQpJbGxyVUNDZFJwby8vQU1hcWt1OEIyUzRTcHl2ZzVyWmgyd3p2bzY3R2dRL0NQSngzODQ5aEtLY24veVVlcGtwMllWdWdHTGVvQXpoU08vREZ4bFZCdz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_x64_en-US.msi"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3NyQkZIMVFoejlLb244OUsrUlAxcVMwUGJEbVZiT3c3RVRweFA5azlsZDErVjRSaFkxUkY0N0UxWVg4dCttcjZYeUdjTjZBYzlOMTlLTjNRWURjaEFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5ODIxCWZpbGU6VURYXzEuMy4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjMuMQpJSGdmdkV2RzlhUXI3WWl4Mjd0V3pnVk15SUlGem5aQ2d2ZHRzUTl5aUhjc3d1WDQ2U3BDeGtxaWs3VjE2OHY4a283ZFhVMER1TjlJUnRtV1pHamdBUT09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_1.3.1_x64-setup.exe"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3BnY0gvQ0RnU3k0RTEzOEdNU3VLZXF5aTBGREVXeDRmRDQxczBLTGY1dUpadXgzTFA2WVpmeUorTkRpRVZLa0h2M1dzOUtxRCtjNEo5cVpEKzAycFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5ODUwCWZpbGU6VURYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjMuMQpTUjdaQWl5MlNXYUJ0MGRWYndDR2xqdzRMVlFNcGZ1OXlVZXFXVk1acFNEOVYvOVoxQ0VTL3RNUFE4VXo3ZkkrajVqelNnZXBGVXdSNmd5UWNucXNEZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_aarch64.app.tar.gz"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdGwyOVpKNURNM3BnY0gvQ0RnU3k0RTEzOEdNU3VLZXF5aTBGREVXeDRmRDQxczBLTGY1dUpadXgzTFA2WVpmeUorTkRpRVZLa0h2M1dzOUtxRCtjNEo5cVpEKzAycFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI5ODUwCWZpbGU6VURYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjMuMQpTUjdaQWl5MlNXYUJ0MGRWYndDR2xqdzRMVlFNcGZ1OXlVZXFXVk1acFNEOVYvOVoxQ0VTL3RNUFE4VXo3ZkkrajVqelNnZXBGVXdSNmd5UWNucXNEZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/udx-v1.3.1/UDX_aarch64.app.tar.gz"
     }
   }
 }
