@@ -46,8 +46,8 @@ const MAX_UPSCALE_HEIGHT = 1080;
 
 const IS_LINUX_SHM =
   typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent || "");
-const LINUX_BOOST_MAX_WIDTH = 1536;
-const LINUX_BOOST_MAX_HEIGHT = 864;
+const LINUX_BOOST_MAX_WIDTH = 1920;
+const LINUX_BOOST_MAX_HEIGHT = 1080;
 
 const VERTEX_SHADER_QUAD = `
 attribute vec2 a_position;
@@ -249,7 +249,7 @@ void main() {
     vec2 bwdEnc = texture2D(u_bwdFlow, v_uv).rg;
     vec2 bwdTexels = (bwdEnc - 0.5) * 20.0;
     float fbErr = length(fwdTexels + bwdTexels);
-    float fbGuard = 1.0 - smoothstep(0.9, 2.8, fbErr);
+    float fbGuard = 1.0 - smoothstep(0.45, 1.4, fbErr);
 
     // Measure local vector shear/disagreement across cardinal & center neighbors
     float shear =
@@ -257,7 +257,7 @@ void main() {
         length(s3.rg - s5.rg) +
         length(s4.rg - cleanV) * 2.0;
 
-    float shearGuard = 1.0 - smoothstep(0.055, 0.20, shear);
+    float shearGuard = 1.0 - smoothstep(0.018, 0.065, shear);
     float avgConf = (s1.b + s3.b + s4.b * 2.0 + s5.b + s7.b) / 6.0;
     float finalConf = clamp(avgConf * shearGuard * fbGuard, 0.0, 1.0);
 
@@ -429,8 +429,8 @@ vec3 sampleBoostedOnce(vec2 uv, out vec3 currRaw, out float motionMag) {
 
     vec3 warpDiff3 = abs(wCurr - wPrev);
     float warpErr = max(max(warpDiff3.r, warpDiff3.g), warpDiff3.b);
-    float rawConf = fCenter.b * (1.0 - smoothstep(0.06, 0.18, warpErr));
-    float warpConf = smoothstep(0.25, 0.85, rawConf);
+    float rawConf = fCenter.b * (1.0 - smoothstep(0.035, 0.12, warpErr));
+    float warpConf = smoothstep(0.45, 0.92, rawConf);
 
     vec3 warped = mix(wPrev, wCurr, u_phase);
     return mix(cleanBlend, warped, warpConf);
@@ -781,7 +781,7 @@ interface PassProgram {
 }
 
 export class VideoShaderRenderer {
-  public static readonly VERSION = 22;
+  public static readonly VERSION = 23;
   public readonly version = VideoShaderRenderer.VERSION;
 
   private canvas: HTMLCanvasElement;
@@ -923,6 +923,7 @@ export class VideoShaderRenderer {
   private lastRenderedMediaTime = -1;
   private lastVideoFrameWallTime = 0;
   private lastRvfcWallTime = 0;
+  private resumeWarmupFrames = 0;
   private avgVideoFrameIntervalMs = 41.67;
   private frameSeedCounter = 0;
 
@@ -1056,6 +1057,7 @@ export class VideoShaderRenderer {
     // Snap paused still-frames to phase=1.0 and sync prevTexture so resume never jumps backward
     this.clearPendingBitmap();
     this.hasPrevFrame = false;
+    this.resumeWarmupFrames = 2;
     if (!this.isDestroyed && !this.contextLost && this.isPipelineActive && this.video.readyState >= 2) {
       this.lastBarScanTime = 0;
       this.newVideoFrameAvailable = true;
@@ -1646,6 +1648,7 @@ export class VideoShaderRenderer {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive && !document.hidden) {
       this.clearPendingBitmap();
       this.hasPrevFrame = false;
+      this.resumeWarmupFrames = 2;
       this.decodedFrameCounter = 0;
       this.outputFrameCounter = 0;
       this.lowFpsStrikeCount = 0;
@@ -1663,6 +1666,7 @@ export class VideoShaderRenderer {
   private handleVideoLoadedData = () => {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive) {
       this.hasPrevFrame = false;
+      this.resumeWarmupFrames = 2;
     this.lastBarScanTime = 0;
       this.ambiPrimed = false;
       this.lastRenderedMediaTime = -1;
@@ -1679,6 +1683,7 @@ export class VideoShaderRenderer {
     if (this.isRunning && !this.isDestroyed && this.isPipelineActive) {
       this.clearPendingBitmap();
       this.hasPrevFrame = false;
+      this.resumeWarmupFrames = 2;
     this.lastBarScanTime = 0;
       this.ambiPrimed = false;
       this.lowFpsStrikeCount = 0;
@@ -1739,6 +1744,7 @@ export class VideoShaderRenderer {
     this.isRunning = true;
     this.hasReportedSuccess = false;
     this.hasPrevFrame = false;
+    this.resumeWarmupFrames = 2;
     this.lastBarScanTime = 0;
     this.ambiPrimed = false;
     this.newVideoFrameAvailable = true;
@@ -2132,11 +2138,21 @@ export class VideoShaderRenderer {
       this.readyBitmap = null;
       this.readyBitmapMediaTime = -1;
 
-      if (this.lastRenderedMediaTime !== -1 && !force && !resized) {
+      const mediaJump =
+        this.lastRenderedMediaTime !== -1 &&
+        Math.abs(uploadMediaTime - this.lastRenderedMediaTime) > 0.25;
+      if (mediaJump) {
+        this.hasPrevFrame = false;
+        this.isSceneCutFrame = true;
+        this.resumeWarmupFrames = 2;
+      } else if (this.lastRenderedMediaTime !== -1 && !force && !resized) {
         const tmp = this.prevTexture;
         this.prevTexture = this.currTexture;
         this.currTexture = tmp;
         this.hasPrevFrame = true;
+        if (this.resumeWarmupFrames > 0) {
+          this.resumeWarmupFrames--;
+        }
       }
 
       const uploadSource: TexImageSource = bmpToUpload || this.video;
@@ -2301,6 +2317,7 @@ export class VideoShaderRenderer {
     if (
       activeBoost !== "off" &&
       this.hasPrevFrame &&
+      this.resumeWarmupFrames === 0 &&
       !this.isSceneCutFrame &&
       !this.video.paused
     ) {
