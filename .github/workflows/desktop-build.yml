@@ -44,12 +44,12 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -89,7 +89,7 @@ jobs:
 
       - name: Build Tauri app (dry run without release)
         if: "!startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))"
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -108,7 +108,7 @@ jobs:
 
       - name: Build & Publish Tauri Release
         if: "startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))"
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -129,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout updater branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: updater
           token: ${{ secrets.GITHUB_TOKEN }}
