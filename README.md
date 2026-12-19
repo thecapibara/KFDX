@@ -4,16 +4,16 @@
   <a href="https://github.com/thecapibara/KFDX/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/thecapibara/KFDX/ci.yml?style=flat-square&label=CI" alt="CI Status" />
   </a>
-  <a href="https://github.com/thecapibara/KFDX/releases?q=rdx-v&expanded=true">
+  <a href="https://github.com/thecapibara/KFDX/releases?q=RDX&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Frdx-desktop%2Fpackage.json&query=%24.version&label=RDX&style=flat-square&color=e11d48" alt="RDX latest version" />
   </a>
-  <a href="https://github.com/thecapibara/KFDX/releases?q=rdx-tv-v&expanded=true">
+  <a href="https://github.com/thecapibara/KFDX/releases?q=RDX-TV&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Frdx-tv%2Fpackage.json&query=%24.version&label=RDX-TV&style=flat-square&color=e11d48" alt="RDX-TV latest version" />
   </a>
-  <a href="https://github.com/thecapibara/KFDX/releases?q=udx-v&expanded=true">
+  <a href="https://github.com/thecapibara/KFDX/releases?q=UDX&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Fudx-desktop%2Fpackage.json&query=%24.version&label=UDX&style=flat-square&color=e11d48" alt="UDX latest version" />
   </a>
-  <a href="https://github.com/thecapibara/KFDX/releases?q=udx-tv-v&expanded=true">
+  <a href="https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Fudx-tv%2Fpackage.json&query=%24.version&label=UDX-TV&style=flat-square&color=e11d48" alt="UDX-TV latest version" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Desktop%20%7C%20Android%20TV%20%7C%20Tizen%20%7C%20webOS-18181b?style=flat-square" alt="Platforms" />
@@ -43,10 +43,10 @@ The name continues the original **RDX = Rezka Desktop Xperience**; now that the 
 
 | App | Platform | Providers | Latest Release |
 | :--- | :--- | :--- | :--- |
-| **RDX** | Linux · Windows · macOS | HDRezka | [![RDX Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=rdx-v&expanded=true) |
-| **RDX-TV** | Android TV · Tizen · webOS | HDRezka | [![RDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=rdx-tv-v&expanded=true) |
-| **UDX** | Linux · Windows · macOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=udx-v&expanded=true) |
-| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=udx-tv-v&expanded=true) |
+| **RDX** | Linux · Windows · macOS | HDRezka | [![RDX Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=RDX&expanded=true) |
+| **RDX-TV** | Android TV · Tizen · webOS | HDRezka | [![RDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=RDX-TV&expanded=true) |
+| **UDX** | Linux · Windows · macOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=UDX&expanded=true) |
+| **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true) |
 
 ## ⬇️ Download & Installation
 
