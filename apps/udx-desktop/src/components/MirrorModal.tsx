@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import type {
   AppSettings,
+  DiscordRpcStatus,
   MirrorStatus,
   RemoteServerInfo,
 } from "../types";
@@ -157,6 +158,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       return false;
     }
   });
+  const [discordRpc, setDiscordRpc] = useState<boolean>(false);
+  const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus | null>(null);
   const [remoteEnabled, setRemoteEnabled] = useState<boolean>(false);
   const [remoteInfo, setRemoteInfo] = useState<RemoteServerInfo | null>(null);
   const [remoteCopied, setRemoteCopied] = useState<boolean>(false);
@@ -227,6 +230,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       const rawQ = s.preferred_quality || "720p";
       setPreferredQuality(rawQ.toLowerCase().includes("ultra") ? "1080p" : rawQ);
       setPreferredTranslator(s.preferred_translator || "");
+      setDiscordRpc(Boolean(s.discord_rpc));
+      api.getDiscordRpcStatus().then(setDiscordStatus).catch(() => {});
       if (s.startup_sound !== undefined) {
         setStartupSound(s.startup_sound);
       }
@@ -895,41 +900,72 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                   </div>
                 </div>
 
-                {/* Discord Rich Presence Card (WIP) */}
-                <div className="p-4.5 rounded-2xl bg-zinc-900/35 border border-white/5 opacity-60 select-none transition-colors duration-250">
+                {/* Discord Rich Presence Card */}
+                <div className="p-4.5 rounded-2xl bg-zinc-900/50 border border-white/10 space-y-3 transition-colors duration-250">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-zinc-800/80 border border-white/10 flex items-center justify-center text-zinc-400 flex-shrink-0 mt-0.5">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 flex-shrink-0 mt-0.5">
                         <Gamepad2 className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-sm font-bold text-zinc-300">Discord Rich Presence</h4>
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-300 border border-white/15">
-                            В процесі
-                          </span>
+                          <h4 className="text-sm font-bold text-white">Discord Rich Presence</h4>
+                          {discordRpc && discordStatus && (
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 rounded text-[10px] font-bold border",
+                                discordStatus.connected
+                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                              )}
+                            >
+                              {discordStatus.connected ? "Підключено" : "Очікування"}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                          Показує у статусі Discord поточний фільм/серію, логотип UDX та прогрес перегляду
+                          Показує у статусі Discord поточний фільм/серію, логотип UDX та прогрес перегляду (за замовчуванням вимкнено)
                         </p>
                       </div>
                     </div>
 
                     <label
                       role="switch"
-                      aria-checked={false}
-                      aria-disabled="true"
-                      className="relative inline-flex items-center cursor-not-allowed flex-shrink-0"
+                      aria-checked={discordRpc}
+                      className="relative inline-flex items-center cursor-pointer flex-shrink-0"
                     >
                       <input
                         type="checkbox"
-                        checked={false}
-                        disabled
+                        checked={discordRpc}
+                        onChange={async (e) => {
+                          const enabled = e.target.checked;
+                          setDiscordRpc(enabled);
+                          playHoverSound();
+                          if (settings) {
+                            const updated: AppSettings = {
+                              ...settings,
+                              discord_rpc: enabled,
+                            };
+                            setSettings(updated);
+                            await api.updateSettings(updated).catch(() => {});
+                            if (!enabled) {
+                              await api.clearDiscordPresence();
+                            }
+                            const st = await api.getDiscordRpcStatus();
+                            setDiscordStatus(st);
+                          }
+                        }}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-zinc-800 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-500 after:border-zinc-400 after:border after:rounded-full after:h-5 after:w-5"></div>
+                      <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
                     </label>
                   </div>
+
+                  {discordRpc && discordStatus && !discordStatus.connected && (
+                    <p className="text-[11px] text-amber-300/90 pt-1">
+                      {discordStatus.message}
+                    </p>
+                  )}
                 </div>
 
                 {/* Wi-Fi Phone Remote Control via QR Code (Default OFF) */}

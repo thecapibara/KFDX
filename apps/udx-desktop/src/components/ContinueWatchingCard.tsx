@@ -10,6 +10,7 @@ interface ContinueWatchingCardProps {
   onRemove: (mediaId: string) => void;
   onOpenDetails?: (card: MediaCard) => void;
   onOpenDownloads?: () => void;
+  newEpisodeLabel?: string | null;
 }
 
 function formatDuration(sec: number): string {
@@ -30,6 +31,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
   onRemove,
   onOpenDetails,
   onOpenDownloads,
+  newEpisodeLabel,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const downloadInfo = useMediaDownload(item.media_id);
@@ -85,10 +87,16 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/40 pointer-events-none" />
 
         {/* Top Badges */}
-        <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none flex items-center gap-1.5">
+        <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none flex flex-wrap items-center gap-1.5 max-w-[calc(100%-2.75rem)]">
           <span className="bg-rose-600/95 text-white font-bold text-xs px-2 py-0.5 rounded-md border border-rose-400/30 shadow-sm">
             {episodeBadge}
           </span>
+          {newEpisodeLabel && (
+            <span className="inline-flex items-center gap-1 bg-emerald-600/95 text-white font-bold text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-300/40 shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              Нова · {newEpisodeLabel}
+            </span>
+          )}
         </div>
 
         {/* Active Download Badge if downloading */}

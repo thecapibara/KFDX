@@ -4,6 +4,7 @@ import type { WatchProgress, MediaCard } from "../types";
 import { ContinueWatchingCard } from "./ContinueWatchingCard";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
+import { useNewEpisodesMap } from "../services/episodeTracker";
 
 interface ContinueWatchingSwimlaneProps {
   items: WatchProgress[];
@@ -23,6 +24,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
   className,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const newEpisodes = useNewEpisodesMap();
   const startSentinelRef = useRef<HTMLDivElement>(null);
   const endSentinelRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -228,6 +230,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
               onRemove={onRemove}
               onOpenDetails={onOpenDetails}
               onOpenDownloads={onOpenDownloads}
+              newEpisodeLabel={newEpisodes[item.media_id]?.newLabel ?? null}
             />
           ))}
           <div ref={endSentinelRef} className="w-px h-1 shrink-0 -ml-4 pointer-events-none opacity-0" aria-hidden="true" />

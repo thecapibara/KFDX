@@ -11,6 +11,7 @@ interface MediaCardProps {
   onSelect: (card: MediaCardType) => void;
   onPlayDirect?: (card: MediaCardType) => void;
   onOpenDownloads?: () => void;
+  newEpisodeLabel?: string | null;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
   onSelect,
   onPlayDirect,
   onOpenDownloads,
+  newEpisodeLabel,
   className,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
@@ -157,6 +159,19 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
             )}
           </button>
         </div>
+
+        {/* Bottom-Left Badge: New Episode */}
+        {newEpisodeLabel && (
+          <div
+            className={cn(
+              "absolute left-2.5 z-10 pointer-events-none inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600/95 text-white text-[10px] font-bold border border-emerald-300/40 shadow-sm",
+              downloadInfo ? "bottom-11" : "bottom-2.5"
+            )}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Нова · {newEpisodeLabel}
+          </div>
+        )}
 
         {/* Bottom-Left Badge: Active Download State */}
         {downloadInfo && (

@@ -23,6 +23,12 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { downloadsStore, OPEN_DOWNLOADS_EVENT } from "./services/downloadsStore";
 import { checkForUpdates, type UpdateInfo } from "./services/updater";
 import { resolveAppVersion } from "./services/version";
+import {
+  acknowledgeNewEpisode,
+  checkTrackedSeriesForNewEpisodes,
+  sendNewEpisodeOsNotification,
+  type NewEpisodeAlert,
+} from "./services/episodeTracker";
 
 const VideoPlayer = lazy(() =>
   import("./components/VideoPlayer").then((m) => ({ default: m.VideoPlayer }))
@@ -45,6 +51,9 @@ const UpdateModal = lazy(() =>
 const BookmarksView = lazy(() =>
   import("./components/BookmarksView").then((m) => ({ default: m.BookmarksView }))
 );
+const RandomPickerModal = lazy(() =>
+  import("./components/RandomPickerModal").then((m) => ({ default: m.RandomPickerModal }))
+);
 
 export default function App() {
   // Navigation & Settings State
@@ -65,6 +74,7 @@ export default function App() {
 
   // Modals State
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isRandomizerOpen, setIsRandomizerOpen] = useState(false);
   const [isMirrorModalOpen, setIsMirrorModalOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<"appearance" | "network">("appearance");
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
@@ -72,6 +82,7 @@ export default function App() {
   const [selectedMediaForDetails, setSelectedMediaForDetails] = useState<MediaCardType | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [releaseNotifications, setReleaseNotifications] = useState<Bookmark[]>([]);
+  const [newEpisodeNotifications, setNewEpisodeNotifications] = useState<NewEpisodeAlert[]>([]);
 
   // Player State
   const [activePlayerDetails, setActivePlayerDetails] = useState<MediaDetails | null>(null);
@@ -300,6 +311,26 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
+  // Check tracked series in Continue Watching / Bookmarks for new episodes on startup
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      try {
+        const [cw, bookmarks] = await Promise.all([
+          api.getContinueWatching(20),
+          api.getBookmarks(),
+        ]);
+        const alerts = await checkTrackedSeriesForNewEpisodes(cw, bookmarks);
+        if (alerts.length > 0) {
+          setNewEpisodeNotifications(alerts);
+          sendNewEpisodeOsNotification(alerts);
+        }
+      } catch (err) {
+        console.warn("New episode tracker check error:", err);
+      }
+    }, 5500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Load "Continue Watching" row
   const refreshContinueWatching = useCallback(async () => {
     try {
@@ -343,6 +374,8 @@ export default function App() {
 
   // Open Details Modal
   const handleOpenDetails = useCallback(async (card: MediaCardType) => {
+    acknowledgeNewEpisode(card.id);
+    setNewEpisodeNotifications((prev) => prev.filter((item) => item.mediaId !== card.id));
     setSelectedMediaForDetails(card);
     setIsDetailsOpen(true);
     try {
@@ -372,6 +405,8 @@ export default function App() {
     episode?: number,
     positionSec?: number
   ) => {
+    acknowledgeNewEpisode(details.id);
+    setNewEpisodeNotifications((prev) => prev.filter((item) => item.mediaId !== details.id));
     setActivePlayerDetails(details);
     setActiveTranslatorId(translatorId);
     setActiveSeason(season);
@@ -777,6 +812,7 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           onOpenSearch={() => setIsSearchOpen(true)}
+          onOpenRandomizer={() => setIsRandomizerOpen(true)}
           onOpenMirrorModal={() => {
             setSettingsInitialTab("network");
             setIsMirrorModalOpen(true);
@@ -1089,11 +1125,67 @@ export default function App() {
             onClose={() => setIsUpdateModalOpen(false)}
           />
         )}
+        {isRandomizerOpen && (
+          <RandomPickerModal
+            isOpen={isRandomizerOpen}
+            onClose={() => setIsRandomizerOpen(false)}
+            onSelectMedia={handleOpenDetails}
+          />
+        )}
       </Suspense>
 
-      {/* Release Notifications Toast Stack (for bookmarked titles that left "В очікуванні") */}
-      {releaseNotifications.length > 0 && (
+      {/* Release & New Episode Notifications Toast Stack */}
+      {(releaseNotifications.length > 0 || newEpisodeNotifications.length > 0) && (
         <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+          {newEpisodeNotifications.map((ep) => (
+            <div
+              key={`ep-${ep.mediaId}`}
+              className="pointer-events-auto flex items-center gap-3.5 p-3.5 rounded-2xl bg-zinc-900/95 border border-emerald-500/40 shadow-2xl shadow-black/70 backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-300"
+            >
+              {ep.posterUrl && (
+                <img
+                  src={ep.posterUrl}
+                  alt={ep.title}
+                  className="w-11 h-16 object-cover rounded-lg border border-white/10 shrink-0"
+                />
+              )}
+              <div
+                className="flex-1 min-w-0 cursor-pointer"
+                onClick={() => {
+                  handleOpenDetails({
+                    id: ep.mediaId,
+                    url: ep.mediaUrl,
+                    title: ep.title,
+                    poster: ep.posterUrl,
+                    entity_type: ep.mediaType,
+                    series_info: null,
+                    misc_info: "",
+                    rating: null,
+                  });
+                }}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  Нова серія · {ep.latestLabel}
+                </p>
+                <p className="text-sm font-bold text-white truncate">{ep.title}</p>
+                <p className="text-xs text-zinc-400">
+                  Натисніть, щоб відкрити та подивитись
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  acknowledgeNewEpisode(ep.mediaId);
+                  setNewEpisodeNotifications((prev) =>
+                    prev.filter((item) => item.mediaId !== ep.mediaId)
+                  );
+                }}
+                title="Закрити"
+                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
           {releaseNotifications.map((bm) => (
             <div
               key={bm.media_id}

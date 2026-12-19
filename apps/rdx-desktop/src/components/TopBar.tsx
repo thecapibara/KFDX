@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Search, Maximize, Minimize, ChevronDown, Settings, Download } from "lucide-react";
+import { Search, Maximize, Minimize, ChevronDown, Settings, Download, Dices } from "lucide-react";
 import type { MirrorStatus } from "../types";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
@@ -19,6 +19,7 @@ interface TopBarProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   onOpenSearch: () => void;
+  onOpenRandomizer: () => void;
   onOpenMirrorModal: () => void;
   onOpenSettings?: () => void;
   mirrorStatus: MirrorStatus | null;
@@ -43,6 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onTabChange,
   onOpenSearch,
+  onOpenRandomizer,
   onOpenMirrorModal,
   onOpenSettings,
   activeDownloadsCount = 0,
@@ -268,6 +270,18 @@ export const TopBar: React.FC<TopBarProps> = ({
               {activeDownloadsCount}
             </span>
           ) : null}
+        </button>
+
+        {/* Randomizer Button ("Що подивитись?") */}
+        <button
+          onClick={() => {
+            playButtonClickSound();
+            onOpenRandomizer();
+          }}
+          title="Що подивитись? (Рандомайзер)"
+          className="text-zinc-300 hover:text-white transition-colors cursor-pointer p-1"
+        >
+          <Dices className="w-5 h-5" />
         </button>
 
         {/* Minimal Search Button */}

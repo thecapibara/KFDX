@@ -5,6 +5,7 @@ import { api } from "../services/api";
 import { MediaCard } from "./MediaCard";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
+import { useNewEpisodesMap } from "../services/episodeTracker";
 
 interface BookmarksViewProps {
   onSelectMedia: (card: MediaCardType) => void;
@@ -19,6 +20,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
 }) => {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const newEpisodes = useNewEpisodesMap();
 
   const loadBookmarks = async () => {
     try {
@@ -113,6 +115,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
                 card={card}
                 onSelect={onSelectMedia}
                 onPlayDirect={onPlayDirect}
+                newEpisodeLabel={newEpisodes[bm.media_id]?.newLabel ?? null}
               />
             );
           })}

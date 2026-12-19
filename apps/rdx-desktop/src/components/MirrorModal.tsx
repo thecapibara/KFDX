@@ -173,7 +173,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     }
   });
   const [discordRpc, setDiscordRpc] = useState<boolean>(false);
-  const [discordClientId, setDiscordClientId] = useState<string>("");
   const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus | null>(null);
   const [remoteEnabled, setRemoteEnabled] = useState<boolean>(false);
   const [remoteInfo, setRemoteInfo] = useState<RemoteServerInfo | null>(null);
@@ -247,7 +246,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       const isHidePrem = Boolean(s.hide_premium);
       setHidePremium(isHidePrem);
       setDiscordRpc(Boolean(s.discord_rpc));
-      setDiscordClientId(s.discord_client_id || "");
       setRemoteEnabled(Boolean(s.remote_enabled));
       api.getDiscordRpcStatus().then(setDiscordStatus).catch(() => {});
       api.getRemoteInfo().then(setRemoteInfo).catch(() => {});
@@ -1484,7 +1482,6 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                             const updated: AppSettings = {
                               ...settings,
                               discord_rpc: enabled,
-                              discord_client_id: discordClientId.trim(),
                             };
                             setSettings(updated);
                             await api.updateSettings(updated).catch(() => {});
@@ -1501,55 +1498,10 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                     </label>
                   </div>
 
-                  {discordRpc && (
-                    <div className="pt-2 border-t border-white/10 space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <img
-                          src="/logo.png"
-                          alt="RDX"
-                          className="w-7 h-7 rounded-lg object-cover border border-white/15 flex-shrink-0"
-                        />
-                        <input
-                          type="text"
-                          value={discordClientId}
-                          onChange={(e) => setDiscordClientId(e.target.value)}
-                          placeholder="Вбудований RDX ID (необов'язково)"
-                          className="flex-1 bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!settings) return;
-                            const updated: AppSettings = {
-                              ...settings,
-                              discord_rpc: discordRpc,
-                              discord_client_id: discordClientId.trim(),
-                            };
-                            setSettings(updated);
-                            await api.updateSettings(updated).catch(() => {});
-                            const st = await api.getDiscordRpcStatus();
-                            setDiscordStatus(st);
-                            playHoverSound();
-                          }}
-                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors flex-shrink-0"
-                        >
-                          Зберегти
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                        <span className="truncate">
-                          {discordStatus?.message || "Лого RDX підтягується автоматично з репозиторію"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => api.openUrl("https://discord.com/developers/applications")}
-                          className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-semibold flex-shrink-0 cursor-pointer"
-                        >
-                          <span>Отримати ID</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
+                  {discordRpc && discordStatus && !discordStatus.connected && (
+                    <p className="text-[11px] text-amber-300/90 pt-1">
+                      {discordStatus.message}
+                    </p>
                   )}
                 </div>
 

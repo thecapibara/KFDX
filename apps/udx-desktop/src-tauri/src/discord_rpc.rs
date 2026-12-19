@@ -4,9 +4,9 @@ use std::io::{Read, Write};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1576167329119735900";
+pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1583970219142029354";
 pub const UDX_LOGO_URL: &str =
-    "https://raw.githubusercontent.com/thecapibara/UDX/main/public/logo.png";
+    "https://raw.githubusercontent.com/thecapibara/KFDX/main/apps/udx-desktop/src-tauri/icons/icon.png";
 
 fn resolve_client_id(client_id: &str) -> &str {
     let trimmed = client_id.trim();
