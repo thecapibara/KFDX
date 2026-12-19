@@ -1,0 +1,18 @@
+{
+  "name": "@kfdx/desktop-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lutEngine": "./src/lutEngine.ts",
+    "./playerFormat": "./src/playerFormat.ts",
+    "./ukrainize": "./src/ukrainize.ts",
+    "./randomPicker": "./src/randomPicker.ts",
+    "./videoShaders": "./src/videoShaders.ts",
+    "./episodeTracker": "./src/episodeTracker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

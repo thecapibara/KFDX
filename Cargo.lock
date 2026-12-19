@@ -2373,6 +2373,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kfdx-discord-rpc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kfdx-security"
 version = "0.1.0"
 
@@ -3593,6 +3601,7 @@ dependencies = [
  "hex",
  "http",
  "kfdx-anubis",
+ "kfdx-discord-rpc",
  "kfdx-security",
  "qrcode",
  "regex",
@@ -5418,6 +5427,7 @@ dependencies = [
  "http",
  "kfdx-anubis",
  "kfdx-crypto",
+ "kfdx-discord-rpc",
  "kfdx-security",
  "pbkdf2",
  "qrcode",

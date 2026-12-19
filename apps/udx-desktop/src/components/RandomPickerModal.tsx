@@ -117,33 +117,63 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
       }
 
       // Catalog roll (UDX catalog cards have rating: null; verify via getMediaDetails when minRating > 0)
-      const maxPage = genre ? 5 : 8;
-      const sortFilter = minRating >= 7.0 ? "popular" : "last";
-      const randomPage = Math.floor(Math.random() * maxPage) + 1;
-      const pagesToTry =
-        minRating >= 7.5
-          ? [1, 2]
-          : randomPage === 1
-          ? [1, 2]
-          : [randomPage, 1];
+      const isOlderEra =
+        yearRange === "2010-2019" ||
+        yearRange === "2000-2009" ||
+        yearRange === "classic";
+      const sortFilter = minRating >= 7.0 || isOlderEra ? "popular" : "last";
+      const maxPage = genre ? 10 : 12;
+
+      const pageBatches: number[][] = [];
+      const usedPages = new Set<number>();
+      const addUniqueRandom = (target: number[], count: number, minP: number) => {
+        let guard = 0;
+        while (target.length < count && guard < 40) {
+          guard++;
+          const p = Math.floor(Math.random() * (maxPage - minP + 1)) + minP;
+          if (!usedPages.has(p)) {
+            usedPages.add(p);
+            target.push(p);
+          }
+        }
+      };
+
+      if (minRating >= 7.5 || isOlderEra) {
+        const b1 = [1, 2, 3];
+        b1.forEach((p) => usedPages.add(p));
+        const b2: number[] = [];
+        addUniqueRandom(b2, 3, 4);
+        pageBatches.push(b1, b2);
+      } else {
+        const b1: number[] = [];
+        addUniqueRandom(b1, 2, 1);
+        if (!usedPages.has(1)) {
+          usedPages.add(1);
+          b1.push(1);
+        }
+        const b2: number[] = [];
+        addUniqueRandom(b2, 3, 1);
+        pageBatches.push(b1, b2);
+      }
 
       let pool: MediaCard[] = [];
-      for (const page of pagesToTry) {
-        const pageItems = await api.getCategoryCatalog(
-          catalogCategory,
-          genre || undefined,
-          sortFilter,
-          page
+      for (const batch of pageBatches) {
+        const results = await Promise.all(
+          batch.map((page) =>
+            api
+              .getCategoryCatalog(catalogCategory, genre || undefined, sortFilter, page)
+              .catch(() => [] as MediaCard[])
+          )
         );
-        const filtered = filterRandomCandidates(pageItems, {
-          yearRange,
-          minRating,
-          allowMissingRating: true,
-        });
-        if (filtered.length > 0) {
-          pool = filtered;
-          break;
+        for (const pageItems of results) {
+          const filtered = filterRandomCandidates(pageItems, {
+            yearRange,
+            minRating,
+            allowMissingRating: true,
+          });
+          pool.push(...filtered);
         }
+        if (pool.length > 0) break;
       }
 
       if (pool.length === 0) {

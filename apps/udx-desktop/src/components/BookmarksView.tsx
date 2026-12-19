@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { Bookmark as BookmarkIcon, FolderHeart } from "lucide-react";
+import { Bookmark as BookmarkIcon, FolderHeart, RefreshCw } from "lucide-react";
 import type { Bookmark, MediaCard as MediaCardType } from "../types";
 import { api } from "../services/api";
 import { MediaCard } from "./MediaCard";
 import { cn } from "../lib/utils";
 import { playButtonClickSound } from "../services/sound";
-import { useNewEpisodesMap } from "../services/episodeTracker";
+import {
+  checkTrackedSeriesForNewEpisodes,
+  sendNewEpisodeOsNotification,
+  useNewEpisodesMap,
+} from "../services/episodeTracker";
 
 interface BookmarksViewProps {
   onSelectMedia: (card: MediaCardType) => void;
@@ -20,7 +24,36 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
 }) => {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [checkingEpisodes, setCheckingEpisodes] = useState(false);
+  const [checkFeedback, setCheckFeedback] = useState<string | null>(null);
   const newEpisodes = useNewEpisodesMap();
+
+  const handleCheckNewEpisodes = async () => {
+    if (checkingEpisodes) return;
+    playButtonClickSound();
+    setCheckingEpisodes(true);
+    setCheckFeedback(null);
+    try {
+      const [cw, allBookmarks] = await Promise.all([
+        api.getContinueWatching(20),
+        api.getBookmarks(),
+      ]);
+      const alerts = await checkTrackedSeriesForNewEpisodes(cw, allBookmarks, {
+        force: true,
+      });
+      if (alerts.length > 0) {
+        sendNewEpisodeOsNotification(alerts);
+        setCheckFeedback(`Знайдено нових серій: ${alerts.length}`);
+      } else {
+        setCheckFeedback("Усі серіали актуальні");
+      }
+    } catch {
+      setCheckFeedback("Помилка перевірки");
+    } finally {
+      setCheckingEpisodes(false);
+      setTimeout(() => setCheckFeedback(null), 4500);
+    }
+  };
 
   const loadBookmarks = async () => {
     try {
@@ -63,25 +96,39 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
           </div>
         </div>
 
-        {/* Categories */}
-        <div className="flex gap-1.5 p-1 bg-zinc-900 rounded-2xl border border-white/5">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => {
-                playButtonClickSound();
-                setActiveCategory(cat.id);
-              }}
-              className={cn(
-                "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer",
-                activeCategory === cat.id
-                  ? "bg-rose-600 text-white shadow-md shadow-rose-950/50"
-                  : "text-zinc-400 hover:text-white hover:bg-white/5"
-              )}
-            >
-              {cat.label}
-            </button>
-          ))}
+        {/* Categories & Manual Episode Check */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleCheckNewEpisodes}
+            disabled={checkingEpisodes}
+            title="Перевірити всі серіали на нові серії зараз"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <RefreshCw className={cn("w-3.5 h-3.5", checkingEpisodes && "animate-spin")} />
+            <span>
+              {checkingEpisodes ? "Перевірка..." : checkFeedback || "Нові серії"}
+            </span>
+          </button>
+
+          <div className="flex gap-1.5 p-1 bg-zinc-900 rounded-2xl border border-white/5">
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => {
+                  playButtonClickSound();
+                  setActiveCategory(cat.id);
+                }}
+                className={cn(
+                  "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer",
+                  activeCategory === cat.id
+                    ? "bg-rose-600 text-white shadow-md shadow-rose-950/50"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                )}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

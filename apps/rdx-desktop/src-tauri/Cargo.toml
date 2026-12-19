@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 kfdx-security = { path = "../../../crates/kfdx-security" }
 kfdx-anubis = { path = "../../../crates/kfdx-anubis" }
+kfdx-discord-rpc = { path = "../../../crates/kfdx-discord-rpc" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }

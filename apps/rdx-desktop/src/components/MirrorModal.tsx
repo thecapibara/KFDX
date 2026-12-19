@@ -1964,15 +1964,14 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                             justgl
                           </span>
                         </div>
-                        <a
-                          href="https://github.com/thecapibara/RDX"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-semibold text-xs border border-rose-500/30 transition-colors"
+                        <button
+                          type="button"
+                          onClick={() => api.openUrl("https://github.com/thecapibara/KFDX")}
+                          className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-semibold text-xs border border-rose-500/30 transition-colors cursor-pointer"
                         >
                           <Globe className="w-3.5 h-3.5" />
                           <span>GitHub Репозиторій</span>
-                        </a>
+                        </button>
                       </div>
                     </div>
                   </div>
