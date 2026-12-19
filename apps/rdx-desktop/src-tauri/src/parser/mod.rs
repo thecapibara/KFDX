@@ -201,16 +201,33 @@ impl RezkaParser {
         Ok(Self::parse_catalog_html(&html, base_url))
     }
 
-    /// Builds full HDRezka category URL supporting optional genre, sort filter, and pagination
+    /// Builds full HDRezka category URL supporting optional genre, sort filter, pagination, and year (/best/{genre}/{year}/)
     pub fn build_category_url(
         base_url: &str,
         category_path: &str,
         genre: Option<&str>,
         filter: Option<&str>,
         page: Option<u32>,
+        year: Option<u32>,
     ) -> String {
         let base = base_url.trim_end_matches('/');
         let cat = category_path.trim_matches('/');
+
+        if let Some(y) = year {
+            let mut path_parts = vec![cat.to_string(), "best".to_string()];
+            if let Some(g) = genre {
+                let clean_g = g.trim().trim_matches('/');
+                if !clean_g.is_empty() {
+                    path_parts.push(clean_g.to_string());
+                }
+            }
+            path_parts.push(y.to_string());
+            let base_path = path_parts.join("/");
+            return match page {
+                Some(p) if p > 1 => format!("{}/{}/page/{}/", base, base_path, p),
+                _ => format!("{}/{}/", base, base_path),
+            };
+        }
 
         let mut path_parts = vec![cat.to_string()];
         if let Some(g) = genre {
@@ -239,7 +256,7 @@ impl RezkaParser {
     }
 
     /// Fetches and parses category catalog pages (/films/, /series/, /cartoons/, /animation/)
-    /// with optional genre (/films/comedy/), sort filter (?filter=popular), and page (/page/2/)
+    /// with optional genre (/films/comedy/), sort filter (?filter=popular), page (/page/2/), and year (/best/{genre}/{year}/)
     pub async fn get_category_catalog(
         client: &HttpClient,
         base_url: &str,
@@ -247,8 +264,9 @@ impl RezkaParser {
         genre: Option<&str>,
         filter: Option<&str>,
         page: Option<u32>,
+        year: Option<u32>,
     ) -> Result<Vec<MediaCard>, Box<dyn std::error::Error + Send + Sync>> {
-        let url = Self::build_category_url(base_url, category_path, genre, filter, page);
+        let url = Self::build_category_url(base_url, category_path, genre, filter, page, year);
         let html = client.get_html(&url, None).await?;
         Ok(Self::parse_catalog_html(&html, base_url))
     }
@@ -1140,24 +1158,28 @@ mod tests {
     fn test_build_category_url() {
         let base = "https://rezka-tv.org";
         // Category only
-        let url1 = RezkaParser::build_category_url(base, "films", None, None, None);
+        let url1 = RezkaParser::build_category_url(base, "films", None, None, None, None);
         assert_eq!(url1, "https://rezka-tv.org/films/");
 
         // Category + Genre
-        let url2 = RezkaParser::build_category_url(base, "films", Some("comedy"), None, None);
+        let url2 = RezkaParser::build_category_url(base, "films", Some("comedy"), None, None, None);
         assert_eq!(url2, "https://rezka-tv.org/films/comedy/");
 
         // Category + Genre + Filter
-        let url3 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), None);
+        let url3 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), None, None);
         assert_eq!(url3, "https://rezka-tv.org/films/comedy/?filter=popular");
 
         // Category + Genre + Filter + Page
-        let url4 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), Some(3));
+        let url4 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), Some(3), None);
         assert_eq!(url4, "https://rezka-tv.org/films/comedy/page/3/?filter=popular");
 
         // Default 'last' filter does not append redundant query param
-        let url5 = RezkaParser::build_category_url(base, "series", Some("action"), Some("last"), Some(1));
+        let url5 = RezkaParser::build_category_url(base, "series", Some("action"), Some("last"), Some(1), None);
         assert_eq!(url5, "https://rezka-tv.org/series/action/");
+
+        // Server-side year filter (/best/{genre}/{year}/)
+        let url6 = RezkaParser::build_category_url(base, "films", Some("thriller"), None, None, Some(2007));
+        assert_eq!(url6, "https://rezka-tv.org/films/best/thriller/2007/");
     }
 
     #[test]

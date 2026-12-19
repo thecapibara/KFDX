@@ -44,6 +44,33 @@ export function parseRating(rating?: string | null): number | null {
   return value;
 }
 
+export function getYearRangeBounds(
+  range: YearRangeFilter
+): [number, number] | null {
+  switch (range) {
+    case "2024+":
+      return [2024, 2026];
+    case "2020-2023":
+      return [2020, 2023];
+    case "2010-2019":
+      return [2010, 2019];
+    case "2000-2009":
+      return [2000, 2009];
+    case "classic":
+      return [1950, 1999];
+    case "any":
+    default:
+      return null;
+  }
+}
+
+export function pickRandomYearInRange(range: YearRangeFilter): number | null {
+  const bounds = getYearRangeBounds(range);
+  if (!bounds) return null;
+  const [min, max] = bounds;
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
 export function matchesYearRange(
   year: number | null,
   range: YearRangeFilter

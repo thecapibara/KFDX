@@ -135,6 +135,8 @@ impl EneyidaParser {
         genre: Option<&str>,
         filter: Option<&str>,
         page: Option<u32>,
+        year_from: Option<u32>,
+        year_to: Option<u32>,
     ) -> String {
         let base = base_url.trim_end_matches('/');
 
@@ -193,13 +195,19 @@ impl EneyidaParser {
             _ => None,
         });
 
+        let has_year = year_from.is_some() || year_to.is_some();
         let is_popular = filter == Some("popular");
-        let mut url = if o_cat.is_some() || is_popular {
+        let mut url = if o_cat.is_some() || is_popular || has_year {
             let mut parts = vec![format!("{}/f", base)];
             if let Some(oc) = o_cat {
                 parts.push(format!("o.cat={}", oc));
             }
             parts.push(format!("p.cat={}", p_cat));
+            if has_year {
+                let from = year_from.unwrap_or(1950);
+                let to = year_to.unwrap_or(2026);
+                parts.push(format!("r.year={};{}", from, to));
+            }
             if is_popular {
                 parts.push("sort=rating/order=desc".to_string());
             }
@@ -221,6 +229,8 @@ impl EneyidaParser {
         genre: Option<&str>,
         filter: Option<&str>,
         page: Option<u32>,
+        year_from: Option<u32>,
+        year_to: Option<u32>,
     ) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
         let default_type = match category {
@@ -229,7 +239,7 @@ impl EneyidaParser {
             "animation" | "anime" => "Аніме",
             _ => "Фільм",
         };
-        let url = Self::build_catalog_url(base, category, genre, filter, page);
+        let url = Self::build_catalog_url(base, category, genre, filter, page, year_from, year_to);
         let html = client.get_html(&url, None).await.map_err(|e| e.to_string())?;
         Ok(Self::parse_cards(&html, base, default_type))
     }

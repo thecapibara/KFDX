@@ -700,6 +700,7 @@ pub async fn get_category_catalog(
     genre: Option<String>,
     filter: Option<String>,
     page: Option<u32>,
+    year: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
     RezkaParser::get_category_catalog(
@@ -709,6 +710,7 @@ pub async fn get_category_catalog(
         genre.as_deref(),
         filter.as_deref(),
         page,
+        year,
     )
     .await
     .map_err(|e| e.to_string())

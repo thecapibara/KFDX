@@ -3,9 +3,11 @@ import type { MediaCard } from "../types";
 import {
   extractYear,
   filterRandomCandidates,
+  getYearRangeBounds,
   matchesYearRange,
   parseRating,
   pickRandomCandidate,
+  pickRandomYearInRange,
 } from "./randomPicker";
 
 const sampleCards: MediaCard[] = [
@@ -99,5 +101,22 @@ describe("pickRandomCandidate", () => {
     const seen = new Set<string>(["1", "2", "3"]);
     const picked = pickRandomCandidate(sampleCards, seen);
     expect(picked).not.toBeNull();
+  });
+});
+
+describe("getYearRangeBounds & pickRandomYearInRange", () => {
+  it("returns exact server-side year bounds", () => {
+    expect(getYearRangeBounds("any")).toBeNull();
+    expect(getYearRangeBounds("2000-2009")).toEqual([2000, 2009]);
+    expect(getYearRangeBounds("2024+")).toEqual([2024, 2026]);
+    expect(getYearRangeBounds("classic")).toEqual([1950, 1999]);
+  });
+
+  it("picks random year inside bounds", () => {
+    expect(pickRandomYearInRange("any")).toBeNull();
+    const y = pickRandomYearInRange("2000-2009");
+    expect(y).not.toBeNull();
+    expect(y!).toBeGreaterThanOrEqual(2000);
+    expect(y!).toBeLessThanOrEqual(2009);
   });
 });

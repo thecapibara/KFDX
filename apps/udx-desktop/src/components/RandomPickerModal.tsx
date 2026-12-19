@@ -11,7 +11,7 @@ import {
   YEAR_RANGE_OPTIONS,
   extractYear,
   filterRandomCandidates,
-  parseRating,
+  getYearRangeBounds,
   pickRandomCandidate,
   type YearRangeFilter,
 } from "../utils/randomPicker";
@@ -51,10 +51,10 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
   const [genre, setGenre] = useState<string>("");
   const [yearRange, setYearRange] = useState<YearRangeFilter>("any");
   const [minRating, setMinRating] = useState<number>(0);
+  const [highRatingOnly, setHighRatingOnly] = useState<boolean>(false);
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<MediaCard | null>(null);
-  const [resultDescription, setResultDescription] = useState<string | null>(null);
   const [emptyMessage, setEmptyMessage] = useState<string | null>(null);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -80,7 +80,6 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
     playButtonClickSound();
     setLoading(true);
     setEmptyMessage(null);
-    setResultDescription(null);
 
     try {
       if (source === "bookmarks") {
@@ -116,136 +115,38 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
         return;
       }
 
-      // Catalog roll (UDX catalog cards have rating: null; verify via getMediaDetails when minRating > 0)
-      const isOlderEra =
-        yearRange === "2010-2019" ||
-        yearRange === "2000-2009" ||
-        yearRange === "classic";
-      const sortFilter = minRating >= 7.0 || isOlderEra ? "popular" : "last";
-      const maxPage = genre ? 10 : 12;
+      // Catalog roll — server-side year filter on Eneyida when yearRange is set,
+      // and all 3–4 UDX providers when yearRange === "any".
+      const bounds = getYearRangeBounds(yearRange);
+      const sortFilter = highRatingOnly ? "popular" : "last";
+      const maxPage = highRatingOnly ? 3 : 6;
+      const randomPage = Math.floor(Math.random() * maxPage) + 1;
 
-      const pageBatches: number[][] = [];
-      const usedPages = new Set<number>();
-      const addUniqueRandom = (target: number[], count: number, minP: number) => {
-        let guard = 0;
-        while (target.length < count && guard < 40) {
-          guard++;
-          const p = Math.floor(Math.random() * (maxPage - minP + 1)) + minP;
-          if (!usedPages.has(p)) {
-            usedPages.add(p);
-            target.push(p);
-          }
-        }
-      };
+      let items = await api.getCategoryCatalog(
+        catalogCategory,
+        genre || undefined,
+        sortFilter,
+        randomPage,
+        bounds?.[0],
+        bounds?.[1]
+      );
 
-      if (minRating >= 7.5 || isOlderEra) {
-        const b1 = [1, 2, 3];
-        b1.forEach((p) => usedPages.add(p));
-        const b2: number[] = [];
-        addUniqueRandom(b2, 3, 4);
-        pageBatches.push(b1, b2);
-      } else {
-        const b1: number[] = [];
-        addUniqueRandom(b1, 2, 1);
-        if (!usedPages.has(1)) {
-          usedPages.add(1);
-          b1.push(1);
-        }
-        const b2: number[] = [];
-        addUniqueRandom(b2, 3, 1);
-        pageBatches.push(b1, b2);
-      }
-
-      let pool: MediaCard[] = [];
-      for (const batch of pageBatches) {
-        const results = await Promise.all(
-          batch.map((page) =>
-            api
-              .getCategoryCatalog(catalogCategory, genre || undefined, sortFilter, page)
-              .catch(() => [] as MediaCard[])
-          )
+      if (items.length === 0 && randomPage > 1) {
+        items = await api.getCategoryCatalog(
+          catalogCategory,
+          genre || undefined,
+          sortFilter,
+          1,
+          bounds?.[0],
+          bounds?.[1]
         );
-        for (const pageItems of results) {
-          const filtered = filterRandomCandidates(pageItems, {
-            yearRange,
-            minRating,
-            allowMissingRating: true,
-          });
-          pool.push(...filtered);
-        }
-        if (pool.length > 0) break;
       }
 
-      if (pool.length === 0) {
-        setResult(null);
-        setEmptyMessage(
-          "Нічого не знайдено за цими фільтрами — спробуй послабити рік або рейтинг."
-        );
-        return;
-      }
-
-      if (minRating > 0) {
-        const localSeen = new Set(seenIdsRef.current);
-        let matchedCard: MediaCard | null = null;
-        let matchedDesc: string | null = null;
-
-        for (let batch = 0; batch < 2 && !matchedCard; batch++) {
-          const batchCandidates: MediaCard[] = [];
-          for (let i = 0; i < 3; i++) {
-            const candidate = pickRandomCandidate(pool, localSeen);
-            if (!candidate || batchCandidates.some((c) => c.id === candidate.id)) {
-              break;
-            }
-            localSeen.add(candidate.id);
-            batchCandidates.push(candidate);
-          }
-          if (batchCandidates.length === 0) break;
-
-          const checked = await Promise.all(
-            batchCandidates.map(async (candidate) => {
-              try {
-                const details = await api.getMediaDetails(candidate.url, candidate.alt_urls);
-                const imdb = details.imdb_rating || candidate.rating || null;
-                const numeric = parseRating(imdb);
-                return {
-                  card: { ...candidate, rating: imdb } as MediaCard,
-                  desc: details.description || null,
-                  numeric,
-                };
-              } catch {
-                return null;
-              }
-            })
-          );
-
-          const match = checked.find(
-            (item) => item !== null && item.numeric !== null && item.numeric >= minRating
-          );
-          if (match) {
-            matchedCard = match.card;
-            matchedDesc = match.desc;
-          }
-        }
-
-        if (!matchedCard) {
-          setResult(null);
-          setEmptyMessage(
-            `Не знайдено тайтлів із рейтингом ${minRating.toFixed(1)}+ за цими фільтрами — спробуй знизити рейтинг або розширити рік.`
-          );
-          return;
-        }
-
-        seenIdsRef.current.add(matchedCard.id);
-        setResult(matchedCard);
-        setResultDescription(matchedDesc);
-        return;
-      }
-
-      const picked = pickRandomCandidate(pool, seenIdsRef.current);
+      const picked = pickRandomCandidate(items, seenIdsRef.current);
       if (!picked) {
         setResult(null);
         setEmptyMessage(
-          "Нічого не знайдено за цими фільтрами — спробуй послабити рік або рейтинг."
+          "Нічого не знайдено за цими фільтрами — спробуй інший жанр або рік."
         );
         return;
       }
@@ -417,20 +318,34 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
               </select>
             </label>
 
-            <label className="space-y-1">
-              <span className="text-[11px] font-medium text-zinc-400">Мін. рейтинг</span>
-              <select
-                value={minRating}
-                onChange={(e) => setMinRating(Number(e.target.value))}
-                className="w-full rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500/60"
-              >
-                {MIN_RATING_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {source === "catalog" ? (
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-zinc-400">Рейтинг</span>
+                <select
+                  value={highRatingOnly ? "high" : "any"}
+                  onChange={(e) => setHighRatingOnly(e.target.value === "high")}
+                  className="w-full rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500/60"
+                >
+                  <option value="any">Будь-який</option>
+                  <option value="high">Високий рейтинг</option>
+                </select>
+              </label>
+            ) : (
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-zinc-400">Мін. рейтинг</span>
+                <select
+                  value={minRating}
+                  onChange={(e) => setMinRating(Number(e.target.value))}
+                  className="w-full rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500/60"
+                >
+                  {MIN_RATING_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
           {/* Result Area */}
@@ -480,12 +395,6 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
                       )}
                     </div>
                   </div>
-
-                  {resultDescription && (
-                    <p className="text-xs text-zinc-300 line-clamp-3 leading-relaxed">
-                      {resultDescription}
-                    </p>
-                  )}
 
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-1">
                     <button

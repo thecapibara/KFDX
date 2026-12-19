@@ -12,6 +12,7 @@ import {
   extractYear,
   filterRandomCandidates,
   pickRandomCandidate,
+  pickRandomYearInRange,
   type YearRangeFilter,
 } from "../utils/randomPicker";
 
@@ -115,63 +116,59 @@ export const RandomPickerModal: React.FC<RandomPickerModalProps> = ({
         return;
       }
 
-      // Catalog roll
-      const isOlderEra =
-        yearRange === "2010-2019" ||
-        yearRange === "2000-2009" ||
-        yearRange === "classic";
-      const sortFilter = minRating >= 7.0 || isOlderEra ? "popular" : "last";
-      const maxPage = genre ? 10 : 12;
-
-      const pageBatches: number[][] = [];
-      const usedPages = new Set<number>();
-      const addUniqueRandom = (target: number[], count: number, minP: number) => {
-        let guard = 0;
-        while (target.length < count && guard < 40) {
-          guard++;
-          const p = Math.floor(Math.random() * (maxPage - minP + 1)) + minP;
-          if (!usedPages.has(p)) {
-            usedPages.add(p);
-            target.push(p);
+      // Catalog roll — native HDRezka /best/{genre}/{year}/ when yearRange is set
+      let picked: MediaCard | null = null;
+      if (yearRange !== "any") {
+        const triedYears = new Set<number>();
+        for (let attempt = 0; attempt < 2 && !picked; attempt++) {
+          let y = pickRandomYearInRange(yearRange);
+          if (y === null) break;
+          if (triedYears.has(y)) {
+            y = pickRandomYearInRange(yearRange);
+            if (y === null) break;
           }
+          triedYears.add(y);
+          const items = await api.getCategoryCatalog(
+            catalogCategory,
+            genre || undefined,
+            undefined,
+            1,
+            y
+          );
+          const filtered = filterRandomCandidates(items, {
+            yearRange: "any",
+            minRating,
+          });
+          picked = pickRandomCandidate(filtered, seenIdsRef.current);
         }
-      };
-
-      if (minRating >= 7.5 || isOlderEra) {
-        const b1 = [1, 2, 3];
-        b1.forEach((p) => usedPages.add(p));
-        const b2: number[] = [];
-        addUniqueRandom(b2, 3, 4);
-        pageBatches.push(b1, b2);
       } else {
-        const b1: number[] = [];
-        addUniqueRandom(b1, 2, 1);
-        if (!usedPages.has(1)) {
-          usedPages.add(1);
-          b1.push(1);
-        }
-        const b2: number[] = [];
-        addUniqueRandom(b2, 3, 1);
-        pageBatches.push(b1, b2);
-      }
-
-      let pool: MediaCard[] = [];
-      for (const batch of pageBatches) {
-        const results = await Promise.all(
-          batch.map((page) =>
-            api
-              .getCategoryCatalog(catalogCategory, genre || undefined, sortFilter, page)
-              .catch(() => [] as MediaCard[])
-          )
+        const sortFilter = minRating >= 7.0 ? "popular" : "last";
+        const maxPage = minRating >= 7.5 ? 4 : 8;
+        const randomPage = Math.floor(Math.random() * maxPage) + 1;
+        let items = await api.getCategoryCatalog(
+          catalogCategory,
+          genre || undefined,
+          sortFilter,
+          randomPage
         );
-        for (const pageItems of results) {
-          const filtered = filterRandomCandidates(pageItems, { yearRange, minRating });
-          pool.push(...filtered);
+        let filtered = filterRandomCandidates(items, {
+          yearRange: "any",
+          minRating,
+        });
+        if (filtered.length === 0 && randomPage > 1) {
+          items = await api.getCategoryCatalog(
+            catalogCategory,
+            genre || undefined,
+            sortFilter,
+            1
+          );
+          filtered = filterRandomCandidates(items, {
+            yearRange: "any",
+            minRating,
+          });
         }
-        if (pool.length > 0) break;
+        picked = pickRandomCandidate(filtered, seenIdsRef.current);
       }
-
-      const picked = pickRandomCandidate(pool, seenIdsRef.current);
 
       if (!picked) {
         setResult(null);

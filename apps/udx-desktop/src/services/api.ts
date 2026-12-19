@@ -398,7 +398,9 @@ export const api = {
     category: string,
     genre?: string,
     filter?: string,
-    page?: number
+    page?: number,
+    yearFrom?: number,
+    yearTo?: number
   ): Promise<MediaCard[]> => {
     if (isTauri)
       return invoke<MediaCard[]>("get_category_catalog", {
@@ -406,6 +408,8 @@ export const api = {
         genre: genre || undefined,
         filter: filter || undefined,
         page,
+        yearFrom,
+        yearTo,
       });
     if (category === "films") {
       return MOCK_CATALOG.filter((i) => i.entity_type === "movie");

@@ -514,6 +514,8 @@ pub async fn get_home_catalog(
             genre.as_deref(),
             filter.as_deref(),
             page,
+            None,
+            None,
         ),
         UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "films", None, filter.as_deref(), page),
         UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "series", None, filter.as_deref(), page),
@@ -562,11 +564,27 @@ pub async fn get_category_catalog(
     genre: Option<String>,
     filter: Option<String>,
     page: Option<u32>,
+    year_from: Option<u32>,
+    year_to: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
     use crate::parser::anitube::{AnitubeParser, ANITUBE_BASE};
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
     use crate::parser::uafix::{UafixParser, UAFIX_BASE};
     use crate::parser::uaserials::{UaserialsParser, UASERIALS_BASE};
+
+    if year_from.is_some() || year_to.is_some() {
+        return EneyidaParser::get_catalog(
+            &state.client,
+            ENEYIDA_BASE,
+            &category,
+            genre.as_deref(),
+            filter.as_deref(),
+            page,
+            year_from,
+            year_to,
+        )
+        .await;
+    }
 
     let is_anime = category == "animation" || category == "anime" || genre.as_deref() == Some("animation");
 
@@ -579,6 +597,8 @@ pub async fn get_category_catalog(
                 genre.as_deref(),
                 filter.as_deref(),
                 page,
+                None,
+                None,
             ),
             UaserialsParser::get_catalog(
                 &state.client,
@@ -617,6 +637,8 @@ pub async fn get_category_catalog(
             genre.as_deref(),
             filter.as_deref(),
             page,
+            None,
+            None,
         ),
         UaserialsParser::get_catalog(
             &state.client,
