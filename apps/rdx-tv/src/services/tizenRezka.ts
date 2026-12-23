@@ -6,10 +6,12 @@
  * - Samsung Tizen / Web: direct fetch (<access origin="*">), zero Cloudflare relay.
  */
 import {
+  cleanTag,
   fetchTmdbRecommendationCandidates,
   getTmdbBackdrop,
   isAnubisHtml,
   isCloudflareChallenge,
+  resolveUrl,
   solveAnubisChallenge,
   type EpisodeTab,
   type EpisodesData,
@@ -46,18 +48,6 @@ const GENRE_PATH_MAP: Record<string, string> = {
   "Спорт": "sport",
   "Музичні": "musical",
 };
-
-function resolveUrl(href: string, baseUrl: string): string {
-  if (!href) return "";
-  if (href.startsWith("http://") || href.startsWith("https://")) return href;
-  if (href.startsWith("//")) return `https:${href}`;
-  const cleanBase = baseUrl.replace(/\/+$/, "");
-  return `${cleanBase}${href.startsWith("/") ? "" : "/"}${href}`;
-}
-
-function cleanTag(raw: string): string {
-  return raw.replace(/<[^>]*>/g, "").trim();
-}
 
 export function deobfuscateStream(rawStream: string): string {
   const trimmed = (rawStream || "").trim();

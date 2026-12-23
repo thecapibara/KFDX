@@ -903,4 +903,22 @@ export const api = {
       await invoke<void>("clear_remote_state").catch(() => {});
     }
   },
+
+  /** Fetch subtitle file text through Rust (CDN has no CORS). Returns WebVTT. */
+  fetchSubtitle: async (url: string, referer?: string): Promise<string> => {
+    if (isTauri) return invoke<string>("fetch_subtitle", { url, referer });
+    return "";
+  },
+
+  /** Native OS battery status fallback (needed on Linux WebKitGTK / macOS WKWebView). */
+  getBatteryStatus: async (): Promise<{ level: number; charging: boolean } | null> => {
+    if (isTauri) {
+      try {
+        return await invoke<{ level: number; charging: boolean } | null>("get_battery_status");
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  },
 };

@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { api } from "./api";
 import { initThemes } from "./theme";
 
 export type VideoEnhanceMode = "off" | "deband" | "cas" | "max" | "cinema_hdr";
@@ -199,6 +200,21 @@ function ensureBatteryMonitor() {
         bat.addEventListener("chargingchange", update);
       })
       .catch(() => {});
+  } else {
+    const pollNativeBattery = () => {
+      api
+        .getBatteryStatus()
+        .then((status) => {
+          if (!status) return;
+          currentBatteryLevel = status.level;
+          currentBatteryCharging = status.charging;
+          syncEcoDomTheme(isEcoCurrentlyTriggered(getLabsSettings()));
+          window.dispatchEvent(new Event(CHANGE_EVENT));
+        })
+        .catch(() => {});
+    };
+    pollNativeBattery();
+    window.setInterval(pollNativeBattery, 60_000);
   }
 }
 
