@@ -2032,5 +2032,70 @@ mod tests {
     }
 }
 
+/// Fetches a subtitle track in Rust and returns ready-to-use WebVTT text.
+#[tauri::command]
+pub async fn fetch_subtitle(
+    state: State<'_, AppState>,
+    url: String,
+    referer: Option<String>,
+) -> Result<String, String> {
+    let target = kfdx_tauri_core::subtitle::validate_subtitle_url(&url)?;
+    let referer = referer
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+
+    let response = state
+        .client
+        .execute_with_anti_bot(
+            reqwest::Method::GET,
+            target.as_str(),
+            None,
+            referer,
+            false,
+        )
+        .await
+        .map_err(|e| format!("subtitle fetch failed: {}", e))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("subtitle fetch failed with HTTP {}", status.as_u16()));
+    }
+    if let Some(len) = response.content_length() {
+        if len > kfdx_tauri_core::subtitle::MAX_SUBTITLE_BYTES as u64 {
+            return Err(format!(
+                "subtitle too large: {} bytes (limit {})",
+                len,
+                kfdx_tauri_core::subtitle::MAX_SUBTITLE_BYTES
+            ));
+        }
+    }
+
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("subtitle body read failed: {}", e))?;
+    if bytes.len() > kfdx_tauri_core::subtitle::MAX_SUBTITLE_BYTES {
+        return Err(format!(
+            "subtitle too large: {} bytes (limit {})",
+            bytes.len(),
+            kfdx_tauri_core::subtitle::MAX_SUBTITLE_BYTES
+        ));
+    }
+
+    let raw = match String::from_utf8(bytes.to_vec()) {
+        Ok(text) => text,
+        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+    };
+
+    Ok(kfdx_tauri_core::subtitle::ensure_webvtt(&raw))
+}
+
+/// Returns native OS battery level & charging state for Eco-Mode (`auto_battery`).
+#[tauri::command]
+pub fn get_battery_status() -> Option<kfdx_tauri_core::battery::BatteryStatus> {
+    kfdx_tauri_core::battery::read_battery_status()
+}
+
 
 

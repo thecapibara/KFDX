@@ -308,86 +308,9 @@ pub fn wrap_stream_data(stream: &mut StreamData) {
     }
 }
 
-pub fn is_blocked_ipv4(ip: std::net::Ipv4Addr) -> bool {
-    let o = ip.octets();
-    ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-        || ip.is_unspecified()
-        || o[0] == 0
-        || (o[0] == 100 && (o[1] & 0xc0) == 64)
-        || (o[0] == 192 && o[1] == 0 && o[2] == 0)
-        || (o[0] == 192 && o[1] == 0 && o[2] == 2)
-        || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
-        || (o[0] == 198 && o[1] == 51 && o[2] == 100)
-        || (o[0] == 203 && o[1] == 0 && o[2] == 113)
-        || o[0] >= 240
-}
-
-pub fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v4) => is_blocked_ipv4(v4),
-        std::net::IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_blocked_ipv4(mapped);
-            }
-            if let Some(compat) = v6.to_ipv4() {
-                return is_blocked_ipv4(compat);
-            }
-            let segs = v6.segments();
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (segs[0] & 0xfe00) == 0xfc00
-                || (segs[0] & 0xffc0) == 0xfe80
-        }
-    }
-}
-
-pub fn is_safe_remote_url(u: &Url) -> bool {
-    let scheme = u.scheme();
-    if scheme != "http" && scheme != "https" {
-        return false;
-    }
-    if !u.username().is_empty() || u.password().is_some() {
-        return false;
-    }
-    match u.host() {
-        Some(url::Host::Ipv4(v4)) => !is_blocked_ipv4(v4),
-        Some(url::Host::Ipv6(v6)) => !is_blocked_ip(std::net::IpAddr::V6(v6)),
-        Some(url::Host::Domain(dom)) => {
-            let lower = dom.trim_end_matches('.').to_ascii_lowercase();
-            if lower.is_empty()
-                || lower == "localhost"
-                || lower.ends_with(".localhost")
-                || lower.ends_with(".local")
-                || lower.ends_with(".internal")
-                || lower.ends_with(".localdomain")
-            {
-                return false;
-            }
-            if let Ok(ip) = lower.parse::<std::net::IpAddr>() {
-                return !is_blocked_ip(ip);
-            }
-            true
-        }
-        None => false,
-    }
-}
-
-pub fn safe_redirect_policy() -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= 10 {
-            attempt.error("too many redirects")
-        } else if !is_safe_remote_url(attempt.url()) {
-            attempt.error("unsafe redirect target blocked")
-        } else {
-            attempt.follow()
-        }
-    })
-}
+pub use kfdx_tauri_core::ssrf::{
+    is_blocked_ip, is_blocked_ipv4, is_safe_remote_url, safe_redirect_policy,
+};
 
 fn resolve_relative_or_abs(base_url: &Url, raw_ref: &str) -> String {
     let t = raw_ref.trim();

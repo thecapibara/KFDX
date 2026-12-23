@@ -73,11 +73,12 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
 
-            // 0. Start local loopback CORS stream proxy (127.0.0.1:<port>)
+            // 0. Start local loopback CORS stream proxy (127.0.0.1:<port>) backed by shared HttpClient (DoH + SOCKS5)
+            let state: tauri::State<AppState> = app.state();
+            crate::stream_proxy::set_http_client(state.client.clone());
             let _ = crate::stream_proxy::ensure_started();
 
             // 1. Initialize native Rust MPRIS while DBUS_SESSION_BUS_ADDRESS is valid
-            let state: tauri::State<AppState> = app.state();
             state.mpris.init(&app.handle());
 
             // 2. Play instant boot chime if enabled (native PipeWire/PulseAudio/ALSA)
@@ -177,6 +178,8 @@ pub fn run() {
             commands::set_remote_enabled,
             commands::update_remote_state,
             commands::clear_remote_state,
+            commands::fetch_subtitle,
+            commands::get_battery_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

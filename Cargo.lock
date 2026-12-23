@@ -2385,6 +2385,22 @@ name = "kfdx-security"
 version = "0.1.0"
 
 [[package]]
+name = "kfdx-tauri-core"
+version = "0.1.0"
+dependencies = [
+ "kfdx-security",
+ "qrcode",
+ "reqwest 0.12.28",
+ "rodio",
+ "serde",
+ "serde_json",
+ "souvlaki",
+ "tauri",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3603,6 +3619,7 @@ dependencies = [
  "kfdx-anubis",
  "kfdx-discord-rpc",
  "kfdx-security",
+ "kfdx-tauri-core",
  "qrcode",
  "regex",
  "reqwest 0.12.28",
@@ -5416,20 +5433,17 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 name = "udx"
 version = "1.3.3"
 dependencies = [
- "aes",
  "base64 0.22.1",
  "bytes",
- "cbc",
  "chrono",
  "dirs 5.0.1",
  "hex",
- "hmac",
  "http",
  "kfdx-anubis",
  "kfdx-crypto",
  "kfdx-discord-rpc",
  "kfdx-security",
- "pbkdf2",
+ "kfdx-tauri-core",
  "qrcode",
  "regex",
  "reqwest 0.12.28",

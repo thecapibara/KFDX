@@ -261,7 +261,7 @@ impl HttpClient {
             .pool_max_idle_per_host(16)
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_keepalive(Duration::from_secs(30))
-            .redirect(reqwest::redirect::Policy::limited(10));
+            .redirect(kfdx_tauri_core::ssrf::safe_redirect_policy());
 
         let mut no_redirect_builder = Client::builder()
             .timeout(Duration::from_secs(20))
@@ -303,6 +303,13 @@ impl HttpClient {
                 *w = nrc;
             }
         }
+    }
+
+    pub fn current_reqwest(&self) -> Client {
+        self.client
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     pub fn set_proxy(&self, proxy_url: Option<&str>) {
@@ -552,7 +559,14 @@ impl HttpClient {
 
             if AnubisSolver::is_anubis_challenge(&body_str) {
                 if let Some(challenge_payload) = AnubisSolver::extract_challenge(&body_str) {
-                    let solution = AnubisSolver::solve(&challenge_payload);
+                    let solved_res = tokio::time::timeout(
+                        Duration::from_secs(30),
+                        tokio::task::spawn_blocking(move || AnubisSolver::solve(&challenge_payload)),
+                    )
+                    .await;
+                    let Ok(Ok(solution)) = solved_res else {
+                        return Err("Anubis challenge timed out or failed".into());
+                    };
 
                     // Submit pass-challenge request
                     let base_origin = format!("{}://{}", target_url.scheme(), target_url.host_str().unwrap_or(""));

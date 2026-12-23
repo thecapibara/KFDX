@@ -41,6 +41,7 @@ async fn test_storage_lifecycle_in_test() {
 }
 
 #[tokio::test]
+#[ignore = "live network"]
 async fn test_dexter_and_spiderman_probe() {
     use std::time::Instant;
 
