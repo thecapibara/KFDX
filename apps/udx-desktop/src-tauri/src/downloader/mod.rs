@@ -290,18 +290,25 @@ impl DownloadManager {
             let _ = tx.send(true);
         }
 
-        {
+        let progress_snapshot = {
             let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if let Some(p) = p_guard.get_mut(id) {
+            p_guard.get_mut(id).map(|p| {
                 p.status = "paused".to_string();
                 p.speed_bytes_sec = 0;
-            }
-        }
+                (p.downloaded_bytes, p.total_bytes)
+            })
+        };
+
+        let (downloaded_bytes, total_bytes) = Self::resolve_paused_bytes(
+            &self.storage,
+            id,
+            progress_snapshot,
+        );
 
         let _ = self.storage.update_download_progress(
             id,
-            0,
-            0,
+            downloaded_bytes,
+            total_bytes,
             "paused",
             None,
         );
@@ -310,8 +317,8 @@ impl DownloadManager {
             "download://progress",
             serde_json::json!({
                 "id": id,
-                "downloaded_bytes": 0,
-                "total_bytes": 0,
+                "downloaded_bytes": downloaded_bytes,
+                "total_bytes": total_bytes,
                 "speed_bytes_sec": 0,
                 "status": "paused",
             }),
@@ -1404,12 +1411,75 @@ impl DownloadManager {
         // Trigger next queued download!
         Self::spawn_check_next(storage, tokens, progress, client, app);
     }
+
+    fn resolve_paused_bytes(
+        storage: &Storage,
+        id: &str,
+        active_snapshot: Option<(u64, u64)>,
+    ) -> (u64, u64) {
+        if let Some((dl, total)) = active_snapshot {
+            return (dl, total);
+        }
+        storage
+            .get_download_by_id(id)
+            .ok()
+            .flatten()
+            .map(|item| (item.downloaded_bytes, item.total_bytes))
+            .unwrap_or((0, 0))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_hls_master_variants, parse_hls_media_segments, select_hls_variant};
+    use super::{
+        parse_hls_master_variants, parse_hls_media_segments, select_hls_variant, DownloadItem,
+        DownloadManager, Storage,
+    };
     use url::Url;
+
+    #[test]
+    fn test_resolve_paused_bytes_prefers_active_and_falls_back_to_storage() {
+        let storage = Storage::in_memory().expect("in memory db");
+        let item = DownloadItem {
+            id: "dl-1".to_string(),
+            media_id: "m1".to_string(),
+            media_url: "https://example.com/1".to_string(),
+            title: "Test".to_string(),
+            orig_title: None,
+            poster_url: String::new(),
+            media_type: "movie".to_string(),
+            genres: String::new(),
+            translator_id: String::new(),
+            translator_name: String::new(),
+            season: None,
+            episode: None,
+            quality: "1080p".to_string(),
+            stream_url: "https://example.com/v.mp4".to_string(),
+            file_path: "/tmp/test.mp4".to_string(),
+            temp_path: "/tmp/test.mp4.part".to_string(),
+            total_bytes: 10_000_000,
+            downloaded_bytes: 5_000_000,
+            status: "downloading".to_string(),
+            error_message: None,
+            created_at: 1,
+            completed_at: None,
+            speed_bytes_sec: None,
+        };
+        storage.add_or_update_download(&item).expect("insert download");
+
+        assert_eq!(
+            DownloadManager::resolve_paused_bytes(&storage, "dl-1", Some((6_000_000, 10_000_000))),
+            (6_000_000, 10_000_000)
+        );
+        assert_eq!(
+            DownloadManager::resolve_paused_bytes(&storage, "dl-1", None),
+            (5_000_000, 10_000_000)
+        );
+        assert_eq!(
+            DownloadManager::resolve_paused_bytes(&storage, "missing", None),
+            (0, 0)
+        );
+    }
 
     #[test]
     fn test_parse_hls_master_variants_and_select() {
