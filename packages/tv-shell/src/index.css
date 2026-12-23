@@ -14,14 +14,21 @@
     --accent-200: #fecdd3;
     --accent-300: #fda4af;
     --accent-400: #fb7185;
+    --accent-400-rgb: 251, 113, 133;
     --accent-500: #f43f5e;
+    --accent-500-rgb: 244, 63, 94;
     --accent-600: #e11d48;
+    --accent-600-rgb: 225, 29, 72;
     --accent-700: #be123c;
     --accent-900: #881337;
     --accent-950: #4c0519;
+    --accent-950-rgb: 76, 5, 25;
     --bg-base: #000000;
+    --bg-base-rgb: 0, 0, 0;
     --bg-surface: #050507;
+    --bg-surface-rgb: 5, 5, 7;
     --bg-elevated: #0f0f13;
+    --bg-elevated-rgb: 15, 15, 19;
     --bg-card: rgba(255, 255, 255, 0.03);
     --border-subtle: rgba(255, 255, 255, 0.08);
   }
@@ -30,63 +37,86 @@
     --accent-200: #fecdd3;
     --accent-300: #fda4af;
     --accent-400: #fb7185;
+    --accent-400-rgb: 251, 113, 133;
     --accent-500: #f43f5e;
+    --accent-500-rgb: 244, 63, 94;
     --accent-600: #e11d48;
+    --accent-600-rgb: 225, 29, 72;
     --accent-700: #be123c;
     --accent-900: #881337;
     --accent-950: #4c0519;
+    --accent-950-rgb: 76, 5, 25;
   }
 
   [data-accent="amethyst"] {
     --accent-200: #e9d5ff;
     --accent-300: #d8b4fe;
     --accent-400: #c084fc;
+    --accent-400-rgb: 192, 132, 252;
     --accent-500: #a855f7;
+    --accent-500-rgb: 168, 85, 247;
     --accent-600: #9333ea;
+    --accent-600-rgb: 147, 51, 234;
     --accent-700: #7e22ce;
     --accent-900: #581c87;
     --accent-950: #3b0764;
+    --accent-950-rgb: 59, 7, 100;
   }
 
   [data-accent="sapphire"] {
     --accent-200: #bfdbfe;
     --accent-300: #93c5fd;
     --accent-400: #60a5fa;
+    --accent-400-rgb: 96, 165, 250;
     --accent-500: #3b82f6;
+    --accent-500-rgb: 59, 130, 246;
     --accent-600: #2563eb;
+    --accent-600-rgb: 37, 99, 235;
     --accent-700: #1d4ed8;
     --accent-900: #1e3a8a;
     --accent-950: #172554;
+    --accent-950-rgb: 23, 37, 84;
   }
 
   [data-accent="emerald"] {
     --accent-200: #a7f3d0;
     --accent-300: #6ee7b7;
     --accent-400: #34d399;
+    --accent-400-rgb: 52, 211, 153;
     --accent-500: #10b981;
+    --accent-500-rgb: 16, 185, 129;
     --accent-600: #059669;
+    --accent-600-rgb: 5, 150, 105;
     --accent-700: #047857;
     --accent-900: #064e3b;
     --accent-950: #022c22;
+    --accent-950-rgb: 2, 44, 34;
   }
 
   [data-accent="amber"] {
     --accent-200: #fde68a;
     --accent-300: #fcd34d;
     --accent-400: #fbbf24;
+    --accent-400-rgb: 251, 191, 36;
     --accent-500: #f59e0b;
+    --accent-500-rgb: 245, 158, 11;
     --accent-600: #d97706;
+    --accent-600-rgb: 217, 119, 6;
     --accent-700: #b45309;
     --accent-900: #78350f;
     --accent-950: #451a03;
+    --accent-950-rgb: 69, 26, 3;
   }
 
   /* Background themes */
   html[data-bg="oled"],
   [data-bg="oled"] {
     --bg-base: #000000;
+    --bg-base-rgb: 0, 0, 0;
     --bg-surface: #050507;
+    --bg-surface-rgb: 5, 5, 7;
     --bg-elevated: #0f0f13;
+    --bg-elevated-rgb: 15, 15, 19;
     --bg-card: rgba(255, 255, 255, 0.03);
     --border-subtle: rgba(255, 255, 255, 0.08);
   }
@@ -94,8 +124,11 @@
   html[data-bg="obsidian"],
   [data-bg="obsidian"] {
     --bg-base: #09090b;
+    --bg-base-rgb: 9, 9, 11;
     --bg-surface: #111217;
+    --bg-surface-rgb: 17, 18, 23;
     --bg-elevated: #181920;
+    --bg-elevated-rgb: 24, 25, 32;
     --bg-card: rgba(255, 255, 255, 0.05);
     --border-subtle: rgba(255, 255, 255, 0.10);
   }
@@ -255,6 +288,13 @@ html.rdx-legacy-css .flex.gap-3\.5 > * + * { margin-left: 0.875rem; }
 html.rdx-legacy-css .flex.gap-4 > * + * { margin-left: 1rem; }
 html.rdx-legacy-css .flex.gap-5 > * + * { margin-left: 1.25rem; }
 html.rdx-legacy-css .flex.gap-6 > * + * { margin-left: 1.5rem; }
+@media (min-width: 640px) {
+  html.rdx-legacy-css .flex.sm\:gap-2\.5 > * + * { margin-left: 0.625rem; }
+  html.rdx-legacy-css .flex.sm\:gap-5 > * + * { margin-left: 1.25rem; }
+}
+@media (min-width: 1024px) {
+  html.rdx-legacy-css .flex.lg\:gap-6 > * + * { margin-left: 1.5rem; }
+}
 
 html.rdx-legacy-css .flex.flex-col.gap-1 > * + * { margin-left: 0; margin-top: 0.25rem; }
 html.rdx-legacy-css .flex.flex-col.gap-1\.5 > * + * { margin-left: 0; margin-top: 0.375rem; }

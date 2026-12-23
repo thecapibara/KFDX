@@ -55,7 +55,8 @@ export function collapseConsecutiveDups(input: string): string | null {
 function trimToken(w: string): string {
   let start = 0;
   let end = w.length;
-  const isEdge = (ch: string) => !/[\p{L}\p{N}]/u.test(ch) && !APOSTROPHES.has(ch);
+  const isEdge = (ch: string) =>
+    !/[a-zA-Z0-9\u00C0-\u024F\u0400-\u04FF]/.test(ch) && !APOSTROPHES.has(ch);
   while (start < end && isEdge(w[start])) start++;
   while (end > start && isEdge(w[end - 1])) end--;
   return w.slice(start, end);

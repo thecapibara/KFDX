@@ -143,6 +143,14 @@ export const getAccentColor = (): AccentColor => {
   return "crimson";
 };
 
+function hexToRgbTriplet(hex: string): string {
+  const clean = hex.replace("#", "").trim();
+  const full = clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean;
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n)) return "225, 29, 72";
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
 export const setAccentColor = (accent: AccentColor) => {
   try {
     localStorage.setItem(storageKey("accent_color"), accent);
@@ -151,11 +159,15 @@ export const setAccentColor = (accent: AccentColor) => {
     document.documentElement.style.setProperty("--accent-200", pal.c200);
     document.documentElement.style.setProperty("--accent-300", pal.c300);
     document.documentElement.style.setProperty("--accent-400", pal.c400);
+    document.documentElement.style.setProperty("--accent-400-rgb", hexToRgbTriplet(pal.c400));
     document.documentElement.style.setProperty("--accent-500", pal.c500);
+    document.documentElement.style.setProperty("--accent-500-rgb", hexToRgbTriplet(pal.c500));
     document.documentElement.style.setProperty("--accent-600", pal.c600);
+    document.documentElement.style.setProperty("--accent-600-rgb", hexToRgbTriplet(pal.c600));
     document.documentElement.style.setProperty("--accent-700", pal.c700);
     document.documentElement.style.setProperty("--accent-900", pal.c900);
     document.documentElement.style.setProperty("--accent-950", pal.c950);
+    document.documentElement.style.setProperty("--accent-950-rgb", hexToRgbTriplet(pal.c950));
   } catch {}
 };
 
@@ -176,8 +188,11 @@ export const setBgTheme = (theme: BgTheme) => {
     document.documentElement.setAttribute("data-bg", theme);
     const bg = BG_MAP[theme] || BG_MAP.oled;
     document.documentElement.style.setProperty("--bg-base", bg.base);
+    document.documentElement.style.setProperty("--bg-base-rgb", hexToRgbTriplet(bg.base));
     document.documentElement.style.setProperty("--bg-surface", bg.surface);
+    document.documentElement.style.setProperty("--bg-surface-rgb", hexToRgbTriplet(bg.surface));
     document.documentElement.style.setProperty("--bg-elevated", bg.elevated);
+    document.documentElement.style.setProperty("--bg-elevated-rgb", hexToRgbTriplet(bg.elevated));
     document.documentElement.style.setProperty("--bg-card", bg.card);
     document.documentElement.style.setProperty("--border-subtle", bg.border);
     if (document.body) {

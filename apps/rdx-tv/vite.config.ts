@@ -6,6 +6,11 @@ import postcssPresetEnv from "postcss-preset-env";
 import http from "node:http";
 import https from "node:https";
 import zlib from "node:zlib";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
 
 /**
  * Dev-only local HTTP proxy with DoH (1.1.1.1) & CookieJar so developers can test
@@ -218,9 +223,176 @@ function classicTvHtmlPlugin(): Plugin {
   };
 }
 
+/**
+ * In classic IIFE builds (Samsung Tizen .wgt / LG webOS .ipk), Rollup's `inlineDynamicImports`
+ * would otherwise inline ~600 KB of hls.js into the main startup bundle even though Tizen uses
+ * AVPlay and webOS uses native <video> HLS. Emit hls.min.js as a standalone lazy asset instead.
+ */
+function lazyClassicHlsPlugin(): Plugin {
+  const virtualId = "hls.js";
+  const resolvedVirtualId = "\0virtual:lazy-classic-hls";
+  return {
+    name: "rdx-lazy-classic-hls",
+    apply: "build",
+    enforce: "pre",
+    resolveId(id) {
+      if (!isClassicFileTarget) return null;
+      if (id === virtualId) return resolvedVirtualId;
+      return null;
+    },
+    load(id) {
+      if (id !== resolvedVirtualId) return null;
+      return `
+let hlsPromise = null;
+function loadHlsScript() {
+  if (typeof window !== "undefined" && window.Hls) return Promise.resolve(window.Hls);
+  if (hlsPromise) return hlsPromise;
+  hlsPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement("script");
+    script.src = "./assets/hls.min.js";
+    script.async = true;
+    script.onload = function () {
+      if (window.Hls) resolve(window.Hls);
+      else reject(new Error("hls.js loaded without window.Hls"));
+    };
+    script.onerror = function () {
+      hlsPromise = null;
+      reject(new Error("Failed to load ./assets/hls.min.js"));
+    };
+    document.head.appendChild(script);
+  });
+  return hlsPromise;
+}
+export default loadHlsScript;
+`;
+    },
+    generateBundle() {
+      if (!isClassicFileTarget) return;
+      const hlsPath = require.resolve("hls.js/dist/hls.min.js");
+      this.emitFile({
+        type: "asset",
+        fileName: "assets/hls.min.js",
+        source: fs.readFileSync(path.resolve(hlsPath)),
+      });
+    },
+  };
+}
+
+/**
+ * PostCSS compatibility pass for older Smart TV WebViews (Chrome 70-110 on Tizen/webOS/Android TV):
+ * - Strips `@property` rules (unsupported on Chrome < 85; Tailwind already emits @supports fallbacks).
+ * - Unwraps/converts `:where(...)` selectors so Chrome 70-87 never drops focus rings or space-y rules.
+ * - Converts `color-mix(in oklab, var(--color-rose-*) P%, transparent)` into `rgba(var(--accent-*-rgb), alpha)`
+ *   fallbacks so translucent badges/overlays never turn 100% opaque on Chrome < 111.
+ */
+function legacyTvCssPlugin() {
+  const COLOR_VAR_RGB_MAP: Record<string, string> = {
+    "--color-rose-400": "var(--accent-400-rgb, 251, 113, 133)",
+    "--color-rose-500": "var(--accent-500-rgb, 244, 63, 94)",
+    "--color-rose-600": "var(--accent-600-rgb, 225, 29, 72)",
+    "--color-rose-950": "var(--accent-950-rgb, 76, 5, 25)",
+    "--accent-400": "var(--accent-400-rgb, 251, 113, 133)",
+    "--accent-500": "var(--accent-500-rgb, 244, 63, 94)",
+    "--accent-600": "var(--accent-600-rgb, 225, 29, 72)",
+    "--accent-950": "var(--accent-950-rgb, 76, 5, 25)",
+    "--bg-base": "var(--bg-base-rgb, 0, 0, 0)",
+    "--bg-surface": "var(--bg-surface-rgb, 5, 5, 7)",
+    "--bg-elevated": "var(--bg-elevated-rgb, 15, 15, 19)",
+  };
+
+  function rewriteWhereSelectors(selector: string): string {
+    let out = selector;
+    let safety = 0;
+    while (out.includes(":where(") && safety < 16) {
+      safety++;
+      const idx = out.indexOf(":where(");
+      let depth = 0;
+      let end = -1;
+      for (let i = idx + 7; i < out.length; i++) {
+        if (out[i] === "(") depth++;
+        else if (out[i] === ")") {
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+          depth--;
+        }
+      }
+      if (end === -1) break;
+      const inner = out.slice(idx + 7, end).trim();
+      const replacement =
+        inner.includes(",") && !inner.startsWith(":not(") ? `:is(${inner})` : inner;
+      out = out.slice(0, idx) + replacement + out.slice(end + 1);
+    }
+    return out;
+  }
+
+  function resolveColorMixToRgba(value: string): string | null {
+    const m = value.match(
+      /color-mix\(\s*in\s+oklab\s*,\s*var\((--[a-z0-9-]+)(?:\s*,[^)]*)?\)\s+([\d.]+)%\s*,\s*transparent\s*\)/i
+    );
+    if (!m) return null;
+    const varName = m[1];
+    const pct = Number(m[2]);
+    if (!Number.isFinite(pct)) return null;
+    const rgb = COLOR_VAR_RGB_MAP[varName];
+    if (!rgb) return null;
+    const alpha = Math.round(pct) / 100;
+    return `rgba(${rgb}, ${alpha})`;
+  }
+
+  return {
+    postcssPlugin: "rdx-legacy-tv-css",
+    Once(root: {
+      walkAtRules: (name: string | RegExp, cb: (rule: any) => void) => void;
+      walkRules: (cb: (rule: any) => void) => void;
+    }) {
+      root.walkAtRules("property", (atRule) => {
+        atRule.remove();
+      });
+
+      root.walkRules((rule) => {
+        if (typeof rule.selector === "string" && rule.selector.includes(":where(")) {
+          rule.selector = rewriteWhereSelectors(rule.selector);
+        }
+      });
+
+      root.walkAtRules("supports", (atRule) => {
+        const params = String(atRule.params || "");
+        if (!params.includes("color-mix(")) return;
+        atRule.walkDecls((decl: any) => {
+          const val = String(decl.value || "");
+          const rgba = resolveColorMixToRgba(val);
+          if (!rgba) return;
+          const parentRule = decl.parent;
+          if (!parentRule || parentRule.type !== "rule") return;
+          // Insert rgba fallback right before the @supports block when parent is a rule inside it
+          const container = atRule.parent;
+          if (container && typeof container.walkRules === "function") {
+            let matched = false;
+            container.walkRules((fallbackRule: any) => {
+              if (fallbackRule === parentRule || matched) return;
+              if (fallbackRule.selector === parentRule.selector) {
+                fallbackRule.walkDecls(decl.prop, (fDecl: any) => {
+                  const fVal = String(fDecl.value || "");
+                  if (!fVal.includes("color-mix(") && !fVal.includes("rgba(")) {
+                    fDecl.value = rgba;
+                    matched = true;
+                  }
+                });
+              }
+            });
+          }
+        });
+      });
+    },
+  };
+}
+(legacyTvCssPlugin as any).postcss = true;
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), rdxDevProxyPlugin(), classicTvHtmlPlugin()],
+  plugins: [react(), lazyClassicHlsPlugin(), rdxDevProxyPlugin(), classicTvHtmlPlugin()],
   resolve: {
     alias: {
       react: "preact/compat",
@@ -236,6 +408,7 @@ export default defineConfig({
       plugins: [
         tailwindcss(),
         cascadeLayers(),
+        legacyTvCssPlugin(),
         postcssPresetEnv({
           browsers: "chrome >= 70",
           stage: 2,

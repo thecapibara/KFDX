@@ -8,7 +8,7 @@ const YEAR_RE = /\b(19\d{2}|20\d{2})\b/;
 const PURE_YEAR_RE = /^(19|20)\d{2}$/;
 const SERIES_SLUG_RE = /-s(?:19|20)\d{2}\.html$/;
 const SEASON_SUFFIX_RE = /\s*\(?\s*\d+\s*сезон[^)]*\)?/gi;
-const ALNUM_RE = /[\p{L}\p{N}]/u;
+const ALNUM_RE = /[a-zA-Z0-9\u00C0-\u024F\u0400-\u04FF]/;
 
 const LATIN_FOLD: Record<string, string> = {
   à: "a", á: "a", â: "a", ã: "a", ä: "a", å: "a", ā: "a", ă: "a", ą: "a",
