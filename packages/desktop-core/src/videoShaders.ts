@@ -826,7 +826,11 @@ export class VideoShaderRenderer {
   // Lightweight 16x9 CPU luma signature for zero-stall scene-cut detection (~0.03ms @ 24fps)
   private sceneCutCtx: CanvasRenderingContext2D | null = null;
   private prevSceneLuma: Uint8Array | null = null;
+  private sceneCutLumaBuf = new Uint8Array(144);
+  private letterboxRowMaxBuf = new Uint8Array(64);
+  private lastSceneScanTime = 0;
   private isSceneCutFrame = false;
+  private prevTextureAllocated = false;
   // Auto-detector for hardcoded 16:9 letterbox black bars (e.g. LostFilm rips) so Ambilight paints over them
   private letterboxCtx: CanvasRenderingContext2D | null = null;
   private detectedBarFrac = 0;
@@ -1023,11 +1027,24 @@ export class VideoShaderRenderer {
     this.ambiPrevFbo = null;
     this.flowResourcesAllocated = false;
     this.ambiResourcesAllocated = false;
+    this.prevTextureAllocated = false;
+    if (this.sceneCutCtx) {
+      this.sceneCutCtx.canvas.width = 0;
+      this.sceneCutCtx.canvas.height = 0;
+      this.sceneCutCtx = null;
+    }
+    if (this.letterboxCtx) {
+      this.letterboxCtx.canvas.width = 0;
+      this.letterboxCtx.canvas.height = 0;
+      this.letterboxCtx = null;
+    }
+    this.prevSceneLuma = null;
     this.allocatedSrcWidth = 0;
     this.allocatedSrcHeight = 0;
     this.allocatedOutWidth = 0;
     this.allocatedOutHeight = 0;
     this.hasPrevFrame = false;
+    this.prevTextureAllocated = false;
     this.lastRenderedMediaTime = -1;
     this.newVideoFrameAvailable = true;
     this.gl = null;
@@ -1430,6 +1447,7 @@ export class VideoShaderRenderer {
     this.frameBoostMode = config.frameBoost;
     if (boostExplicitlyChanged) {
       this.runtimeDowngradedFlow = false;
+      this.hasPrevFrame = false;
     }
     this.splitCompare = nextSplit;
     this.splitComparePos = nextSplitPos;
@@ -1881,23 +1899,35 @@ export class VideoShaderRenderer {
     const { outW, outH, rect } = this.computeStageAndVideoRect(srcW, srcH);
     this.currentVideoRect = rect;
 
+    const wantsPrevTexture = this.effectiveBoostMode !== "off";
     if (this.allocatedSrcWidth !== srcW || this.allocatedSrcHeight !== srcH) {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.currTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, srcW, srcH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 
-      gl.bindTexture(gl.TEXTURE_2D, this.prevTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, srcW, srcH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      if (wantsPrevTexture) {
+        gl.bindTexture(gl.TEXTURE_2D, this.prevTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, srcW, srcH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        this.prevTextureAllocated = true;
+      } else {
+        this.prevTextureAllocated = false;
+      }
 
       this.allocatedSrcWidth = srcW;
       this.allocatedSrcHeight = srcH;
       this.hasPrevFrame = false;
-    this.lastBarScanTime = 0;
       this.detectedBarFrac = 0;
       this.pendingBarFrac = 0;
       this.barConfirmCount = 0;
       this.lastBarScanTime = 0;
+    } else if (wantsPrevTexture && !this.prevTextureAllocated) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.prevTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, srcW, srcH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      this.prevTextureAllocated = true;
+      this.hasPrevFrame = false;
     }
 
     if (this.allocatedOutWidth !== outW || this.allocatedOutHeight !== outH) {
@@ -2145,7 +2175,7 @@ export class VideoShaderRenderer {
         this.hasPrevFrame = false;
         this.isSceneCutFrame = true;
         this.resumeWarmupFrames = 2;
-      } else if (this.lastRenderedMediaTime !== -1 && !force && !resized) {
+      } else if (activeBoost !== "off" && this.lastRenderedMediaTime !== -1 && !force && !resized) {
         const tmp = this.prevTexture;
         this.prevTexture = this.currTexture;
         this.currTexture = tmp;
@@ -2185,7 +2215,7 @@ export class VideoShaderRenderer {
         }
       }
 
-      if (!this.hasPrevFrame) {
+      if (activeBoost !== "off" && !this.hasPrevFrame) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.prevTexture);
         try {
@@ -2197,10 +2227,12 @@ export class VideoShaderRenderer {
         }
       }
 
-      // Zero-stall 16x9 scene-cut detector: suppresses interpolation on hard camera cuts
-      // so two unrelated shots never dissolve/flash into each other for 16ms.
+      // Zero-stall 16x9 scene-cut detector (throttled when only Ambilight is active)
       this.isSceneCutFrame = false;
-      if (activeBoost !== "off" || this.ambilight) {
+      const shouldScanScene =
+        activeBoost !== "off" || (this.ambilight && wallNow - this.lastSceneScanTime >= 180);
+      if (shouldScanScene) {
+        this.lastSceneScanTime = wallNow;
         try {
           if (!this.sceneCutCtx && typeof document !== "undefined") {
             const sc = document.createElement("canvas");
@@ -2211,21 +2243,24 @@ export class VideoShaderRenderer {
           if (this.sceneCutCtx) {
             this.sceneCutCtx.drawImage(uploadSource, 0, 0, 16, 9);
             const px = this.sceneCutCtx.getImageData(0, 0, 16, 9).data;
-            const curLuma = new Uint8Array(144);
+            const curLuma = this.sceneCutLumaBuf;
             let sumDiff = 0;
             const prevLuma = this.prevSceneLuma;
             for (let i = 0; i < 144; i++) {
               const o = i * 4;
               const l = (px[o] * 54 + px[o + 1] * 183 + px[o + 2] * 19) >> 8;
-              curLuma[i] = l;
               if (prevLuma) {
                 sumDiff += Math.abs(l - prevLuma[i]);
               }
+              curLuma[i] = l;
             }
             if (prevLuma && sumDiff / (144 * 255) > 0.21) {
               this.isSceneCutFrame = true;
             }
-            this.prevSceneLuma = curLuma;
+            if (!this.prevSceneLuma) {
+              this.prevSceneLuma = new Uint8Array(144);
+            }
+            this.prevSceneLuma.set(curLuma);
           }
         } catch {}
       }
@@ -2245,7 +2280,7 @@ export class VideoShaderRenderer {
           if (this.letterboxCtx) {
             this.letterboxCtx.drawImage(uploadSource, 0, 0, 16, 64);
             const data = this.letterboxCtx.getImageData(0, 0, 16, 64).data;
-            const rowMax = new Uint8Array(64);
+            const rowMax = this.letterboxRowMaxBuf;
             for (let y = 0; y < 64; y++) {
               let m = 0;
               for (let x = 2; x < 14; x++) {
@@ -2340,7 +2375,10 @@ export class VideoShaderRenderer {
     gl.uniform1i(this.uCurrTexLoc, 0);
 
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.prevTexture);
+    gl.bindTexture(
+      gl.TEXTURE_2D,
+      activeBoost !== "off" && this.prevTextureAllocated ? this.prevTexture : this.currTexture
+    );
     gl.uniform1i(this.uPrevTexLoc, 1);
 
     gl.activeTexture(gl.TEXTURE2);
@@ -2547,6 +2585,18 @@ export class VideoShaderRenderer {
     this.ambiPrevFbo = null;
     this.flowResourcesAllocated = false;
     this.ambiResourcesAllocated = false;
+    this.prevTextureAllocated = false;
+    if (this.sceneCutCtx) {
+      this.sceneCutCtx.canvas.width = 0;
+      this.sceneCutCtx.canvas.height = 0;
+      this.sceneCutCtx = null;
+    }
+    if (this.letterboxCtx) {
+      this.letterboxCtx.canvas.width = 0;
+      this.letterboxCtx.canvas.height = 0;
+      this.letterboxCtx = null;
+    }
+    this.prevSceneLuma = null;
 
     this.canvas.width = 1;
     this.canvas.height = 1;

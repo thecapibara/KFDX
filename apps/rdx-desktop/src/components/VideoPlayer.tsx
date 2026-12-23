@@ -1146,6 +1146,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const didDragSeekRef = useRef<boolean>(false);
   const lastCommittedSeekSecRef = useRef<number>(-1);
   const userHasSeekedRef = useRef<boolean>(false);
+  const hoverRafRef = useRef<number | null>(null);
+  const lastHoverXIntRef = useRef<number>(-1);
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) {
+        cancelAnimationFrame(hoverRafRef.current);
+      }
+    };
+  }, []);
 
   const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -1171,8 +1180,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (rect.width <= 0) return;
     const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
     const hoveredTarget = (x / rect.width) * effDur;
-    setHoverX(x);
-    setHoverTime(hoveredTarget);
+    const xInt = Math.round(x);
+    if (hoverRafRef.current === null) {
+      hoverRafRef.current = requestAnimationFrame(() => {
+        hoverRafRef.current = null;
+        if (lastHoverXIntRef.current !== xInt) {
+          lastHoverXIntRef.current = xInt;
+          setHoverX(x);
+        }
+        setHoverTime(hoveredTarget);
+      });
+    }
 
     if (isDraggingSeek && Math.abs(e.clientX - seekPointerDownXRef.current) >= 3) {
       didDragSeekRef.current = true;
@@ -2155,8 +2173,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   };
 
   // Keyboard navigation & Shortcuts (ArrowLeft/Right = ±5s, ArrowUp/Down = volume)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+  const keydownHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keydownHandlerRef.current = (e: KeyboardEvent) => {
       const activeEl = document.activeElement;
       const isInputFocused =
         activeEl?.tagName === "INPUT" ||
@@ -2290,30 +2308,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         }
         return;
       }
-    };
+  };
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    isPlaying,
-    mode,
-    volume,
-    isMuted,
-    isFullscreen,
-    toggleFullscreen,
-    showEpisodesDrawer,
-    showQualityMenu,
-    showTranslatorMenu,
-    showSubtitleMenu,
-    showSpeedMenu,
-    contextMenu,
-    showMediaInfo,
-    loopA,
-    loopB,
-    details.title,
-    handleTeardownAndClose,
-    onModeChange,
-  ]);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => keydownHandlerRef.current(e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Single click vs Double click on video
   const hasOpenMenu =

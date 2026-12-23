@@ -85,14 +85,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
     loadDownloads();
     api.getDownloadsDir().then(setDownloadsDir).catch(() => {});
 
-    // Polling fallback only when tab is visible and downloads are active
-    const pollInterval = setInterval(() => {
-      if (!document.hidden && hasActiveDownloadsRef.current) {
-        loadDownloads();
-      }
-    }, 1000);
-
-    // Listen to real-time progress events from Rust
+    // Listen to real-time progress events from Rust (no redundant 1s SQLite poll)
     let unlistenProgress: (() => void) | null = null;
     let unlistenComplete: (() => void) | null = null;
     let unlistenReload: (() => void) | null = null;
@@ -147,7 +140,6 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
     }).catch(() => {});
 
     return () => {
-      clearInterval(pollInterval);
       unlistenProgress?.();
       unlistenComplete?.();
       unlistenReload?.();
