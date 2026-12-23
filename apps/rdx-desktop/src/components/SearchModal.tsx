@@ -40,6 +40,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestIdRef = useRef(0);
 
   const saveToHistory = (term: string) => {
     const clean = term.trim();
@@ -78,23 +79,30 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
   }, [isOpen]);
 
-  // Live search debounced 350ms
+  // Live search debounced 350ms with request sequence guard
   useEffect(() => {
-    if (!query.trim() || query.trim().length < 2) {
+    const trimmed = query.trim();
+    if (!trimmed || trimmed.length < 2) {
+      requestIdRef.current++;
       setResults([]);
       setLoading(false);
       return;
     }
 
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const items = await api.searchMedia(query.trim());
-        setResults(items);
+        const items = await api.searchMedia(trimmed);
+        if (requestIdRef.current === reqId) {
+          setResults(items);
+        }
       } catch (err) {
         console.error("Search media error:", err);
       } finally {
-        setLoading(false);
+        if (requestIdRef.current === reqId) {
+          setLoading(false);
+        }
       }
     }, 350);
 

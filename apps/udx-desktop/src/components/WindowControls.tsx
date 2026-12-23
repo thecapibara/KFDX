@@ -24,7 +24,7 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ className, showD
   const [isTiling, setIsTiling] = useState(false);
   const [mode, setMode] = useState<WindowControlsMode>(() => {
     try {
-      const saved = localStorage.getItem("rdx_window_controls");
+      const saved = localStorage.getItem("udx_window_controls") ?? localStorage.getItem("rdx_window_controls");
       if (saved === "always" || saved === "never" || saved === "auto") {
         return saved;
       }
@@ -39,7 +39,7 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ className, showD
   useEffect(() => {
     const onModeChanged = () => {
       try {
-        const saved = localStorage.getItem("rdx_window_controls");
+        const saved = localStorage.getItem("udx_window_controls") ?? localStorage.getItem("rdx_window_controls");
         setMode(
           saved === "always" || saved === "never" || saved === "auto"
             ? saved
@@ -47,9 +47,9 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ className, showD
         );
       } catch {}
     };
-    window.addEventListener("rdx:window-controls-changed", onModeChanged);
+    window.addEventListener("udx:window-controls-changed", onModeChanged);
     return () =>
-      window.removeEventListener("rdx:window-controls-changed", onModeChanged);
+      window.removeEventListener("udx:window-controls-changed", onModeChanged);
   }, []);
 
   useEffect(() => {

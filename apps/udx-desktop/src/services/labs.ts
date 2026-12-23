@@ -57,8 +57,9 @@ export interface EffectiveLabsState {
   lutIntensity: number;
 }
 
-const STORAGE_KEY = "rdx_labs_v1";
-const CHANGE_EVENT = "rdx:labs-changed";
+const STORAGE_KEY = "udx_labs_v1";
+const LEGACY_STORAGE_KEY = "rdx_labs_v1";
+const CHANGE_EVENT = "udx:labs-changed";
 
 export const DEFAULT_LABS_SETTINGS: LabsSettings = {
   enabled: false,
@@ -127,7 +128,7 @@ export function getLabsSettings(): LabsSettings {
     return { ...DEFAULT_LABS_SETTINGS };
   }
   try {
-    const rawStr = localStorage.getItem(STORAGE_KEY);
+    const rawStr = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!rawStr) return { ...DEFAULT_LABS_SETTINGS };
     return sanitizeSettings(JSON.parse(rawStr));
   } catch {

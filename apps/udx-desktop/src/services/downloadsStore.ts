@@ -13,7 +13,7 @@ type DownloadListener = () => void;
 let downloadsMap: Record<string, ActiveMediaDownload> = {};
 const listeners = new Set<DownloadListener>();
 
-export const OPEN_DOWNLOADS_EVENT = "rdx:open-downloads";
+export const OPEN_DOWNLOADS_EVENT = "udx:open-downloads";
 
 export function openDownloadsTab() {
   if (typeof window !== "undefined") {

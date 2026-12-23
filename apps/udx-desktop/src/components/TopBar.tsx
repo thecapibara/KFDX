@@ -91,18 +91,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   };
 
-  // Keyboard shortcut Ctrl+K / Cmd+K for search
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        onOpenSearch();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onOpenSearch]);
-
   const isSecondaryActive = SECONDARY_TABS.some((t) => t.id === activeTab);
   const activeSecondaryLabel = SECONDARY_TABS.find((t) => t.id === activeTab)?.label;
 

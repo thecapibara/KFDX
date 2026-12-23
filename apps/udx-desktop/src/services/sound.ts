@@ -9,7 +9,7 @@ import { api } from "./api";
 // Initialize state from localStorage (default: false, OFF by default)
 let uiSoundsEnabled: boolean = (() => {
   try {
-    return localStorage.getItem("rdx_ui_sounds") === "true";
+    return (localStorage.getItem("udx_ui_sounds") ?? localStorage.getItem("rdx_ui_sounds")) === "true";
   } catch {
     return false;
   }
@@ -20,7 +20,7 @@ let lastHoverSoundTime = 0;
 export const setUiSoundsEnabled = (enabled: boolean) => {
   uiSoundsEnabled = enabled;
   try {
-    localStorage.setItem("rdx_ui_sounds", enabled ? "true" : "false");
+    localStorage.setItem("udx_ui_sounds", enabled ? "true" : "false");
   } catch {}
 };
 

@@ -146,14 +146,14 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
 
   const [autoplayNext, setAutoplayNext] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_autoplay_next") !== "false";
+      return (localStorage.getItem("udx_autoplay_next") ?? localStorage.getItem("rdx_autoplay_next")) !== "false";
     } catch {
       return true;
     }
   });
   const [startFullscreen, setStartFullscreen] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_start_fullscreen") === "true";
+      return (localStorage.getItem("udx_start_fullscreen") ?? localStorage.getItem("rdx_start_fullscreen")) === "true";
     } catch {
       return false;
     }
@@ -166,7 +166,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [startupSound, setStartupSound] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_startup_sound") !== "false";
+      return (localStorage.getItem("udx_startup_sound") ?? localStorage.getItem("rdx_startup_sound")) !== "false";
     } catch {
       return true;
     }
@@ -180,7 +180,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const [detailsCardStyle, setDetailsCardStyleState] = useState<DetailsCardStyle>(() => getDetailsCardStyle());
   const [windowControlsMode, setWindowControlsMode] = useState<WindowControlsMode>(() => {
     try {
-      const saved = localStorage.getItem("rdx_window_controls");
+      const saved = localStorage.getItem("udx_window_controls") ?? localStorage.getItem("rdx_window_controls");
       if (saved === "always" || saved === "never" || saved === "auto") return saved;
     } catch {}
     return "auto";
@@ -242,8 +242,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
       setRemoteEnabled(Boolean(s.remote_enabled));
       api.getRemoteInfo().then(setRemoteInfo).catch(() => {});
       try {
-        localStorage.setItem("rdx_autoplay_next", String(isAutoNext));
-        localStorage.setItem("rdx_start_fullscreen", String(isStartFs));
+        localStorage.setItem("udx_autoplay_next", String(isAutoNext));
+        localStorage.setItem("udx_start_fullscreen", String(isStartFs));
       } catch {}
     } catch (err) {
       console.error("Failed to load settings:", err);
@@ -303,7 +303,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     if (!settings) return;
     setPreferredQuality(q);
     try {
-      localStorage.setItem("rdx_preferred_quality", q);
+      localStorage.setItem("udx_preferred_quality", q);
     } catch {}
     const updatedSettings: AppSettings = { ...settings, preferred_quality: q };
     setSettings(updatedSettings);
@@ -323,7 +323,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleToggleStartupSound = async (enabled: boolean) => {
     setStartupSound(enabled);
     try {
-      localStorage.setItem("rdx_startup_sound", enabled ? "true" : "false");
+      localStorage.setItem("udx_startup_sound", enabled ? "true" : "false");
     } catch {}
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, startup_sound: enabled };
@@ -336,7 +336,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleToggleAutoplayNext = async (enabled: boolean) => {
     setAutoplayNext(enabled);
     try {
-      localStorage.setItem("rdx_autoplay_next", String(enabled));
+      localStorage.setItem("udx_autoplay_next", String(enabled));
     } catch {}
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, autoplay_next: enabled };
@@ -349,7 +349,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleToggleStartFullscreen = async (enabled: boolean) => {
     setStartFullscreen(enabled);
     try {
-      localStorage.setItem("rdx_start_fullscreen", String(enabled));
+      localStorage.setItem("udx_start_fullscreen", String(enabled));
     } catch {}
     if (settings) {
       const updatedSettings: AppSettings = { ...settings, start_fullscreen: enabled };
@@ -388,9 +388,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleSelectWindowControlsMode = (mode: WindowControlsMode) => {
     setWindowControlsMode(mode);
     try {
-      localStorage.setItem("rdx_window_controls", mode);
+      localStorage.setItem("udx_window_controls", mode);
     } catch {}
-    window.dispatchEvent(new Event("rdx:window-controls-changed"));
+    window.dispatchEvent(new Event("udx:window-controls-changed"));
     playHoverSound();
   };
 

@@ -234,7 +234,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [activeHlsLabel, setActiveHlsLabel] = useState<string | null>(null);
   const [preferredQualityLabel, setPreferredQualityLabel] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem("rdx_preferred_quality");
+      const saved = localStorage.getItem("udx_preferred_quality") ?? localStorage.getItem("rdx_preferred_quality");
       if (saved && saved.trim()) {
         return saved.toLowerCase().includes("ultra") ? "1080p" : saved;
       }
@@ -251,7 +251,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Sync preferred quality from backend settings if not already in localStorage
   useEffect(() => {
     try {
-      if (localStorage.getItem("rdx_preferred_quality")) return;
+      if (localStorage.getItem("udx_preferred_quality") ?? localStorage.getItem("rdx_preferred_quality")) return;
     } catch {}
     api
       .getSettings()
@@ -592,7 +592,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // 2. Next Episode Autoplay Countdown & Settings
   const [autoplayNext, setAutoplayNext] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_autoplay_next") !== "false";
+      return (localStorage.getItem("udx_autoplay_next") ?? localStorage.getItem("rdx_autoplay_next")) !== "false";
     } catch {
       return true;
     }
@@ -606,7 +606,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         if (typeof (s as any).autoplay_next === "boolean") {
           setAutoplayNext((s as any).autoplay_next);
           try {
-            localStorage.setItem("rdx_autoplay_next", String((s as any).autoplay_next));
+            localStorage.setItem("udx_autoplay_next", String((s as any).autoplay_next));
           } catch {}
         }
       })
@@ -663,10 +663,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   useEffect(() => {
     try {
-      const local = localStorage.getItem(`rdx_episode_progress_${details.id}`);
+      const local = localStorage.getItem(`udx_episode_progress_map_${details.id}`);
       if (local) {
         const parsed = JSON.parse(local);
-        if (parsed && typeof parsed === "object") {
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           setEpisodeProgressMap(parsed);
         }
       }
@@ -691,7 +691,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 }
               }
               try {
-                localStorage.setItem(`rdx_episode_progress_${details.id}`, JSON.stringify(next));
+                localStorage.setItem(`udx_episode_progress_map_${details.id}`, JSON.stringify(next));
               } catch {}
               return next;
             });
@@ -733,14 +733,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Clear any legacy broken audio/night-mode flags from previous sessions
   useEffect(() => {
     try {
-      localStorage.removeItem("rdx_night_mode");
+      localStorage.removeItem("udx_night_mode");
     } catch {}
   }, []);
 
   // 6. Turbo-Buffer & UDX Labs WebGL Pipeline (Master Kill-Switch controlled via `useLabsSettings`)
   const [turboBufferEnabled, setTurboBufferEnabled] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rdx_turbo_buffer") !== "false";
+      return (localStorage.getItem("udx_turbo_buffer") ?? localStorage.getItem("rdx_turbo_buffer")) !== "false";
     } catch {
       return true;
     }
@@ -1028,33 +1028,57 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   };
 
-  // Frame screenshot capture
+  // Frame screenshot capture (captures processed WebGL shader canvas when active)
   const handleScreenshot = () => {
     if (!videoRef.current) return;
     const video = videoRef.current;
     try {
+      const shaderCanvas = shaderCanvasRef.current;
+      const renderer = shaderRendererRef.current;
+      const canCaptureShader = Boolean(
+        isShaderPipelineActive &&
+          shaderReady &&
+          shaderCanvas &&
+          renderer &&
+          !video.seeking &&
+          video.readyState >= 2 &&
+          shaderCanvas.width > 0 &&
+          shaderCanvas.height > 0
+      );
+      if (canCaptureShader) {
+        renderer!.renderFrame(true);
+      }
+      const sourceEl = canCaptureShader ? shaderCanvas! : video;
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 1920;
-      canvas.height = video.videoHeight || 1080;
+      canvas.width = canCaptureShader ? shaderCanvas!.width : video.videoWidth || 1920;
+      canvas.height = canCaptureShader ? shaderCanvas!.height : video.videoHeight || 1080;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         canvas.width = 0;
         canvas.height = 0;
         return;
       }
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const url = canvas.toDataURL("image/png");
-      canvas.width = 0;
-      canvas.height = 0;
-      const a = document.createElement("a");
+      ctx.drawImage(sourceEl, 0, 0, canvas.width, canvas.height);
       const cleanTitle = details.title.replace(/[^\w\sа-яіїєґА-ЯІЇЄҐ-]/gi, "").trim();
       const snapTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      a.download = `udx-${cleanTitle || "screenshot"}-${formatTime(snapTime).replace(/:/g, "-")}.png`;
-      a.href = url;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      showHud("📸 Скріншот збережено");
+      const filename = `udx-${cleanTitle || "screenshot"}-${formatTime(snapTime).replace(/:/g, "-")}.png`;
+      canvas.toBlob((blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!blob) {
+          showHud("⚠️ Помилка створення скріншоту");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.download = filename;
+        a.href = url;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showHud("📸 Скріншот збережено");
+      }, "image/png");
     } catch (err) {
       console.warn("Screenshot capture error:", err);
       showHud("⚠️ Помилка створення скріншоту");
@@ -1924,7 +1948,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           },
         };
         try {
-          localStorage.setItem(`rdx_episode_progress_${details.id}`, JSON.stringify(next));
+          localStorage.setItem(`udx_episode_progress_map_${details.id}`, JSON.stringify(next));
         } catch {}
         return next;
       });
@@ -2540,7 +2564,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setSelectedQuality(quality);
     setPreferredQualityLabel(quality.label);
     try {
-      localStorage.setItem("rdx_preferred_quality", quality.label);
+      localStorage.setItem("udx_preferred_quality", quality.label);
     } catch {}
     api
       .getSettings()
@@ -2575,7 +2599,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
     setPreferredQualityLabel(label);
     try {
-      localStorage.setItem("rdx_preferred_quality", label);
+      localStorage.setItem("udx_preferred_quality", label);
     } catch {}
     api
       .getSettings()
@@ -4358,7 +4382,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     const nextVal = !autoplayNext;
                     setAutoplayNext(nextVal);
                     try {
-                      localStorage.setItem("rdx_autoplay_next", String(nextVal));
+                      localStorage.setItem("udx_autoplay_next", String(nextVal));
                     } catch {}
                     api
                       .getSettings()
@@ -4436,7 +4460,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   const next = !turboBufferEnabled;
                   setTurboBufferEnabled(next);
                   try {
-                    localStorage.setItem("rdx_turbo_buffer", String(next));
+                    localStorage.setItem("udx_turbo_buffer", String(next));
                   } catch {}
                   showHud(next ? "⚡ Turbo-буфер: Увімкнено (Prefetch)" : "Turbo-буфер: Вимкнено");
                   setContextMenu(null);

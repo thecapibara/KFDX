@@ -199,7 +199,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
     return () => {
       mounted = false;
     };
-  }, [isOpen, media?.id, media?.url, details, fetchError]);
+  }, [isOpen, media?.id, media?.url, details?.id, details?.title, details?.orig_title, Boolean(details?.seasons?.length), fetchError]);
 
   const backdropUrl = tmdbBackdrop;
   useEffect(() => {
@@ -280,7 +280,10 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (document.querySelector('[data-player-mode="full"]')) {
+      if (document.querySelector('[data-player-mode="full"], [data-player-mode="os_pip"]')) {
+        return;
+      }
+      if (document.activeElement?.closest('[data-player-mode="docked"]')) {
         return;
       }
       if (e.key === "Escape") {
@@ -303,6 +306,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
       setEpisodeProgressList([]);
       setSelectedTranslator(null);
       setIsTranslatorDropdownOpen(false);
+      setTranslatorFilterTab("all");
       setFetchError(null);
       setMaxKnownSeasons(1);
       return;
@@ -793,6 +797,13 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
   const filteredTranslators = (() => {
     if (!visibleTranslators.length) return [];
     let list = [...visibleTranslators];
+    if (translatorFilterTab === "ukr") {
+      list = list.filter(
+        (t) =>
+          t.language?.toLowerCase().includes("украин") ||
+          t.language?.toLowerCase().includes("україн")
+      );
+    }
     if (translatorSearch.trim()) {
       const q = translatorSearch.toLowerCase();
       list = list.filter((t) => t.name.toLowerCase().includes(q));

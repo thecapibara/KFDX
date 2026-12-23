@@ -622,10 +622,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   useEffect(() => {
     try {
-      const local = localStorage.getItem(`rdx_episode_progress_${details.id}`);
+      const local = localStorage.getItem(`rdx_episode_progress_map_${details.id}`);
       if (local) {
         const parsed = JSON.parse(local);
-        if (parsed && typeof parsed === "object") {
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           setEpisodeProgressMap(parsed);
         }
       }
@@ -650,7 +650,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 }
               }
               try {
-                localStorage.setItem(`rdx_episode_progress_${details.id}`, JSON.stringify(next));
+                localStorage.setItem(`rdx_episode_progress_map_${details.id}`, JSON.stringify(next));
               } catch {}
               return next;
             });
@@ -991,33 +991,57 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   };
 
-  // Frame screenshot capture
+  // Frame screenshot capture (captures processed WebGL shader canvas when active)
   const handleScreenshot = () => {
     if (!videoRef.current) return;
     const video = videoRef.current;
     try {
+      const shaderCanvas = shaderCanvasRef.current;
+      const renderer = shaderRendererRef.current;
+      const canCaptureShader = Boolean(
+        isShaderPipelineActive &&
+          shaderReady &&
+          shaderCanvas &&
+          renderer &&
+          !video.seeking &&
+          video.readyState >= 2 &&
+          shaderCanvas.width > 0 &&
+          shaderCanvas.height > 0
+      );
+      if (canCaptureShader) {
+        renderer!.renderFrame(true);
+      }
+      const sourceEl = canCaptureShader ? shaderCanvas! : video;
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 1920;
-      canvas.height = video.videoHeight || 1080;
+      canvas.width = canCaptureShader ? shaderCanvas!.width : video.videoWidth || 1920;
+      canvas.height = canCaptureShader ? shaderCanvas!.height : video.videoHeight || 1080;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         canvas.width = 0;
         canvas.height = 0;
         return;
       }
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const url = canvas.toDataURL("image/png");
-      canvas.width = 0;
-      canvas.height = 0;
-      const a = document.createElement("a");
+      ctx.drawImage(sourceEl, 0, 0, canvas.width, canvas.height);
       const cleanTitle = details.title.replace(/[^\w\sа-яіїєґА-ЯІЇЄҐ-]/gi, "").trim();
       const snapTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      a.download = `rdx-${cleanTitle || "screenshot"}-${formatTime(snapTime).replace(/:/g, "-")}.png`;
-      a.href = url;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      showHud("📸 Скріншот збережено");
+      const filename = `rdx-${cleanTitle || "screenshot"}-${formatTime(snapTime).replace(/:/g, "-")}.png`;
+      canvas.toBlob((blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!blob) {
+          showHud("⚠️ Помилка створення скріншоту");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.download = filename;
+        a.href = url;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showHud("📸 Скріншот збережено");
+      }, "image/png");
     } catch (err) {
       console.warn("Screenshot capture error:", err);
       showHud("⚠️ Помилка створення скріншоту");
@@ -1846,7 +1870,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           },
         };
         try {
-          localStorage.setItem(`rdx_episode_progress_${details.id}`, JSON.stringify(next));
+          localStorage.setItem(`rdx_episode_progress_map_${details.id}`, JSON.stringify(next));
         } catch {}
         return next;
       });
