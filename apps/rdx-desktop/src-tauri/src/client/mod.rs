@@ -559,7 +559,7 @@ impl HttpClient {
             .pool_max_idle_per_host(16)
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_keepalive(Duration::from_secs(30))
-            .redirect(reqwest::redirect::Policy::limited(10));
+            .redirect(crate::stream_proxy::safe_redirect_policy());
 
         let mut no_redirect_builder = Client::builder()
             .timeout(Duration::from_secs(20))

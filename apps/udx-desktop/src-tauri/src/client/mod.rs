@@ -58,7 +58,28 @@ impl PersistentCookieStore {
             }
             if let Ok(guard) = self.data.lock() {
                 if let Ok(json) = serde_json::to_string_pretty(&*guard) {
-                    let _ = std::fs::write(path, json);
+                    #[cfg(unix)]
+                    {
+                        use std::io::Write;
+                        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                        if let Ok(mut file) = std::fs::OpenOptions::new()
+                            .write(true)
+                            .create(true)
+                            .truncate(true)
+                            .mode(0o600)
+                            .open(path)
+                        {
+                            let _ = file.write_all(json.as_bytes());
+                            let _ = std::fs::set_permissions(
+                                path,
+                                std::fs::Permissions::from_mode(0o600),
+                            );
+                        }
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = std::fs::write(path, json);
+                    }
                 }
             }
         }
