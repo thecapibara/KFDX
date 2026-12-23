@@ -491,8 +491,10 @@ export default function App() {
             </div>
             <h3 className="text-xl font-bold text-white">Помилка завантаження</h3>
             <p className="text-xs text-zinc-400 max-w-md">{catalogError}</p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <div data-tv-row="catalog-error" className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
+                data-tv-focusable
+                data-tv-autofocus
                 onClick={loadCatalog}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition-colors cursor-pointer shadow-lg shadow-rose-950/50"
               >
@@ -500,6 +502,7 @@ export default function App() {
                 <span>Спробувати знову</span>
               </button>
               <button
+                data-tv-focusable
                 onClick={() => setIsSettingsOpen(true)}
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/10 transition-colors cursor-pointer"
               >

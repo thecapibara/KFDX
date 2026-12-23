@@ -15,7 +15,31 @@ export function detectPlatform(): PlatformKind {
   return "web";
 }
 
+const TIZEN_MEDIA_KEYS = [
+  "MediaPlayPause",
+  "MediaPlay",
+  "MediaPause",
+  "MediaStop",
+  "MediaFastForward",
+  "MediaRewind",
+  "MediaTrackNext",
+  "MediaTrackPrevious",
+];
+
+function registerTizenMediaKeys() {
+  const inputDevice = window.tizen?.tvinputdevice;
+  if (!inputDevice?.registerKey) return;
+  for (const key of TIZEN_MEDIA_KEYS) {
+    try {
+      inputDevice.registerKey(key);
+    } catch {}
+  }
+}
+
 const kind = detectPlatform();
+if (kind === "tizen" && typeof window !== "undefined") {
+  registerTizenMediaKeys();
+}
 
 export const platform: {
   readonly kind: PlatformKind;

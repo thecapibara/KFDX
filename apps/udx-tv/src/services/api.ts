@@ -184,7 +184,34 @@ export const api = {
   },
 
   checkPendingBookmarkReleases: async (): Promise<Bookmark[]> => {
-    return [];
+    const items = getStoredBookmarks();
+    const pending = items.filter((b) => b.awaiting_release).slice(0, 8);
+    if (pending.length === 0) return [];
+    const released: Bookmark[] = [];
+    for (let i = 0; i < pending.length; i += 2) {
+      const batch = pending.slice(i, i + 2);
+      const results = await Promise.all(
+        batch.map(async (bm) => {
+          try {
+            const det = await sources.getMediaDetails(bm.media_url);
+            const isAvailable = det.translators.length > 0 || Boolean(det.initial_streams);
+            return isAvailable ? { bm, poster: det.poster || bm.poster_url } : null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const hit of results) {
+        if (!hit) continue;
+        const idx = items.findIndex((b) => b.media_id === hit.bm.media_id);
+        if (idx >= 0) {
+          items[idx] = { ...items[idx], awaiting_release: false, poster_url: hit.poster };
+          released.push(items[idx]);
+        }
+      }
+    }
+    if (released.length > 0) saveStoredBookmarks(items);
+    return released;
   },
 
   getHomeCatalog: async (filter?: string, genre?: string, page?: number): Promise<MediaCard[]> => {

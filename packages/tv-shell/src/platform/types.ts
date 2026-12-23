@@ -21,6 +21,7 @@ export interface PlayerLoadOptions {
   subtitleText?: string;
   startSec?: number;
   subtitles?: SubtitleItem[];
+  initialSubtitleUrl?: string | null;
   headers?: Record<string, string>;
 }
 
@@ -86,6 +87,7 @@ export interface TizenAvPlay {
   suspend?(): void;
   restore?(url?: string, resumeTime?: number, prepare?: boolean): void;
   setExternalSubtitlePath?(path: string): void;
+  setSilentSubtitle?(silent: boolean): void;
 }
 
 /** LG webOS Luna service (`window.webOS`) */

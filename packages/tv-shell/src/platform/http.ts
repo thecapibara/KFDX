@@ -136,11 +136,20 @@ function createWebOsHttpAdapter(): HttpAdapter {
 function getUserProxyUrl(): string {
   try {
     const raw = localStorage.getItem(storageKey("settings"));
-    if (!raw) return "";
-    const parsed = JSON.parse(raw) as { proxy_url?: string };
-    const p = (parsed.proxy_url || "").trim();
-    if (p.startsWith("http://") || p.startsWith("https://")) {
-      return p.replace(/\/+$/, "");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { proxy_url?: string };
+      const p = (parsed.proxy_url || "").trim();
+      if (p.startsWith("http://") || p.startsWith("https://")) {
+        return p.replace(/\/+$/, "");
+      }
+    }
+  } catch {}
+  try {
+    const envRelay = (
+      import.meta as unknown as { env?: { VITE_TIZEN_RELAY_URL?: string } }
+    ).env?.VITE_TIZEN_RELAY_URL?.trim();
+    if (envRelay && (envRelay.startsWith("http://") || envRelay.startsWith("https://"))) {
+      return envRelay.replace(/\/+$/, "");
     }
   } catch {}
   return "";
@@ -159,18 +168,26 @@ function createDirectHttpAdapter(): HttpAdapter {
       let headers: Record<string, string> = { ...(req.headers || {}) };
       let credentials: RequestCredentials | undefined = "include";
 
-      // Optional user-supplied HTTP proxy (never hardcoded, zero Cloudflare)
+      // Optional user-supplied or build-time relay HTTP proxy
       if (userProxy) {
-        let ref = "";
-        try {
-          ref = `${new URL(req.url).origin}/`;
-        } catch {}
+        let ref = headers.Referer || headers["X-RDX-Referer"] || "";
+        if (!ref) {
+          try {
+            ref = `${new URL(req.url).origin}/`;
+          } catch {}
+        }
         targetUrl = `${userProxy}/?url=${encodeURIComponent(req.url)}${ref ? `&ref=${encodeURIComponent(ref)}` : ""}`;
-        headers =
-          method === "POST" && headers["Content-Type"]
-            ? { "Content-Type": headers["Content-Type"] }
-            : {};
+        const nextHeaders: Record<string, string> = {};
+        if (method === "POST" && headers["Content-Type"]) {
+          nextHeaders["Content-Type"] = headers["Content-Type"];
+        }
+        if (ref) {
+          nextHeaders["X-RDX-Referer"] = ref;
+        }
+        headers = nextHeaders;
         credentials = undefined;
+      } else {
+        delete headers["X-RDX-Referer"];
       }
 
       const init: RequestInit = {

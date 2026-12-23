@@ -183,7 +183,31 @@ export const api = {
   },
 
   checkPendingBookmarkReleases: async (): Promise<Bookmark[]> => {
-    return [];
+    const items = getStoredBookmarks();
+    const pending = items.filter((b) => b.awaiting_release).slice(0, 8);
+    if (pending.length === 0) return [];
+    const released: Bookmark[] = [];
+    const checks = await mapWithConcurrency(pending, 2, async (bm) => {
+      try {
+        const det = await api.getMediaDetails(bm.media_url);
+        const isAvailable = det.translators.length > 0 || Boolean(det.initial_streams);
+        return isAvailable ? { bm, poster: det.poster || bm.poster_url } : null;
+      } catch {
+        return null;
+      }
+    });
+    let changed = false;
+    for (const hit of checks) {
+      if (!hit) continue;
+      const idx = items.findIndex((b) => b.media_id === hit.bm.media_id);
+      if (idx >= 0) {
+        items[idx] = { ...items[idx], awaiting_release: false, poster_url: hit.poster };
+        released.push(items[idx]);
+        changed = true;
+      }
+    }
+    if (changed) saveStoredBookmarks(items);
+    return released;
   },
 
   checkMirrorStatus: async (mirrorUrl: string): Promise<MirrorStatus> => {

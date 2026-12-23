@@ -28,9 +28,13 @@ function withReferer(url: string, referer?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   };
-  if (http.supportsCustomHeaders) {
-    const ref = referer || originReferer(url);
-    if (ref) headers.Referer = ref;
+  const ref = referer || originReferer(url);
+  if (ref) {
+    if (http.supportsCustomHeaders) {
+      headers.Referer = ref;
+    } else {
+      headers["X-RDX-Referer"] = ref;
+    }
   }
   return headers;
 }

@@ -37,7 +37,25 @@ const isVisible = (el: HTMLElement): boolean => {
     return false;
   }
   const rect = el.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const style = window.getComputedStyle(el);
+  if (
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.pointerEvents === "none" ||
+    style.opacity === "0"
+  ) {
+    return false;
+  }
+  let cur: HTMLElement | null = el.parentElement;
+  while (cur && cur !== document.body) {
+    const parentStyle = window.getComputedStyle(cur);
+    if (parentStyle.display === "none" || parentStyle.opacity === "0") {
+      return false;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
 };
 
 const getActiveScope = (): ParentNode => {
@@ -60,11 +78,9 @@ const getFocusableCandidates = (scope: ParentNode): FocusCandidate[] => {
   const nodes = scope.querySelectorAll<HTMLElement>("[data-tv-focusable]");
   for (let i = 0; i < nodes.length; i++) {
     const el = nodes[i];
-    if (el.hasAttribute("disabled") || el.getAttribute("aria-hidden") === "true") continue;
+    if (!isVisible(el)) continue;
     const rect = el.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      out.push({ el, rect });
-    }
+    out.push({ el, rect });
   }
   return out;
 };

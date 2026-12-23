@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.rdx.tv"
+    namespace = "com.udx.tv"
     compileSdk = 35
 
     defaultConfig {

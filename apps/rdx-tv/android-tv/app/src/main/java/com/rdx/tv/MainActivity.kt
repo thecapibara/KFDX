@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var currentMediaUrl: String = ""
     private var currentFallbackUrl: String = ""
+    private var activeSubtitleUrl: String? = null
     private var usedFallback: Boolean = false
     private var soundPool: SoundPool? = null
     private val soundIds = ConcurrentHashMap<String, Int>()
@@ -249,6 +250,7 @@ class MainActivity : AppCompatActivity() {
         val url = payload.optString("url", "")
         if (url.isEmpty()) return
         val fallbackUrl = payload.optString("fallbackUrl", "")
+        val initialSubtitleUrl = payload.optString("initialSubtitleUrl", "").trim()
         val startSec = payload.optDouble("startSec", 0.0)
 
         releaseNativePlayer()
@@ -318,6 +320,15 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (activeSubtitleUrl != null) {
+                    activeSubtitleUrl = null
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    val wasPlaying = player.playWhenReady
+                    player.setMediaItem(MediaItem.fromUri(Uri.parse(currentMediaUrl)), pos)
+                    player.prepare()
+                    player.playWhenReady = wasPlaying
+                    return
+                }
                 if (!usedFallback && currentFallbackUrl.isNotEmpty() && currentFallbackUrl != currentMediaUrl) {
                     usedFallback = true
                     currentMediaUrl = currentFallbackUrl
@@ -338,11 +349,26 @@ class MainActivity : AppCompatActivity() {
         exoPlayer = player
         currentMediaUrl = url
         currentFallbackUrl = fallbackUrl
+        activeSubtitleUrl = initialSubtitleUrl.ifEmpty { null }
         usedFallback = false
         playerView.player = player
         playerView.visibility = View.VISIBLE
 
-        player.setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+        val itemBuilder = MediaItem.Builder().setUri(Uri.parse(url))
+        if (initialSubtitleUrl.isNotEmpty()) {
+            val mime = if (initialSubtitleUrl.endsWith(".srt", ignoreCase = true)) {
+                MimeTypes.APPLICATION_SUBRIP
+            } else {
+                MimeTypes.TEXT_VTT
+            }
+            val sub = MediaItem.SubtitleConfiguration.Builder(Uri.parse(initialSubtitleUrl))
+                .setMimeType(mime)
+                .setLanguage("uk")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+            itemBuilder.setSubtitleConfigurations(listOf(sub))
+        }
+        player.setMediaItem(itemBuilder.build())
         if (startSec > 2.0) {
             player.seekTo((startSec * 1000.0).toLong())
         }
@@ -381,8 +407,9 @@ class MainActivity : AppCompatActivity() {
     private fun applySubtitleUrl(subUrl: String) {
         val player = exoPlayer ?: return
         if (currentMediaUrl.isEmpty()) return
-        val pos = player.currentPosition
+        val pos = player.currentPosition.coerceAtLeast(0L)
         val wasPlaying = player.playWhenReady
+        activeSubtitleUrl = subUrl.ifEmpty { null }
         val builder = MediaItem.Builder().setUri(Uri.parse(currentMediaUrl))
         if (subUrl.isNotEmpty()) {
             val mime = if (subUrl.endsWith(".srt", ignoreCase = true)) {

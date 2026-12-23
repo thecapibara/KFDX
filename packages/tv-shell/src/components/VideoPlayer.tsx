@@ -398,6 +398,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         subtitleText: isSeries ? `S${season}E${episode}` : undefined,
         startSec: startAt,
         subtitles: streamData?.subtitles || [],
+        initialSubtitleUrl: selectedSubUrl || undefined,
       },
       {
         onReady: (dur) => {
@@ -427,7 +428,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           if (st === "paused") saveProgressRef.current();
           if (st === "ended") {
             saveProgressRef.current();
-            if (nextEpisodeRef.current) {
+            const autoplayEnabled = localStorage.getItem(storageKey("autoplay_next")) !== "false";
+            if (autoplayEnabled && nextEpisodeRef.current) {
               setNextCountdown(15);
             }
           }
@@ -560,7 +562,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   useEffect(() => {
     const t = window.setTimeout(() => focusFirstInScope(), 40);
     return () => window.clearTimeout(t);
-  }, [drawer, osdVisible]);
+  }, [drawer, osdVisible, nextCountdown !== null]);
 
   // TV Remote / Keyboard bindings (playback keys + seek when OSD is hidden)
   useEffect(() => {
@@ -584,6 +586,21 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         e.preventDefault();
         adapterRef.current?.pause();
         revealOsd();
+      } else if (key === "MediaStop" || e.keyCode === 413) {
+        e.preventDefault();
+        adapterRef.current?.pause();
+        saveProgressRef.current();
+        onClose();
+      } else if (key === "MediaTrackNext") {
+        if (nextEpisodeRef.current) {
+          e.preventDefault();
+          handleJumpEpisode(nextEpisodeRef.current.season, nextEpisodeRef.current.episode);
+        }
+      } else if (key === "MediaTrackPrevious") {
+        if (isSeries && episode > 1) {
+          e.preventDefault();
+          handleJumpEpisode(season, episode - 1);
+        }
       } else if (key === "MediaRewind" || e.keyCode === 412) {
         e.preventDefault();
         seekBy(-10);
@@ -605,7 +622,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           revealOsd();
         }
       } else if (key === "ArrowUp" || key === "ArrowDown" || key === "Enter") {
-        if (!osdVisible) {
+        const insideNextOverlay =
+          key === "Enter" &&
+          Boolean((document.activeElement as HTMLElement | null)?.closest("[data-tv-next-overlay]"));
+        if (!osdVisible && !insideNextOverlay) {
           e.preventDefault();
           revealOsd();
         } else if (key === "ArrowUp" || key === "ArrowDown") {
@@ -1005,7 +1025,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       {/* Next Episode Autoplay Countdown */}
       {nextCountdown !== null && nextEpisodeInfo && (
-        <div className="absolute right-8 bottom-32 z-30 w-80 rounded-2xl bg-zinc-950/95 border border-rose-500/40 p-5 space-y-3">
+        <div
+          data-tv-next-overlay="true"
+          className="absolute right-8 bottom-32 z-30 w-80 rounded-2xl bg-zinc-950/95 border border-rose-500/40 p-5 space-y-3"
+        >
           {nextEpisodeInfo.isNewSeason && (
             <span className="inline-block px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-xs font-black">
               🌟 НОВИЙ СЕЗОН
@@ -1017,6 +1040,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           <div className="flex gap-2">
             <button
               data-tv-focusable
+              data-tv-autofocus
               onClick={() => handleJumpEpisode(nextEpisodeInfo.season, nextEpisodeInfo.episode)}
               className="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
             >

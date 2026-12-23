@@ -112,6 +112,14 @@ class TizenAvPlayAdapter implements PlayerAdapter {
 
       callbacks.onStateChange?.("loading");
       avplay.open(targetUrl);
+      try {
+        if (opts.initialSubtitleUrl) {
+          avplay.setExternalSubtitlePath?.(opts.initialSubtitleUrl);
+          avplay.setSilentSubtitle?.(false);
+        } else {
+          avplay.setSilentSubtitle?.(true);
+        }
+      } catch {}
       avplay.setDisplayRect(0, 0, window.innerWidth || 1920, window.innerHeight || 1080);
       try {
         avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
@@ -222,7 +230,14 @@ class TizenAvPlayAdapter implements PlayerAdapter {
   }
   setSubtitle(url: string | null) {
     try {
-      if (url) window.webapis?.avplay?.setExternalSubtitlePath?.(url);
+      const avplay = window.webapis?.avplay;
+      if (!avplay) return;
+      if (url) {
+        avplay.setExternalSubtitlePath?.(url);
+        avplay.setSilentSubtitle?.(false);
+      } else {
+        avplay.setSilentSubtitle?.(true);
+      }
     } catch {}
   }
   destroy() {
