@@ -264,6 +264,9 @@ impl Storage {
             ("autoplay_next", if defaults.autoplay_next { "true".to_string() } else { "false".to_string() }),
             ("start_fullscreen", "false".to_string()),
             ("hide_premium", "false".to_string()),
+            ("discord_rpc", if defaults.discord_rpc { "true".to_string() } else { "false".to_string() }),
+            ("discord_client_id", defaults.discord_client_id),
+            ("remote_enabled", if defaults.remote_enabled { "true".to_string() } else { "false".to_string() }),
         ];
 
         for (key, val) in init_settings {
@@ -331,6 +334,9 @@ impl Storage {
                 "autoplay_next" => defaults.autoplay_next = value != "false",
                 "start_fullscreen" => defaults.start_fullscreen = value == "true",
                 "hide_premium" => defaults.hide_premium = value == "true",
+                "discord_rpc" => defaults.discord_rpc = value == "true",
+                "discord_client_id" => defaults.discord_client_id = value,
+                "remote_enabled" => defaults.remote_enabled = value == "true",
                 _ => {}
             }
         }
@@ -347,6 +353,8 @@ impl Storage {
         let autoplay_str = if settings.autoplay_next { "true" } else { "false" };
         let start_fs_str = if settings.start_fullscreen { "true" } else { "false" };
         let hide_prem_str = if settings.hide_premium { "true" } else { "false" };
+        let discord_rpc_str = if settings.discord_rpc { "true" } else { "false" };
+        let remote_enabled_str = if settings.remote_enabled { "true" } else { "false" };
 
         let pairs = [
             ("active_mirror", settings.active_mirror.as_str()),
@@ -358,6 +366,9 @@ impl Storage {
             ("autoplay_next", autoplay_str),
             ("start_fullscreen", start_fs_str),
             ("hide_premium", hide_prem_str),
+            ("discord_rpc", discord_rpc_str),
+            ("discord_client_id", settings.discord_client_id.as_str()),
+            ("remote_enabled", remote_enabled_str),
         ];
 
         let tx = conn.transaction()?;
@@ -1108,12 +1119,21 @@ mod tests {
         updated.active_mirror = "https://custom-mirror.com".to_string();
         updated.start_fullscreen = true;
         updated.hide_premium = true;
+        updated.discord_rpc = true;
+        updated.discord_client_id = "123456789012345678".to_string();
+        updated.remote_enabled = true;
         storage.update_settings(&updated).expect("update settings");
+
+        // Clear cache to ensure reload reads from SQLite
+        *storage.settings_cache.lock().unwrap_or_else(|p| p.into_inner()) = None;
 
         let reloaded = storage.get_settings().expect("reload settings");
         assert_eq!(reloaded.active_mirror, "https://custom-mirror.com");
         assert!(reloaded.start_fullscreen);
         assert!(reloaded.hide_premium);
+        assert!(reloaded.discord_rpc);
+        assert_eq!(reloaded.discord_client_id, "123456789012345678");
+        assert!(reloaded.remote_enabled);
     }
 
     #[test]
