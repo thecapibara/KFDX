@@ -58,7 +58,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 onSortChange(filter.id);
               }}
               className={cn(
-                "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                 isActive
                   ? "bg-rose-600 text-white shadow-lg shadow-rose-950/60 border border-rose-500"
                   : "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10"
@@ -80,7 +80,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               onGenreChange(null);
             }}
             className={cn(
-              "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+              "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
               activeGenre === null
                 ? "bg-rose-600 text-white font-bold shadow-sm shadow-rose-600/30"
                 : "bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10"
@@ -100,7 +100,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   onGenreChange(isActive ? null : g.id);
                 }}
                 className={cn(
-                  "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                  "px-3.5 py-1.5 rounded-lg text-xs font-medium transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                   isActive
                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/50 font-semibold"
                     : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/5"
@@ -119,7 +119,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 setIsGenreModalOpen(true);
               }}
               className={cn(
-                "flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                "flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                 activeGenre && !quickGenres.some((g) => g.id === activeGenre)
                   ? "bg-rose-600/30 text-rose-200 border-rose-500/60"
                   : "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 hover:text-white border-white/15"

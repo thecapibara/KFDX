@@ -35,9 +35,28 @@ function pickProvider(url: string): Provider {
   return providers.find((p) => p.matches(url)) ?? eneyida;
 }
 
-// In-memory caches. TV sessions are short and single-user, so small maps are fine.
+// Bounded LRU in-memory caches so long TV sessions stay within tight RAM budgets.
+const DETAILS_CACHE_MAX = 30;
+const ALT_URL_CACHE_MAX = 300;
 const detailsCache = new Map<string, ProviderDetailsResult>();
 const altUrlRegistry = new Map<string, string[]>();
+
+function lruGet<T>(map: Map<string, T>, key: string): T | null {
+  const val = map.get(key);
+  if (val === undefined) return null;
+  map.delete(key);
+  map.set(key, val);
+  return val;
+}
+
+function lruSet<T>(map: Map<string, T>, key: string, val: T, max: number): void {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+}
 
 function cacheKey(url: string): string {
   return (url || "").trim().replace(/\/+$/, "");
@@ -47,7 +66,7 @@ function cacheKey(url: string): string {
 function rememberAltUrls(cards: MediaCard[]) {
   for (const card of cards) {
     if (card.alt_urls && card.alt_urls.length > 0) {
-      altUrlRegistry.set(cacheKey(card.url), card.alt_urls.slice(0, 3));
+      lruSet(altUrlRegistry, cacheKey(card.url), card.alt_urls.slice(0, 3), ALT_URL_CACHE_MAX);
     }
   }
 }
@@ -67,13 +86,13 @@ async function fetchDetails(itemUrl: string): Promise<ProviderDetailsResult> {
   const provider = pickProvider(itemUrl);
   const result = await provider.getDetailsWithStreams(itemUrl);
   result.lazy = normalizeLazy(result.lazy);
-  detailsCache.set(cacheKey(itemUrl), result);
-  detailsCache.set(cacheKey(result.details.url), result);
+  lruSet(detailsCache, cacheKey(itemUrl), result, DETAILS_CACHE_MAX);
+  lruSet(detailsCache, cacheKey(result.details.url), result, DETAILS_CACHE_MAX);
   return result;
 }
 
 function getCachedDetails(refererUrl: string): ProviderDetailsResult | null {
-  return detailsCache.get(cacheKey(refererUrl)) ?? null;
+  return lruGet(detailsCache, cacheKey(refererUrl));
 }
 
 async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {

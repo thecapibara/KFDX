@@ -147,7 +147,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
               playButtonClickSound();
               onMoreClick();
             }}
-            className="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:text-white transition-all cursor-pointer"
+            className="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:text-white transition-[transform,opacity,background-color,border-color] cursor-pointer"
           >
             <span>Більше</span>
             <ArrowRight className="w-3.5 h-3.5" />

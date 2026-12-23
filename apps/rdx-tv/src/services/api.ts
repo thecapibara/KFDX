@@ -41,7 +41,16 @@ function getStoredProgress(): WatchProgress[] {
 
 function saveStoredProgress(items: WatchProgress[]) {
   try {
-    localStorage.setItem("rdx_watch_progress", JSON.stringify(items));
+    const capped = items.slice(0, 50);
+    if (items.length > 50) {
+      const kept = new Set(capped.map((i) => i.media_id));
+      for (const evicted of items.slice(50)) {
+        if (!kept.has(evicted.media_id)) {
+          localStorage.removeItem(`rdx_episode_progress_${evicted.media_id}`);
+        }
+      }
+    }
+    localStorage.setItem("rdx_watch_progress", JSON.stringify(capped));
   } catch {}
 }
 

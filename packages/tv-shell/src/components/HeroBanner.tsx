@@ -227,7 +227,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             data-tv-focusable
             data-tv-autofocus
             onClick={() => onPlay(currentMedia)}
-            className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-rose-600 bg-gradient-to-r from-rose-700 via-rose-600 to-rose-500 hover:bg-rose-500 text-white font-bold text-sm shadow-xl shadow-rose-900/40 active:scale-95 focus:outline-none focus:ring-4 focus:ring-white/80 focus:scale-105 transition-all cursor-pointer mr-3"
+            className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-rose-600 bg-gradient-to-r from-rose-700 via-rose-600 to-rose-500 hover:bg-rose-500 text-white font-bold text-sm shadow-xl shadow-rose-900/40 active:scale-95 focus:outline-none focus:ring-4 focus:ring-white/80 focus:scale-105 transition-[transform,opacity,background-color,border-color] cursor-pointer mr-3"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Дивитися зараз</span>
@@ -236,7 +236,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           <button
             data-tv-focusable
             onClick={() => onOpenDetails(currentMedia)}
-            className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 active:scale-95 text-white font-semibold text-sm border border-white/15 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 active:scale-95 text-white font-semibold text-sm border border-white/15 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 transition-[transform,opacity,background-color,border-color] cursor-pointer"
           >
             <Info className="w-4 h-4 text-zinc-300" />
             <span>Детальніше</span>
@@ -248,7 +248,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               onClick={() => onToggleBookmark(currentMedia)}
               title={isBookmarked ? "Видалити із закладок" : "Додати в закладки"}
               className={cn(
-                "p-3 rounded-2xl border transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105",
+                "p-3 rounded-2xl border transition-[transform,opacity,background-color,border-color] cursor-pointer active:scale-95 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105",
                 isBookmarked
                   ? "bg-amber-500/20 text-amber-400 border-amber-500/40 hover:bg-amber-500/30"
                   : "bg-white/10 text-zinc-300 border-white/15 hover:bg-white/20 hover:text-white"
@@ -271,7 +271,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               <span
                 key={s.id || s.url || idx}
                 className={cn(
-                  "h-2 rounded-full transition-all duration-300 block",
+                  "h-2 rounded-full transition-[transform,opacity,background-color,border-color] duration-300 block",
                   isActive
                     ? "w-8 bg-gradient-to-r from-rose-600 to-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.7)]"
                     : "w-2 bg-white/25"

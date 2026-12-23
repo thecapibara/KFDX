@@ -86,7 +86,7 @@ const TvSwitch: React.FC<{
       playButtonClickSound();
       onToggle();
     }}
-    className="w-full flex items-center justify-between gap-6 p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500 focus:bg-white/[0.1]"
+    className="w-full flex items-center justify-between gap-6 p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500 focus:bg-white/[0.1]"
   >
     <div className="flex items-center gap-4 min-w-0">
       <div className="w-11 h-11 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">
@@ -315,7 +315,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     setActiveTab(item.id);
                   }}
                   className={cn(
-                    "w-full flex items-center gap-3.5 px-4 py-4 rounded-2xl text-left text-base font-bold transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                    "w-full flex items-center gap-3.5 px-4 py-4 rounded-2xl text-left text-base font-bold transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                     active
                       ? "bg-rose-600 text-white shadow-lg shadow-rose-600/25"
                       : "bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white"
@@ -337,7 +337,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             playButtonClickSound();
             onClose();
           }}
-          className="w-full flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 font-bold text-sm transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
+          className="w-full flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 font-bold text-sm transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500"
         >
           <X className="w-5 h-5" />
           <span>Закрити (Back)</span>
@@ -378,7 +378,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         }}
                         title={opt.name}
                         className={cn(
-                          "w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                          "w-12 h-12 rounded-full flex items-center justify-center transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                           isSelected ? "ring-2 ring-white scale-110" : "opacity-80 hover:opacity-100"
                         )}
                         style={{ backgroundColor: opt.hex }}
@@ -406,7 +406,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       setBgTheme("oled");
                     }}
                     className={cn(
-                      "flex items-center gap-3.5 p-4 rounded-2xl border text-left transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                      "flex items-center gap-3.5 p-4 rounded-2xl border text-left transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                       bgTheme === "oled"
                         ? "bg-rose-600/15 border-rose-500 text-white"
                         : "bg-black/40 border-white/10 text-zinc-300"
@@ -428,7 +428,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       setBgTheme("obsidian");
                     }}
                     className={cn(
-                      "flex items-center gap-3.5 p-4 rounded-2xl border text-left transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                      "flex items-center gap-3.5 p-4 rounded-2xl border text-left transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                       bgTheme === "obsidian"
                         ? "bg-rose-600/15 border-rose-500 text-white"
                         : "bg-zinc-900/50 border-white/10 text-zinc-300"
@@ -517,7 +517,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                           handleQualityChange(q);
                         }}
                         className={cn(
-                          "py-3 rounded-xl text-sm font-bold border transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                          "py-3 rounded-xl text-sm font-bold border transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                           selected
                             ? "bg-rose-600 border-rose-500 text-white"
                             : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:text-white"
@@ -559,7 +559,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         handleTranslatorChange(preset);
                       }}
                       className={cn(
-                        "px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold border transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
                         preferredTranslator === preset
                           ? "bg-rose-600 border-rose-500 text-white"
                           : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:text-white"
@@ -611,7 +611,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     playButtonClickSound();
                     handleCheckSources();
                   }}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white font-bold text-sm transition-all cursor-pointer disabled:opacity-50 shrink-0 focus:outline-none focus:ring-4 focus:ring-rose-500"
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white font-bold text-sm transition-[transform,opacity,background-color,border-color] cursor-pointer disabled:opacity-50 shrink-0 focus:outline-none focus:ring-4 focus:ring-rose-500"
                 >
                   <RefreshCw className={cn("w-4 h-4", testing && "animate-spin")} />
                   <span>{testing ? "Перевірка..." : "Перевірити"}</span>
@@ -774,7 +774,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       playButtonClickSound();
                       handleCheckUpdate();
                     }}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition-all cursor-pointer disabled:opacity-50 shrink-0 focus:outline-none focus:ring-4 focus:ring-rose-400"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition-[transform,opacity,background-color,border-color] cursor-pointer disabled:opacity-50 shrink-0 focus:outline-none focus:ring-4 focus:ring-rose-400"
                   >
                     {checkingUpdate ? (
                       <Loader2 className="w-4 h-4 animate-spin" />

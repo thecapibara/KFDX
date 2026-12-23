@@ -68,7 +68,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       className="group relative flex-shrink-0 w-40 sm:w-44 md:w-48 cursor-pointer select-none rounded-2xl focus:outline-none transition-transform duration-150 focus:scale-[1.04] focus:z-10 [contain:layout_style]"
     >
       <div
-        className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-zinc-900 border border-white/10 shadow-md transition-all duration-200 ease-out transform-gpu group-hover:scale-[1.025] group-hover:border-rose-500/50 group-focus:border-rose-500 group-focus:ring-4 group-focus:ring-rose-500/70"
+        className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-zinc-900 border border-white/10 shadow-md transition-[transform,opacity,background-color,border-color] duration-200 ease-out transform-gpu group-hover:scale-[1.025] group-hover:border-rose-500/50 group-focus:border-rose-500 group-focus:ring-4 group-focus:ring-rose-500/70"
       >
         <img
           src={item.poster_url || getPosterPlaceholder()}
@@ -138,7 +138,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
         {/* Progress Bar at the bottom edge */}
         <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-zinc-950/80 overflow-hidden pointer-events-none z-10">
           <div
-            className="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400 transition-all duration-200"
+            className="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400 transition-[transform,opacity,background-color,border-color] duration-200"
             style={{ width: `${progressPercent}%` }}
           />
         </div>

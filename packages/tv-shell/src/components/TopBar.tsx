@@ -118,7 +118,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onTabChange(tab.id);
                 }}
                 className={cn(
-                  "relative px-3.5 py-1.5 rounded-full text-xs sm:text-sm lg:text-[15px] tracking-wide transition-all duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600 focus:text-white",
+                  "relative px-3.5 py-1.5 rounded-full text-xs sm:text-sm lg:text-[15px] tracking-wide transition-[transform,opacity,background-color,border-color] duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600 focus:text-white",
                   isActive
                     ? "bg-white/12 text-white font-semibold"
                     : "text-zinc-400 font-medium hover:text-zinc-100"
@@ -141,7 +141,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onOpenSearch();
           }}
           title="Пошук"
-          className="text-zinc-300 hover:text-white transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
+          className="text-zinc-300 hover:text-white transition-[transform,opacity,background-color,border-color] cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
         >
           <Search className="w-5 h-5" />
         </button>
@@ -152,7 +152,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-tv-focusable
             onClick={onOpenMirrorModal}
             title="Дзеркало HDRezka / Налаштування мережі"
-            className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
+            className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-[transform,opacity,background-color,border-color] cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
           >
             <span
               className={cn(
@@ -173,7 +173,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           data-tv-focusable
           onClick={onOpenSettings || onOpenMirrorModal}
           title="Налаштування програми"
-          className="text-zinc-300 hover:text-white transition-all cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
+          className="text-zinc-300 hover:text-white transition-[transform,opacity,background-color,border-color] cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
         >
           <Settings className="w-5 h-5" />
         </button>

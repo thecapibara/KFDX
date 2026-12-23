@@ -13,6 +13,51 @@ export interface TmdbRecommendationCandidate {
 }
 
 const TMDB_API_KEY = "4e44d9029b1270a757cddc766a1bcb63";
+const TMDB_TIMEOUT_MS = 6000;
+const TMDB_CACHE_MAX = 100;
+const matchCache = new Map<string, TmdbMatch | null>();
+
+function getCachedMatch(key: string): TmdbMatch | null | undefined {
+  if (!matchCache.has(key)) return undefined;
+  const val = matchCache.get(key) ?? null;
+  matchCache.delete(key);
+  matchCache.set(key, val);
+  return val;
+}
+
+function setCachedMatch(key: string, val: TmdbMatch | null): void {
+  if (matchCache.has(key)) matchCache.delete(key);
+  else if (matchCache.size >= TMDB_CACHE_MAX) {
+    const oldest = matchCache.keys().next().value;
+    if (oldest !== undefined) matchCache.delete(oldest);
+  }
+  matchCache.set(key, val);
+}
+
+function preferredBackdropSize(): "w780" | "w1280" {
+  try {
+    if (
+      typeof document !== "undefined" &&
+      document.documentElement.classList.contains("rdx-low-gpu")
+    ) {
+      return "w780";
+    }
+  } catch {}
+  return "w1280";
+}
+
+async function fetchWithTimeout(url: string, timeoutMs = TMDB_TIMEOUT_MS): Promise<Response> {
+  if (typeof AbortController === "undefined") {
+    return fetch(url);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function resolveTmdbMatch(
   title: string,
@@ -20,6 +65,11 @@ export async function resolveTmdbMatch(
   year?: string,
   mediaType?: "movie" | "tv"
 ): Promise<TmdbMatch | null> {
+  const size = preferredBackdropSize();
+  const cacheKey = `${size}|${mediaType || ""}|${year || ""}|${origTitle || ""}|${title}`;
+  const cached = getCachedMatch(cacheKey);
+  if (cached !== undefined) return cached;
+
   const candidates: Array<{ query: string; isLatin: boolean }> = [];
   const seenQ = new Set<string>();
   const addCandidate = (q: string) => {
@@ -49,7 +99,7 @@ export async function resolveTmdbMatch(
                 ? `&year=${expectedYear}`
                 : `&first_air_date_year=${expectedYear}`
               : "";
-          const res = await fetch(
+          const res = await fetchWithTimeout(
             `https://api.themoviedb.org/3/search/${st}?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(cand.query)}&include_adult=false&language=${lang}${yearParam}`
           );
           if (!res.ok) continue;
@@ -84,21 +134,27 @@ export async function resolveTmdbMatch(
               }
             }
 
-            const backdropUrl = `https://image.tmdb.org/t/p/w1280${item.backdrop_path}`;
+            const backdropUrl = `https://image.tmdb.org/t/p/${size}${item.backdrop_path}`;
             if (!best || score > best.score) {
               best = { score, id: item.id, mediaType: st, backdropUrl };
             }
           }
 
           if (best && best.score >= (!Number.isNaN(expectedYear) ? 100000 : 100)) {
-            return { id: best.id, mediaType: best.mediaType, backdropUrl: best.backdropUrl };
+            const found = { id: best.id, mediaType: best.mediaType, backdropUrl: best.backdropUrl };
+            setCachedMatch(cacheKey, found);
+            return found;
           }
         } catch {}
       }
     }
   }
 
-  return best ? { id: best.id, mediaType: best.mediaType, backdropUrl: best.backdropUrl } : null;
+  const finalMatch = best
+    ? { id: best.id, mediaType: best.mediaType, backdropUrl: best.backdropUrl }
+    : null;
+  setCachedMatch(cacheKey, finalMatch);
+  return finalMatch;
 }
 
 export async function getTmdbBackdrop(
@@ -128,7 +184,7 @@ export async function fetchTmdbRecommendationCandidates(
     for (const lang of ["uk-UA", "ru-RU"]) {
       if (recs.length >= limit) break;
       try {
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://api.themoviedb.org/3/${match.mediaType}/${match.id}/${endpoint}?api_key=${TMDB_API_KEY}&language=${lang}&page=1`
         );
         if (!res.ok) continue;
@@ -164,7 +220,7 @@ export const getBackdrop = getTmdbBackdrop;
 /** Title suggestions from TMDB for the fuzzy typo-correction pass. */
 export async function suggestTitlesForQuery(query: string): Promise<string[]> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(query)}&include_adult=false&language=uk-UA`
     );
     if (!res.ok) return [];

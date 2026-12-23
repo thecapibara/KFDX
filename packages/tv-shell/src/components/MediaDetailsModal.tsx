@@ -571,7 +571,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                   playButtonClickSound();
                   handleStartPlayback();
                 }}
-                className="flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-base shadow-[0_8px_28px_rgba(225,29,72,0.4)] transition-all focus:outline-none focus:ring-4 focus:ring-rose-400 focus:scale-105 cursor-pointer shrink-0"
+                className="flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-base shadow-[0_8px_28px_rgba(225,29,72,0.4)] transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-400 focus:scale-105 cursor-pointer shrink-0"
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>
@@ -599,7 +599,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                   playButtonClickSound();
                   setIsTranslatorModalOpen(true);
                 }}
-                className="flex items-center gap-2 px-4 py-3.5 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-white border border-white/15 text-sm sm:text-base font-semibold transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer max-w-[230px] shrink-0"
+                className="flex items-center gap-2 px-4 py-3.5 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-white border border-white/15 text-sm sm:text-base font-semibold transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer max-w-[230px] shrink-0"
               >
                 <Mic className="w-4 h-4 text-rose-400 shrink-0" />
                 <span className="truncate">{selectedTranslator?.name || "Озвучення"}</span>
@@ -627,7 +627,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                 }}
                 title={isBookmarked ? "Видалити із закладок" : "Додати в закладки"}
                 className={cn(
-                  "p-3.5 rounded-2xl border transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer shrink-0",
+                  "p-3.5 rounded-2xl border transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer shrink-0",
                   isBookmarked
                     ? "bg-amber-500/20 text-amber-300 border-amber-400/50"
                     : "bg-zinc-900/90 text-zinc-200 border-white/15 hover:bg-zinc-800"
@@ -643,7 +643,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
               onClick={handleClose}
               title="Назад"
               aria-label="Назад"
-              className="p-3.5 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer shrink-0"
+              className="p-3.5 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -664,7 +664,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                   setActiveTab("episodes");
                 }}
                 className={cn(
-                  "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                  "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                   activeTab === "episodes"
                     ? "text-white bg-white/10"
                     : "text-zinc-400 hover:text-zinc-200"
@@ -680,7 +680,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                 setActiveTab("related");
               }}
               className={cn(
-                "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                 activeTab === "related"
                   ? "text-white bg-white/10"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -695,7 +695,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                 setActiveTab("details");
               }}
               className={cn(
-                "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                "text-base font-bold tracking-wider uppercase px-3 py-1.5 rounded-xl transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                 activeTab === "details"
                   ? "text-white bg-white/10"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -724,7 +724,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                           setSelectedEpisode(1);
                         }}
                         className={cn(
-                          "px-4 py-2 rounded-xl text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer border",
+                          "px-4 py-2 rounded-xl text-sm font-bold transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer border",
                           isActive
                             ? "bg-rose-600 text-white border-rose-400/50 shadow-lg"
                             : "bg-zinc-900 text-zinc-300 border-white/10 hover:bg-zinc-800"
@@ -767,7 +767,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                         handleStartPlayback(selectedSeason, epNum);
                       }}
                       className={cn(
-                        "relative flex flex-col justify-between p-4 rounded-2xl text-left border transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer overflow-hidden",
+                        "relative flex flex-col justify-between p-4 rounded-2xl text-left border transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 cursor-pointer overflow-hidden",
                         isCurrent
                           ? "bg-rose-600/20 border-rose-500/60 text-white"
                           : "bg-zinc-900/90 border-white/10 text-zinc-200 hover:bg-zinc-800"
@@ -865,7 +865,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                 data-tv-focusable
                 onClick={() => setTranslatorFilterTab("all")}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-sm font-bold border transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                  "px-4 py-2 rounded-xl text-sm font-bold border transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                   translatorFilterTab === "all"
                     ? "bg-rose-600 text-white border-rose-400/50"
                     : "bg-zinc-900 text-zinc-300 border-white/10"
@@ -878,7 +878,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                   data-tv-focusable
                   onClick={() => setTranslatorFilterTab("ukr")}
                   className={cn(
-                    "px-4 py-2 rounded-xl text-sm font-bold border transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                    "px-4 py-2 rounded-xl text-sm font-bold border transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                     translatorFilterTab === "ukr"
                       ? "bg-rose-600 text-white border-rose-400/50"
                       : "bg-zinc-900 text-zinc-300 border-white/10"
@@ -906,7 +906,7 @@ export const MediaDetailsModal: React.FC<MediaDetailsModalProps> = ({
                       handleTranslatorSelect(t);
                     }}
                     className={cn(
-                      "w-full flex items-center justify-between px-4 py-3.5 rounded-2xl text-left border transition-all focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
+                      "w-full flex items-center justify-between px-4 py-3.5 rounded-2xl text-left border transition-[transform,opacity,background-color,border-color] focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-pointer",
                       isSelected
                         ? "bg-rose-600/20 border-rose-500 text-white"
                         : "bg-zinc-900/90 border-white/10 text-zinc-200 hover:bg-zinc-800"

@@ -277,6 +277,14 @@
   filter: none !important;
 }
 
+.rdx-low-gpu [class*="drop-shadow"] {
+  filter: none !important;
+}
+
+.rdx-low-gpu [class*="shadow-"]:not([data-tv-focusable]:focus) {
+  box-shadow: none !important;
+}
+
 /* Legacy WebView polyfill (Chrome 70-87 on 32-bit Android TV / Tizen):
    Chrome <84 ignores flexbox `gap-*` and Chrome <88 ignores Tailwind v4 `:where()` in `space-y-*` / `space-x-*`. */
 html.rdx-legacy-css .flex.gap-1 > * + * { margin-left: 0.25rem; }

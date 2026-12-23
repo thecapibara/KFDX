@@ -98,10 +98,21 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
+async function fetchJsonWithTimeout(url: string, timeoutMs = 2500): Promise<Response> {
+  if (typeof AbortController === "undefined") return fetch(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function googleSuggest(query: string): Promise<string[]> {
   try {
     const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=uk&q=${encodeURIComponent(query)}`;
-    const res = await fetch(url);
+    const res = await fetchJsonWithTimeout(url, 2500);
     if (!res.ok) return [];
     const val = (await res.json()) as unknown[];
     const list = Array.isArray(val[1]) ? (val[1] as unknown[]) : [];
@@ -114,7 +125,7 @@ async function googleSuggest(query: string): Promise<string[]> {
 async function wikipediaSuggest(query: string): Promise<string | null> {
   try {
     const url = `https://uk.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srinfo=suggestion&format=json&srlimit=1&origin=*`;
-    const res = await fetch(url);
+    const res = await fetchJsonWithTimeout(url, 2500);
     if (!res.ok) return null;
     const val = (await res.json()) as {
       query?: { searchinfo?: { suggestion?: string } };
