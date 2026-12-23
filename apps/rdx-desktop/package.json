@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.5.5",
   "author": "justgl",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
