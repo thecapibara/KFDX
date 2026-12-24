@@ -40,3 +40,9 @@ impl DiscordRpcState {
         self.0.disconnect()
     }
 }
+
+impl Default for DiscordRpcState {
+    fn default() -> Self {
+        Self::new()
+    }
+}

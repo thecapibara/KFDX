@@ -83,6 +83,8 @@ jobs:
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -107,6 +109,12 @@ jobs:
             gstreamer1.0-libav \
             gstreamer1.0-tools \
             gstreamer1.0-vaapi
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --lib -- -D warnings -A clippy::too_many_arguments -A clippy::type_complexity
 
       - name: Run Cargo workspace tests
         run: cargo test --workspace --lib

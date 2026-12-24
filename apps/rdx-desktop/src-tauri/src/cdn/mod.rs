@@ -1,7 +1,7 @@
-use std::time::Instant;
-use url::Url;
 use crate::client::HttpClient;
 use crate::parser::models::StreamData;
+use std::time::Instant;
+use url::Url;
 
 pub struct CdnSelector;
 
@@ -15,13 +15,20 @@ impl CdnSelector {
         let request = client
             .head(&test_url)
             .header("Referer", "https://rezka-tv.org/")
-            .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+            )
             .timeout(std::time::Duration::from_millis(1500));
 
         match request.send().await {
             Ok(resp) => {
                 let status = resp.status();
-                if status.is_success() || status.as_u16() == 206 || status.as_u16() == 302 || status.as_u16() == 301 {
+                if status.is_success()
+                    || status.as_u16() == 206
+                    || status.as_u16() == 302
+                    || status.as_u16() == 301
+                {
                     let elapsed = start.elapsed().as_millis() as u64;
                     Some(elapsed)
                 } else {
@@ -33,10 +40,7 @@ impl CdnSelector {
     }
 
     /// Measures latency to the CDN edge for a given stream URL without rewriting signed URLs.
-    pub async fn select_fastest_cdn(
-        client: &HttpClient,
-        original_url: &str,
-    ) -> (String, u64) {
+    pub async fn select_fastest_cdn(client: &HttpClient, original_url: &str) -> (String, u64) {
         let parsed = match Url::parse(original_url) {
             Ok(u) => u,
             Err(_) => return ("auto".to_string(), 0),
@@ -78,7 +82,9 @@ impl CdnSelector {
             .ok()
             .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
         {
-            client.ensure_hosts_resolved(&[host.clone()]).await;
+            client
+                .ensure_hosts_resolved(std::slice::from_ref(&host))
+                .await;
 
             if client.is_doh_routed(&host) {
                 stream.cdn_doh_bypass = true;

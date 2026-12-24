@@ -306,10 +306,9 @@ impl RpcWorker {
         payload: &serde_json::Value,
         read_reply: bool,
     ) -> std::io::Result<()> {
-        let stream = self
-            .stream
-            .as_mut()
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotConnected, "not connected"))?;
+        let stream = self.stream.as_mut().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotConnected, "not connected")
+        })?;
         write_packet(stream, op, payload)?;
         // On Windows synchronous named pipes, skip post-activity reads so the worker never stalls.
         #[cfg(unix)]
@@ -575,7 +574,8 @@ mod tests {
         let mut oversized = Vec::new();
         oversized.extend_from_slice(&OP_FRAME.to_le_bytes());
         oversized.extend_from_slice(&((MAX_FRAME_LEN + 1) as u32).to_le_bytes());
-        let err = read_packet(&mut Cursor::new(oversized)).expect_err("must reject oversized frame");
+        let err =
+            read_packet(&mut Cursor::new(oversized)).expect_err("must reject oversized frame");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 

@@ -45,9 +45,7 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
         curr[0] = i;
         for j in 1..=n {
             let cost = usize::from(a_chars[i - 1] != b_chars[j - 1]);
-            curr[j] = (prev[j] + 1)
-                .min(curr[j - 1] + 1)
-                .min(prev[j - 1] + cost);
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -78,7 +76,9 @@ pub fn collapse_consecutive_dups(input: &str) -> Option<String> {
 pub fn clean_suggestion(raw: &str) -> String {
     let tokens: Vec<String> = raw
         .split_whitespace()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’' && c != '-'))
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’' && c != '-')
+        })
         .filter(|w| !w.is_empty())
         .filter(|w| {
             let low = w.to_lowercase();
@@ -191,10 +191,9 @@ pub async fn suggest_typo_corrections(
     };
 
     let (gs_film, gs_raw, wiki_opt, tmdb_titles) =
-        match tokio::time::timeout(Duration::from_millis(2500), work).await {
-            Ok(res) => res,
-            Err(_) => (vec![], vec![], None, vec![]),
-        };
+        tokio::time::timeout(Duration::from_millis(2500), work)
+            .await
+            .unwrap_or_default();
 
     let mut raw_candidates: Vec<String> = Vec::new();
     raw_candidates.extend(gs_film);
@@ -240,9 +239,18 @@ mod tests {
 
     #[test]
     fn test_clean_suggestion_strips_noise() {
-        assert_eq!(clean_suggestion("гангстер фільм дивитись онлайн"), "гангстер");
-        assert_eq!(clean_suggestion("володар перснів фільми"), "володар перснів");
-        assert_eq!(clean_suggestion("гаррі поттер фільми по черзі"), "гаррі поттер");
+        assert_eq!(
+            clean_suggestion("гангстер фільм дивитись онлайн"),
+            "гангстер"
+        );
+        assert_eq!(
+            clean_suggestion("володар перснів фільми"),
+            "володар перснів"
+        );
+        assert_eq!(
+            clean_suggestion("гаррі поттер фільми по черзі"),
+            "гаррі поттер"
+        );
     }
 
     #[test]
@@ -250,7 +258,10 @@ mod tests {
         assert!(is_plausible_correction("Ганстер", "гангстер"));
         assert!(is_plausible_correction("Гарри Потер", "Гаррі Поттер"));
         assert!(is_plausible_correction("Бетмин", "Бетмен"));
-        assert!(is_plausible_correction("Володар перстнів", "Володар перснів"));
+        assert!(is_plausible_correction(
+            "Володар перстнів",
+            "Володар перснів"
+        ));
 
         assert!(!is_plausible_correction("Ганстер", "Гангстер ленд"));
         assert!(!is_plausible_correction("Ганстер", "Ганстер"));
@@ -259,7 +270,10 @@ mod tests {
 
     #[test]
     fn test_collapse_consecutive_dups() {
-        assert_eq!(collapse_consecutive_dups("Аватарр").as_deref(), Some("Аватар"));
+        assert_eq!(
+            collapse_consecutive_dups("Аватарр").as_deref(),
+            Some("Аватар")
+        );
         assert_eq!(collapse_consecutive_dups("Матриця"), None);
     }
 
@@ -281,10 +295,16 @@ mod tests {
         println!("UAFLIX catalog cards: {}", uf_cards.len());
         assert!(!uf_cards.is_empty());
 
-        let (uf_det, uf_streams, _) = UafixParser::get_details_with_streams(&client, &uf_cards[0].url)
-            .await
-            .expect("uafix details");
-        println!("UAFLIX detail '{}' translators={} streams={}", uf_det.title, uf_det.translators.len(), uf_streams.len());
+        let (uf_det, uf_streams, _) =
+            UafixParser::get_details_with_streams(&client, &uf_cards[0].url)
+                .await
+                .expect("uafix details");
+        println!(
+            "UAFLIX detail '{}' translators={} streams={}",
+            uf_det.title,
+            uf_det.translators.len(),
+            uf_streams.len()
+        );
         assert!(uf_det.initial_streams.is_some());
 
         let at_cards = AnitubeParser::get_catalog(&client, ANITUBE_BASE, None)
@@ -293,22 +313,30 @@ mod tests {
         println!("AniTube catalog cards: {}", at_cards.len());
         assert!(!at_cards.is_empty());
 
-        let (at_det, at_streams, at_lazy) = AnitubeParser::get_details_with_streams(&client, &at_cards[0].url)
-            .await
-            .expect("anitube details");
-        println!("AniTube detail '{}' translators={} streams={} lazy={}", at_det.title, at_det.translators.len(), at_streams.len(), at_lazy.len());
+        let (at_det, at_streams, at_lazy) =
+            AnitubeParser::get_details_with_streams(&client, &at_cards[0].url)
+                .await
+                .expect("anitube details");
+        println!(
+            "AniTube detail '{}' translators={} streams={} lazy={}",
+            at_det.title,
+            at_det.translators.len(),
+            at_streams.len(),
+            at_lazy.len()
+        );
         assert!(!at_det.translators.is_empty());
 
         let corr = suggest_typo_corrections(&client, &tmdb, "Ганстер").await;
         println!("Fuzzy 'Ганстер' -> {:?}", corr);
         assert!(corr.iter().any(|c| c.to_lowercase().contains("гангстер")));
 
-        let (ha_det, ha_streams) = crate::parser::uaserials::UaserialsParser::get_details_with_streams(
-            &client,
-            "https://uaserials.com/1693-sam-udoma-film1990.html",
-        )
-        .await
-        .expect("Home Alone 1990 on UASerials");
+        let (ha_det, ha_streams) =
+            crate::parser::uaserials::UaserialsParser::get_details_with_streams(
+                &client,
+                "https://uaserials.com/1693-sam-udoma-film1990.html",
+            )
+            .await
+            .expect("Home Alone 1990 on UASerials");
         println!(
             "UASerials 'Сам удома' translators={} streams={}",
             ha_det.translators.len(),

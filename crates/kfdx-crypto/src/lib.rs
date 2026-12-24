@@ -42,8 +42,7 @@ pub fn decode_tortuga_string(encoded: &str) -> Option<String> {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(stripped)
         .or_else(|_| {
-            base64::engine::general_purpose::STANDARD_NO_PAD
-                .decode(stripped.trim_end_matches('='))
+            base64::engine::general_purpose::STANDARD_NO_PAD.decode(stripped.trim_end_matches('='))
         })
         .ok()?;
 
@@ -76,7 +75,52 @@ mod tests {
                 .wrapping_add(13);
             payload.push(b ^ k);
         }
-        let encoded = format!("{}==", base64::engine::general_purpose::STANDARD.encode(payload));
+        let encoded = format!(
+            "{}==",
+            base64::engine::general_purpose::STANDARD.encode(payload)
+        );
         assert_eq!(decode_tortuga_string(&encoded).as_deref(), Some(url));
+    }
+
+    #[test]
+    fn decrypts_player_tag_roundtrip_and_unescapes_slashes() {
+        use aes::cipher::BlockEncryptMut;
+        type Aes256CbcEnc = cbc::Encryptor<aes::Aes256>;
+
+        let salt = [0x11u8; 16];
+        let iv = [0x22u8; 16];
+        let mut key = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<Sha512>(TAG_PASSPHRASE, &salt, 999, &mut key);
+
+        let plaintext = br#"https:\/\/cdn.test\/playlist.m3u8"#;
+        let mut buf = vec![0u8; plaintext.len() + 16];
+        buf[..plaintext.len()].copy_from_slice(plaintext);
+        let ct = Aes256CbcEnc::new_from_slices(&key, &iv)
+            .expect("encryptor")
+            .encrypt_padded_mut::<Pkcs7>(&mut buf, plaintext.len())
+            .expect("encrypt");
+
+        let raw_json = serde_json::json!({
+            "ciphertext": base64::engine::general_purpose::STANDARD.encode(ct),
+            "iv": hex::encode(iv),
+            "salt": hex::encode(salt),
+        })
+        .to_string();
+
+        assert_eq!(
+            decrypt_player_tag(&raw_json).as_deref(),
+            Some("https://cdn.test/playlist.m3u8")
+        );
+    }
+
+    #[test]
+    fn decrypt_player_tag_rejects_invalid_inputs() {
+        assert!(decrypt_player_tag("not json").is_none());
+        assert!(decrypt_player_tag(r#"{"ciphertext":"AA==","iv":"zz","salt":"00"}"#).is_none());
+        assert!(decrypt_player_tag(r#"{"ciphertext":"AA==","iv":"0011","salt":"0011"}"#).is_none());
+        assert!(decrypt_player_tag(
+            r#"{"ciphertext":"AAAAAAAAAAAAAAAAAAAAAA==","iv":"00000000000000000000000000000000","salt":"11111111111111111111111111111111"}"#
+        )
+        .is_none());
     }
 }

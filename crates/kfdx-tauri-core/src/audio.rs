@@ -159,10 +159,14 @@ pub fn assert_all_sounds_decode(assets: SoundAssets) {
         ("opencard", assets.opencard),
         ("buttonclick", assets.buttonclick),
     ] {
-        let decoded = decode_sound(bytes)
-            .unwrap_or_else(|| panic!("Failed to decode embedded {} MP3", name));
+        let decoded =
+            decode_sound(bytes).unwrap_or_else(|| panic!("Failed to decode embedded {} MP3", name));
         assert!(decoded.channels >= 1, "{} channels should be >= 1", name);
         assert!(decoded.sample_rate >= 8000, "{} sample_rate invalid", name);
-        assert!(!decoded.samples.is_empty(), "{} decoded samples empty", name);
+        assert!(
+            !decoded.samples.is_empty(),
+            "{} decoded samples empty",
+            name
+        );
     }
 }

@@ -1,14 +1,14 @@
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State};
-use serde::{Deserialize, Serialize};
 
 use crate::client::HttpClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
 use crate::mirror::{MirrorManager, MirrorStatus};
-use crate::parser::{
-    EpisodeTab, MediaCard, MediaDetails, SearchItem, SeasonTab, StreamData,
+use crate::parser::{EpisodeTab, MediaCard, MediaDetails, SearchItem, SeasonTab, StreamData};
+use crate::storage::{
+    AppSettings, Bookmark, DownloadItem, EpisodeProgress, Storage, WatchProgress,
 };
-use crate::storage::{AppSettings, Bookmark, DownloadItem, EpisodeProgress, Storage, WatchProgress};
 
 pub struct AppState {
     pub storage: Arc<Storage>,
@@ -37,26 +37,47 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, Str
 }
 
 #[tauri::command]
-pub async fn update_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<(), String> {
+pub async fn update_settings(
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<(), String> {
     state.client.set_proxy(Some(&settings.proxy_url));
     if !settings.discord_rpc {
         state.discord.disconnect();
     }
-    state.storage.update_settings(&settings).map_err(|e| e.to_string())
+    state
+        .storage
+        .update_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn save_watch_progress(state: State<'_, AppState>, progress: WatchProgress) -> Result<(), String> {
-    state.storage.save_watch_progress(&progress).map_err(|e| e.to_string())
+pub async fn save_watch_progress(
+    state: State<'_, AppState>,
+    progress: WatchProgress,
+) -> Result<(), String> {
+    state
+        .storage
+        .save_watch_progress(&progress)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_watch_progress(state: State<'_, AppState>, media_id: String) -> Result<Option<WatchProgress>, String> {
-    state.storage.get_watch_progress(&media_id).map_err(|e| e.to_string())
+pub async fn get_watch_progress(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<Option<WatchProgress>, String> {
+    state
+        .storage
+        .get_watch_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<WatchProgress>, String> {
+pub async fn get_continue_watching(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<Vec<WatchProgress>, String> {
     use crate::parser::eneyida::{EneyidaParser, ENEYIDA_BASE};
 
     let mut items = state
@@ -75,7 +96,11 @@ pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usi
         healed_count += 1;
 
         let poster = if item.media_url.contains("eneyida.") {
-            match state.client.get_html(&item.media_url, Some(ENEYIDA_BASE)).await {
+            match state
+                .client
+                .get_html(&item.media_url, Some(ENEYIDA_BASE))
+                .await
+            {
                 Ok(html) => EneyidaParser::extract_poster_from_html(&html, ENEYIDA_BASE),
                 Err(_) => String::new(),
             }
@@ -87,7 +112,9 @@ pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usi
         };
 
         if !poster.trim().is_empty() {
-            let _ = state.storage.heal_missing_poster(&item.media_id, &item.media_url, &poster);
+            let _ = state
+                .storage
+                .heal_missing_poster(&item.media_id, &item.media_url, &poster);
             item.poster_url = poster;
         }
     }
@@ -96,8 +123,14 @@ pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usi
 }
 
 #[tauri::command]
-pub async fn delete_watch_progress(state: State<'_, AppState>, media_id: String) -> Result<bool, String> {
-    state.storage.delete_watch_progress(&media_id).map_err(|e| e.to_string())
+pub async fn delete_watch_progress(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<bool, String> {
+    state
+        .storage
+        .delete_watch_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -105,26 +138,49 @@ pub async fn get_episode_progress(
     state: State<'_, AppState>,
     media_id: String,
 ) -> Result<Vec<EpisodeProgress>, String> {
-    state.storage.get_episode_progress(&media_id).map_err(|e| e.to_string())
+    state
+        .storage
+        .get_episode_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn toggle_bookmark(state: State<'_, AppState>, bookmark: Bookmark) -> Result<bool, String> {
-    state.storage.toggle_bookmark(&bookmark).map_err(|e| e.to_string())
+pub async fn toggle_bookmark(
+    state: State<'_, AppState>,
+    bookmark: Bookmark,
+) -> Result<bool, String> {
+    state
+        .storage
+        .toggle_bookmark(&bookmark)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_bookmarks(state: State<'_, AppState>, category: Option<String>) -> Result<Vec<Bookmark>, String> {
-    state.storage.get_bookmarks(category.as_deref()).map_err(|e| e.to_string())
+pub async fn get_bookmarks(
+    state: State<'_, AppState>,
+    category: Option<String>,
+) -> Result<Vec<Bookmark>, String> {
+    state
+        .storage
+        .get_bookmarks(category.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn is_bookmarked(state: State<'_, AppState>, media_id: String) -> Result<Option<String>, String> {
-    state.storage.is_bookmarked(&media_id).map_err(|e| e.to_string())
+pub async fn is_bookmarked(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<Option<String>, String> {
+    state
+        .storage
+        .is_bookmarked(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn check_pending_bookmark_releases(state: State<'_, AppState>) -> Result<Vec<Bookmark>, String> {
+pub async fn check_pending_bookmark_releases(
+    state: State<'_, AppState>,
+) -> Result<Vec<Bookmark>, String> {
     let pending = state
         .storage
         .get_pending_release_bookmarks()
@@ -307,12 +363,18 @@ pub async fn pause_all_downloads(app: AppHandle, state: State<'_, AppState>) -> 
 }
 
 #[tauri::command]
-pub async fn resume_all_downloads(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn resume_all_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     state.downloader.resume_all(app)
 }
 
 #[tauri::command]
-pub async fn clear_completed_downloads(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn clear_completed_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     state.downloader.clear_completed(app)
 }
 
@@ -327,10 +389,12 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
                 .arg(format!("/select,{}", path))
                 .spawn();
         } else {
-            let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-            let _ = std::process::Command::new("explorer")
-                .arg(target)
-                .spawn();
+            let target = if p.is_dir() {
+                p
+            } else {
+                p.parent().unwrap_or(p)
+            };
+            let _ = std::process::Command::new("explorer").arg(target).spawn();
         }
         return Ok(());
     }
@@ -343,10 +407,12 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
                 .arg(&path)
                 .spawn();
         } else {
-            let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-            let _ = std::process::Command::new("open")
-                .arg(target)
-                .spawn();
+            let target = if p.is_dir() {
+                p
+            } else {
+                p.parent().unwrap_or(p)
+            };
+            let _ = std::process::Command::new("open").arg(target).spawn();
         }
         return Ok(());
     }
@@ -358,9 +424,7 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
         } else {
             p.parent().unwrap_or(p)
         };
-        let _ = std::process::Command::new("xdg-open")
-            .arg(target)
-            .spawn();
+        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
         return Ok(());
     }
 
@@ -426,7 +490,9 @@ fn resolve_appimage_path(raw: Option<&str>) -> Option<std::path::PathBuf> {
 pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        if let Some(appimage_path) = resolve_appimage_path(std::env::var("APPIMAGE").ok().as_deref()) {
+        if let Some(appimage_path) =
+            resolve_appimage_path(std::env::var("APPIMAGE").ok().as_deref())
+        {
             if std::process::Command::new(&appimage_path).spawn().is_ok() {
                 app_handle.exit(0);
                 return Ok(());
@@ -439,7 +505,10 @@ pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
 // ==================== Mirror Commands ====================
 
 #[tauri::command]
-pub async fn check_mirror_status(state: State<'_, AppState>, mirror_url: String) -> Result<MirrorStatus, String> {
+pub async fn check_mirror_status(
+    state: State<'_, AppState>,
+    mirror_url: String,
+) -> Result<MirrorStatus, String> {
     let status = MirrorManager::check_mirror_status(&state.client, &mirror_url).await;
     Ok(status)
 }
@@ -460,10 +529,16 @@ pub async fn get_active_mirror(state: State<'_, AppState>) -> Result<String, Str
 }
 
 #[tauri::command]
-pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -> Result<(), String> {
+pub async fn set_active_mirror(
+    state: State<'_, AppState>,
+    mirror_url: String,
+) -> Result<(), String> {
     let mut settings = state.storage.get_settings().map_err(|e| e.to_string())?;
     settings.active_mirror = MirrorManager::normalize_url(&mirror_url);
-    state.storage.update_settings(&settings).map_err(|e| e.to_string())
+    state
+        .storage
+        .update_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 // ==================== Parser & Streaming Commands ====================
@@ -517,14 +592,70 @@ pub async fn get_home_catalog(
             None,
             None,
         ),
-        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "films", None, filter.as_deref(), page),
-        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "series", None, filter.as_deref(), page),
-        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "cartoons", None, filter.as_deref(), page),
-        UaserialsParser::get_catalog(&state.client, UASERIALS_BASE, "anime", None, filter.as_deref(), page),
-        UafixParser::get_catalog(&state.client, UAFIX_BASE, "films", None, filter.as_deref(), page),
-        UafixParser::get_catalog(&state.client, UAFIX_BASE, "series", None, filter.as_deref(), page),
-        UafixParser::get_catalog(&state.client, UAFIX_BASE, "cartoons", None, filter.as_deref(), page),
-        UafixParser::get_catalog(&state.client, UAFIX_BASE, "anime", None, filter.as_deref(), page)
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "films",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "series",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "cartoons",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UaserialsParser::get_catalog(
+            &state.client,
+            UASERIALS_BASE,
+            "anime",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UafixParser::get_catalog(
+            &state.client,
+            UAFIX_BASE,
+            "films",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UafixParser::get_catalog(
+            &state.client,
+            UAFIX_BASE,
+            "series",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UafixParser::get_catalog(
+            &state.client,
+            UAFIX_BASE,
+            "cartoons",
+            None,
+            filter.as_deref(),
+            page
+        ),
+        UafixParser::get_catalog(
+            &state.client,
+            UAFIX_BASE,
+            "anime",
+            None,
+            filter.as_deref(),
+            page
+        )
     );
 
     if let Err(ref e) = en_res {
@@ -586,7 +717,8 @@ pub async fn get_category_catalog(
         .await;
     }
 
-    let is_anime = category == "animation" || category == "anime" || genre.as_deref() == Some("animation");
+    let is_anime =
+        category == "animation" || category == "anime" || genre.as_deref() == Some("animation");
 
     if is_anime {
         let (en_res, uas_res, uf_res, at_res) = tokio::join!(
@@ -724,12 +856,9 @@ pub async fn search_media(
     // Run it when the provider search has fewer than three relevant hits, not merely when the
     // raw (noisy) list is short.
     if strong_count < 3 && query.trim().chars().count() >= 3 {
-        let corrections = crate::parser::fuzzy::suggest_typo_corrections(
-            &state.client,
-            &state.tmdb,
-            &query,
-        )
-        .await;
+        let corrections =
+            crate::parser::fuzzy::suggest_typo_corrections(&state.client, &state.tmdb, &query)
+                .await;
         if !corrections.is_empty() {
             for corr in &corrections {
                 let extra = search_all_providers(&state.client, corr).await;
@@ -776,15 +905,17 @@ pub async fn search_autocomplete(
         AnitubeParser::search_autocomplete(&state.client, ANITUBE_BASE, &query)
     );
 
-    Ok(crate::parser::dedup::interleave_and_dedup_search_items_multi(
-        vec![
-            en_res.unwrap_or_default(),
-            uas_res.unwrap_or_default(),
-            uf_res.unwrap_or_default(),
-            at_res.unwrap_or_default(),
-        ],
-        12,
-    ))
+    Ok(
+        crate::parser::dedup::interleave_and_dedup_search_items_multi(
+            vec![
+                en_res.unwrap_or_default(),
+                uas_res.unwrap_or_default(),
+                uf_res.unwrap_or_default(),
+                at_res.unwrap_or_default(),
+            ],
+            12,
+        ),
+    )
 }
 
 async fn fetch_provider_details(
@@ -925,7 +1056,9 @@ pub async fn get_media_details(
             }
         }
         if !effective_alts.is_empty() {
-            let _ = state.storage.save_media_alt_urls(&item_url, &effective_alts);
+            let _ = state
+                .storage
+                .save_media_alt_urls(&item_url, &effective_alts);
         }
     }
     if effective_alts.is_empty() {
@@ -976,61 +1109,62 @@ pub async fn get_media_details(
     let (primary_res, alt_results) = tokio::join!(primary_fut, alts_fut);
     let (mut details, mut all_streams, mut all_lazy) = primary_res?;
 
-fn merge_alt_provider_details(
-    details: &mut MediaDetails,
-    all_streams: &mut std::collections::HashMap<String, StreamData>,
-    all_lazy: &mut std::collections::HashMap<String, String>,
-    alt_det: MediaDetails,
-    alt_streams: std::collections::HashMap<String, StreamData>,
-    alt_lazy: std::collections::HashMap<String, String>,
-) {
-    for mut tr in alt_det.translators {
-        tr.is_active = false;
-        if !details.translators.iter().any(|t| t.id == tr.id) {
-            details.translators.push(tr);
+    fn merge_alt_provider_details(
+        details: &mut MediaDetails,
+        all_streams: &mut std::collections::HashMap<String, StreamData>,
+        all_lazy: &mut std::collections::HashMap<String, String>,
+        alt_det: MediaDetails,
+        alt_streams: std::collections::HashMap<String, StreamData>,
+        alt_lazy: std::collections::HashMap<String, String>,
+    ) {
+        for mut tr in alt_det.translators {
+            tr.is_active = false;
+            if !details.translators.iter().any(|t| t.id == tr.id) {
+                details.translators.push(tr);
+            }
         }
+        if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
+            details.seasons = alt_det.seasons;
+        }
+        if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
+            details.episodes = alt_det.episodes;
+        }
+        let weak_poster =
+            details.poster.trim().is_empty() || details.poster.to_lowercase().contains("uafix.");
+        let better_poster =
+            !alt_det.poster.trim().is_empty() && !alt_det.poster.to_lowercase().contains("uafix.");
+        if weak_poster && better_poster {
+            details.poster = alt_det.poster;
+        }
+        if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
+            details.high_res_poster = alt_det.high_res_poster;
+        }
+        if details.orig_title.is_none() && alt_det.orig_title.is_some() {
+            details.orig_title = alt_det.orig_title;
+        }
+        if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
+            details.imdb_rating = alt_det.imdb_rating;
+        }
+        let is_seo_boilerplate = |s: &str| {
+            let low = s.trim().to_lowercase();
+            low.starts_with("дивитись нові серії")
+                || low.starts_with("дивитися нові серії")
+                || low.starts_with("дивитись онлайн")
+                || low.starts_with("дивитися онлайн")
+        };
+        let weak_desc =
+            details.description.trim().is_empty() || is_seo_boilerplate(&details.description);
+        let better_desc =
+            !alt_det.description.trim().is_empty() && !is_seo_boilerplate(&alt_det.description);
+        if weak_desc && better_desc {
+            details.description = alt_det.description;
+        }
+        if details.initial_streams.is_none() {
+            details.initial_streams = alt_det.initial_streams;
+        }
+        all_streams.extend(alt_streams);
+        all_lazy.extend(alt_lazy);
     }
-    if details.seasons.is_empty() && !alt_det.seasons.is_empty() {
-        details.seasons = alt_det.seasons;
-    }
-    if details.episodes.is_empty() && !alt_det.episodes.is_empty() {
-        details.episodes = alt_det.episodes;
-    }
-    let weak_poster = details.poster.trim().is_empty()
-        || details.poster.to_lowercase().contains("uafix.");
-    let better_poster = !alt_det.poster.trim().is_empty()
-        && !alt_det.poster.to_lowercase().contains("uafix.");
-    if weak_poster && better_poster {
-        details.poster = alt_det.poster;
-    }
-    if details.high_res_poster.is_none() && alt_det.high_res_poster.is_some() {
-        details.high_res_poster = alt_det.high_res_poster;
-    }
-    if details.orig_title.is_none() && alt_det.orig_title.is_some() {
-        details.orig_title = alt_det.orig_title;
-    }
-    if details.imdb_rating.is_none() && alt_det.imdb_rating.is_some() {
-        details.imdb_rating = alt_det.imdb_rating;
-    }
-    let is_seo_boilerplate = |s: &str| {
-        let low = s.trim().to_lowercase();
-        low.starts_with("дивитись нові серії")
-            || low.starts_with("дивитися нові серії")
-            || low.starts_with("дивитись онлайн")
-            || low.starts_with("дивитися онлайн")
-    };
-    let weak_desc = details.description.trim().is_empty() || is_seo_boilerplate(&details.description);
-    let better_desc =
-        !alt_det.description.trim().is_empty() && !is_seo_boilerplate(&alt_det.description);
-    if weak_desc && better_desc {
-        details.description = alt_det.description;
-    }
-    if details.initial_streams.is_none() {
-        details.initial_streams = alt_det.initial_streams;
-    }
-    all_streams.extend(alt_streams);
-    all_lazy.extend(alt_lazy);
-}
 
     // Merge translators & streams across all linked provider URLs (Eneyida + UASerials + UAFLIX + AniTube)
     for (_, (alt_det, alt_streams, alt_lazy)) in alt_results {
@@ -1148,7 +1282,9 @@ fn merge_alt_provider_details(
                     }
                     effective_alts.extend(fallback_urls);
                     effective_alts.truncate(3);
-                    let _ = state.storage.save_media_alt_urls(&item_url, &effective_alts);
+                    let _ = state
+                        .storage
+                        .save_media_alt_urls(&item_url, &effective_alts);
                 }
             }
         }
@@ -1209,7 +1345,9 @@ pub async fn get_stream(
 
     let lazy_payload = {
         let lazy = state.lazy_episode_urls.read().await;
-        lazy.get(&full_key).or_else(|| lazy.get(&short_key)).cloned()
+        lazy.get(&full_key)
+            .or_else(|| lazy.get(&short_key))
+            .cloned()
     };
     if let Some(payload) = lazy_payload {
         if let Ok(resolved) = resolve_lazy_stream(&state.client, &payload, &target_url).await {
@@ -1224,7 +1362,9 @@ pub async fn get_stream(
     }
 
     // Cache miss (e.g. direct resume from history): fetch target provider details and populate cache
-    if let Ok((det, streams_map, lazy_urls)) = fetch_provider_details(&state.client, &target_url).await {
+    if let Ok((det, streams_map, lazy_urls)) =
+        fetch_provider_details(&state.client, &target_url).await
+    {
         populate_provider_caches(&state, &media_id, &streams_map, &lazy_urls).await;
         if let Some((_, found)) = streams_map
             .iter()
@@ -1342,7 +1482,8 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
-    let target_url = resolve_provider_url_for_translator(&state.storage, &referer_url, &translator_id);
+    let target_url =
+        resolve_provider_url_for_translator(&state.storage, &referer_url, &translator_id);
 
     let cached_entries = {
         let cache = state.stream_cache.read().await;
@@ -1455,7 +1596,10 @@ pub async fn get_episodes(
 }
 
 #[tauri::command]
-pub async fn select_fastest_cdn(state: State<'_, AppState>, stream_url: String) -> Result<(String, u64), String> {
+pub async fn select_fastest_cdn(
+    state: State<'_, AppState>,
+    stream_url: String,
+) -> Result<(String, u64), String> {
     Ok(crate::cdn::CdnSelector::select_fastest_cdn(&state.client, &stream_url).await)
 }
 
@@ -1482,8 +1626,12 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
 
     if enabled {
         let is_max = window.is_maximized().unwrap_or(false);
-        let size = window.inner_size().unwrap_or_else(|_| PhysicalSize::new(1440, 900));
-        let pos = window.outer_position().unwrap_or_else(|_| PhysicalPosition::new(100, 100));
+        let size = window
+            .inner_size()
+            .unwrap_or_else(|_| PhysicalSize::new(1440, 900));
+        let pos = window
+            .outer_position()
+            .unwrap_or_else(|_| PhysicalPosition::new(100, 100));
 
         if let Ok(mut state_guard) = get_saved_window_state().lock() {
             if state_guard.is_none() {
@@ -1507,17 +1655,27 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
         #[cfg(target_os = "linux")]
         {
             if std::env::var_os("NIRI_SOCKET").is_some() {
-                let _ = std::process::Command::new("niri").args(["msg", "action", "move-window-to-floating"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "set-window-width", "520"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "set-window-height", "292"]).status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "move-window-to-floating"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "set-window-width", "520"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "set-window-height", "292"])
+                    .status();
             }
         }
     } else {
         #[cfg(target_os = "linux")]
         {
             if std::env::var_os("NIRI_SOCKET").is_some() {
-                let _ = std::process::Command::new("niri").args(["msg", "action", "move-window-to-tiling"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "reset-window-height"]).status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "move-window-to-tiling"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "reset-window-height"])
+                    .status();
             }
         }
 
@@ -1525,7 +1683,10 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
         let _ = window.set_decorations(true);
         let _ = window.set_min_size(Some(LogicalSize::new(960.0, 600.0)));
 
-        let saved = get_saved_window_state().lock().ok().and_then(|mut g| g.take());
+        let saved = get_saved_window_state()
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
         if let Some(prev) = saved {
             let _ = window.set_size(prev.size);
             let _ = window.set_position(prev.position);
@@ -1553,15 +1714,13 @@ pub async fn set_fullscreen_mode(app_handle: AppHandle, enabled: bool) -> Result
     {
         if std::env::var_os("NIRI_SOCKET").is_some() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            if let (Ok(win_size), Ok(Some(monitor))) = (window.inner_size(), window.current_monitor()) {
+            if let (Ok(win_size), Ok(Some(monitor))) =
+                (window.inner_size(), window.current_monitor())
+            {
                 let mon_size = monitor.size();
                 let is_currently_full = win_size.width >= mon_size.width.saturating_sub(2)
                     && win_size.height >= mon_size.height.saturating_sub(2);
-                if enabled && !is_currently_full {
-                    let _ = std::process::Command::new("niri")
-                        .args(["msg", "action", "fullscreen-window"])
-                        .status();
-                } else if !enabled && is_currently_full {
+                if enabled != is_currently_full {
                     let _ = std::process::Command::new("niri")
                         .args(["msg", "action", "fullscreen-window"])
                         .status();
@@ -1588,8 +1747,8 @@ pub async fn open_in_external_player(
     title: Option<String>,
 ) -> Result<(), String> {
     let stream_url = crate::stream_proxy::unwrap_url(&stream_url);
-    let parsed_stream = url::Url::parse(&stream_url)
-        .map_err(|e| format!("invalid stream url: {}", e))?;
+    let parsed_stream =
+        url::Url::parse(&stream_url).map_err(|e| format!("invalid stream url: {}", e))?;
     match parsed_stream.scheme() {
         "http" | "https" => {}
         _ => return Err("only http/https streams can be opened externally".to_string()),
@@ -1644,7 +1803,16 @@ pub async fn update_mpris_state(
     position_sec: Option<f64>,
     is_playing: bool,
 ) -> Result<(), String> {
-    state.mpris.update(&app, title, artist, album, poster, duration_sec, position_sec, is_playing);
+    state.mpris.update(
+        &app,
+        title,
+        artist,
+        album,
+        poster,
+        duration_sec,
+        position_sec,
+        is_playing,
+    );
     Ok(())
 }
 
@@ -1821,7 +1989,10 @@ pub async fn get_tmdb_recommendations(
     let cards: Vec<MediaCard> = matched.into_iter().map(|(_, c)| c).collect();
 
     if !cards.is_empty() {
-        state.tmdb.cache_recommendations(cache_key, cards.clone()).await;
+        state
+            .tmdb
+            .cache_recommendations(cache_key, cards.clone())
+            .await;
     }
 
     Ok(cards)
@@ -1915,7 +2086,10 @@ pub fn is_tiling_wm() -> bool {
             "I3SOCK",
             "BSPWM_SOCKET",
         ] {
-            if std::env::var(env_var).map(|v| !v.is_empty()).unwrap_or(false) {
+            if std::env::var(env_var)
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
+            {
                 return true;
             }
         }
@@ -1976,11 +2150,26 @@ mod tests {
         };
 
         let mut cache = HashMap::new();
-        cache.insert("en-100|eneyida:0|1|2".to_string(), mk_stream("https://a.test/en_s1e2.m3u8"));
-        cache.insert("en-100|eneyida:0|1|1".to_string(), mk_stream("https://a.test/en_s1e1.m3u8"));
-        cache.insert("en-100|uaserials:1|2|1".to_string(), mk_stream("https://b.test/ua_s2e1.m3u8"));
-        cache.insert("en-100|uaserials:1|1|10".to_string(), mk_stream("https://b.test/ua_s1e10.m3u8"));
-        cache.insert("en-100|uaserials:1|1|2".to_string(), mk_stream("https://b.test/ua_s1e2.m3u8"));
+        cache.insert(
+            "en-100|eneyida:0|1|2".to_string(),
+            mk_stream("https://a.test/en_s1e2.m3u8"),
+        );
+        cache.insert(
+            "en-100|eneyida:0|1|1".to_string(),
+            mk_stream("https://a.test/en_s1e1.m3u8"),
+        );
+        cache.insert(
+            "en-100|uaserials:1|2|1".to_string(),
+            mk_stream("https://b.test/ua_s2e1.m3u8"),
+        );
+        cache.insert(
+            "en-100|uaserials:1|1|10".to_string(),
+            mk_stream("https://b.test/ua_s1e10.m3u8"),
+        );
+        cache.insert(
+            "en-100|uaserials:1|1|2".to_string(),
+            mk_stream("https://b.test/ua_s1e2.m3u8"),
+        );
 
         let ua_data = build_episodes_from_cache(&cache, "en-100", "uaserials:1").unwrap();
         assert_eq!(ua_data.seasons.len(), 2);
@@ -2004,7 +2193,10 @@ mod tests {
     fn test_resolve_appimage_path() {
         assert_eq!(super::resolve_appimage_path(None), None);
         assert_eq!(super::resolve_appimage_path(Some("   ")), None);
-        assert_eq!(super::resolve_appimage_path(Some("/non/existent/UDX.AppImage")), None);
+        assert_eq!(
+            super::resolve_appimage_path(Some("/non/existent/UDX.AppImage")),
+            None
+        );
 
         let exe = std::env::current_exe().unwrap();
         let resolved = super::resolve_appimage_path(exe.to_str());
@@ -2025,10 +2217,7 @@ mod tests {
             super::extract_short_stream_key("eneyida:0|1|1"),
             "eneyida:0|1|1"
         );
-        assert_eq!(
-            super::extract_short_stream_key("uas:1|2|3"),
-            "uas:1|2|3"
-        );
+        assert_eq!(super::extract_short_stream_key("uas:1|2|3"), "uas:1|2|3");
     }
 }
 
@@ -2047,19 +2236,16 @@ pub async fn fetch_subtitle(
 
     let response = state
         .client
-        .execute_with_anti_bot(
-            reqwest::Method::GET,
-            target.as_str(),
-            None,
-            referer,
-            false,
-        )
+        .execute_with_anti_bot(reqwest::Method::GET, target.as_str(), None, referer, false)
         .await
         .map_err(|e| format!("subtitle fetch failed: {}", e))?;
 
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("subtitle fetch failed with HTTP {}", status.as_u16()));
+        return Err(format!(
+            "subtitle fetch failed with HTTP {}",
+            status.as_u16()
+        ));
     }
     if let Some(len) = response.content_length() {
         if len > kfdx_tauri_core::subtitle::MAX_SUBTITLE_BYTES as u64 {
@@ -2096,6 +2282,3 @@ pub async fn fetch_subtitle(
 pub fn get_battery_status() -> Option<kfdx_tauri_core::battery::BatteryStatus> {
     kfdx_tauri_core::battery::read_battery_status()
 }
-
-
-

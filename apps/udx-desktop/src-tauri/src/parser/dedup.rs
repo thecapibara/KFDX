@@ -1,6 +1,6 @@
+use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use regex::Regex;
 
 use crate::parser::models::{MediaCard, SearchItem, Translator};
 
@@ -170,7 +170,11 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
                 let both_years = year.is_some() && ex_year.is_some();
 
                 let rank = if kind == ex_kind {
-                    if both_years { 0 } else { 1 }
+                    if both_years {
+                        0
+                    } else {
+                        1
+                    }
                 } else if same_prov {
                     continue;
                 } else if both_years {
@@ -211,8 +215,8 @@ pub fn deduplicate_cards(cards: Vec<MediaCard>) -> Vec<MediaCard> {
             }
             let existing_weak_poster = existing.poster.trim().is_empty()
                 || existing.poster.to_lowercase().contains("uafix.");
-            let incoming_better_poster = !card.poster.trim().is_empty()
-                && !card.poster.to_lowercase().contains("uafix.");
+            let incoming_better_poster =
+                !card.poster.trim().is_empty() && !card.poster.to_lowercase().contains("uafix.");
             if existing_weak_poster && incoming_better_poster {
                 existing.poster = card.poster;
             }
@@ -283,10 +287,12 @@ pub fn interleave_and_dedup_search_items_multi(
 
         let is_dup = keys.iter().any(|k| {
             seen_by_key.get(k).is_some_and(|years| {
-                years.iter().any(|existing_y| match (&item_year, existing_y) {
-                    (Some(y1), Some(y2)) => y1 == y2,
-                    _ => true,
-                })
+                years
+                    .iter()
+                    .any(|existing_y| match (&item_year, existing_y) {
+                        (Some(y1), Some(y2)) => y1 == y2,
+                        _ => true,
+                    })
             })
         });
 
@@ -461,7 +467,12 @@ mod tests {
             url: url.to_string(),
             title: title.to_string(),
             poster: "https://example.com/p.jpg".to_string(),
-            entity_type: if series.is_some() { "Серіал" } else { "Фільм" }.to_string(),
+            entity_type: if series.is_some() {
+                "Серіал"
+            } else {
+                "Фільм"
+            }
+            .to_string(),
             series_info: series.map(|s| s.to_string()),
             misc_info: misc.to_string(),
             rating: None,
@@ -499,7 +510,13 @@ mod tests {
     #[test]
     fn test_dedup_keeps_different_years_separate() {
         let c1 = make_card("1", "https://eneyida.tv/1-dune.html", "Дюна", "1984", None);
-        let c2 = make_card("2", "https://uaserials.com/2-dune.html", "Дюна", "2021", None);
+        let c2 = make_card(
+            "2",
+            "https://uaserials.com/2-dune.html",
+            "Дюна",
+            "2021",
+            None,
+        );
 
         let deduped = deduplicate_cards(vec![c1, c2]);
         assert_eq!(deduped.len(), 2);
@@ -508,12 +525,36 @@ mod tests {
     #[test]
     fn test_interleave_tandem_alternates_equally_and_deduplicates() {
         let a = vec![
-            make_card("en-1", "https://eneyida.tv/1-alpha.html", "Альфа", "2024", None),
-            make_card("en-2", "https://eneyida.tv/2-shared.html", "Спільний фільм", "2025", None),
-            make_card("en-3", "https://eneyida.tv/3-gamma.html", "Гамма", "2023", None),
+            make_card(
+                "en-1",
+                "https://eneyida.tv/1-alpha.html",
+                "Альфа",
+                "2024",
+                None,
+            ),
+            make_card(
+                "en-2",
+                "https://eneyida.tv/2-shared.html",
+                "Спільний фільм",
+                "2025",
+                None,
+            ),
+            make_card(
+                "en-3",
+                "https://eneyida.tv/3-gamma.html",
+                "Гамма",
+                "2023",
+                None,
+            ),
         ];
         let b = vec![
-            make_card("uas_1", "https://uaserials.com/1-beta.html", "Бета", "2024", None),
+            make_card(
+                "uas_1",
+                "https://uaserials.com/1-beta.html",
+                "Бета",
+                "2024",
+                None,
+            ),
             make_card(
                 "uas_2",
                 "https://uaserials.com/2-shared.html",
@@ -521,12 +562,21 @@ mod tests {
                 "2025 • США • Бойовик",
                 None,
             ),
-            make_card("uas_3", "https://uaserials.com/3-delta.html", "Дельта", "2022", None),
+            make_card(
+                "uas_3",
+                "https://uaserials.com/3-delta.html",
+                "Дельта",
+                "2022",
+                None,
+            ),
         ];
 
         let merged = interleave_tandem(a, b);
         let titles: Vec<&str> = merged.iter().map(|c| c.title.as_str()).collect();
-        assert_eq!(titles, vec!["Альфа", "Бета", "Спільний фільм", "Гамма", "Дельта"]);
+        assert_eq!(
+            titles,
+            vec!["Альфа", "Бета", "Спільний фільм", "Гамма", "Дельта"]
+        );
         assert_eq!(
             merged[2].alt_urls,
             vec!["https://uaserials.com/2-shared.html"]
@@ -685,17 +735,52 @@ mod tests {
 
     #[test]
     fn test_interleave_multi_dedups_four_providers_cleanly() {
-        let mut c_en = make_card("en-1", "https://eneyida.tv/1.html", "Монолог травниці", "2024 • Kusuriya", Some("1 сезон"));
+        let mut c_en = make_card(
+            "en-1",
+            "https://eneyida.tv/1.html",
+            "Монолог травниці",
+            "2024 • Kusuriya",
+            Some("1 сезон"),
+        );
         c_en.entity_type = "Аніме".to_string();
-        let mut c_uas = make_card("ua-1", "https://uaserials.com/1.html", "Монолог фармацевта", "2024 • Kusuriya", Some("1 сезон"));
+        let mut c_uas = make_card(
+            "ua-1",
+            "https://uaserials.com/1.html",
+            "Монолог фармацевта",
+            "2024 • Kusuriya",
+            Some("1 сезон"),
+        );
         c_uas.entity_type = "Аніме".to_string();
-        let c_uf1 = make_card("uf-1", "https://uafix.net/films/whalefall/", "Падіння кита", "Whalefall", None);
-        let mut c_uf2 = make_card("uf-2", "https://uafix.net/anime/kusuriya/", "Монолог травниці", "Kusuriya", None);
+        let c_uf1 = make_card(
+            "uf-1",
+            "https://uafix.net/films/whalefall/",
+            "Падіння кита",
+            "Whalefall",
+            None,
+        );
+        let mut c_uf2 = make_card(
+            "uf-2",
+            "https://uafix.net/anime/kusuriya/",
+            "Монолог травниці",
+            "Kusuriya",
+            None,
+        );
         c_uf2.entity_type = "Аніме".to_string();
-        let mut c_at = make_card("at-1", "https://anitube.in.ua/6085-kusuriya.html", "Монолог травниці", "2024", None);
+        let mut c_at = make_card(
+            "at-1",
+            "https://anitube.in.ua/6085-kusuriya.html",
+            "Монолог травниці",
+            "2024",
+            None,
+        );
         c_at.entity_type = "Аніме".to_string();
 
-        let merged = interleave_multi(vec![vec![c_en], vec![c_uas], vec![c_uf1, c_uf2], vec![c_at]]);
+        let merged = interleave_multi(vec![
+            vec![c_en],
+            vec![c_uas],
+            vec![c_uf1, c_uf2],
+            vec![c_at],
+        ]);
         // Only 2 unique titles: Kusuriya (all 4 merged!) + Whalefall
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].alt_urls.len(), 3);
@@ -754,9 +839,8 @@ mod tests {
         );
         uf_inv.entity_type = "Серіал".to_string();
 
-        let deduped = deduplicate_cards(vec![
-            uf_anime, at_anime, en_dune, uf_dune, uas_inv, uf_inv,
-        ]);
+        let deduped =
+            deduplicate_cards(vec![uf_anime, at_anime, en_dune, uf_dune, uas_inv, uf_inv]);
         assert_eq!(deduped.len(), 3);
         assert_eq!(deduped[0].alt_urls.len(), 1);
         assert_eq!(deduped[1].alt_urls.len(), 1);
@@ -866,7 +950,11 @@ mod tests {
 
         let (filtered, strong) = filter_irrelevant_search_results(cards, "Ганстер");
         assert_eq!(strong, 0);
-        assert_eq!(filtered.len(), 1, "weak hits must survive for the fuzzy pass");
+        assert_eq!(
+            filtered.len(),
+            1,
+            "weak hits must survive for the fuzzy pass"
+        );
     }
 
     #[test]
@@ -952,7 +1040,8 @@ mod tests {
             "2026",
             None,
         );
-        at_card.poster = "https://anitube.in.ua/uploads/mini/full-news-poster/sword.jpg".to_string();
+        at_card.poster =
+            "https://anitube.in.ua/uploads/mini/full-news-poster/sword.jpg".to_string();
         at_card.entity_type = "Аніме".to_string();
 
         let deduped = deduplicate_cards(vec![uf_card, at_card]);

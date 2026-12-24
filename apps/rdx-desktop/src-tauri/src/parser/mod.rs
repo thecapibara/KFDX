@@ -12,43 +12,72 @@ use crate::parser::deobfuscator::StreamDeobfuscator;
 pub use crate::parser::models::*;
 
 // Catalog Selectors
-static ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item").unwrap());
-static LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item-link > a").unwrap());
-static MISC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item-link .misc").unwrap());
-static COVER_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item-cover img").unwrap());
-static CAT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item-cover .cat .entity").unwrap());
-static INFO_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-content__inline_item-cover .info").unwrap());
-static RATING_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".rating i, .hd-tooltip").unwrap());
+static ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item").unwrap());
+static LINK_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item-link > a").unwrap());
+static MISC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item-link .misc").unwrap());
+static COVER_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item-cover img").unwrap());
+static CAT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item-cover .cat .entity").unwrap());
+static INFO_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-content__inline_item-cover .info").unwrap());
+static RATING_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".rating i, .hd-tooltip").unwrap());
 
 // Autocomplete Selectors & Regex
-static AUTO_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-search__section_list li a").unwrap());
+static AUTO_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-search__section_list li a").unwrap());
 static AUTO_ENTY_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".enty").unwrap());
-static AUTO_RATING_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".rating, .rating-green-string").unwrap());
+static AUTO_RATING_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".rating, .rating-green-string").unwrap());
 static PAREN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((.*?)\)").unwrap());
 
 // Details Selectors & Regex
-static TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.b-post__title > h1, .b-post__title").unwrap());
-static ORIG_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.b-post__origtitle").unwrap());
-static POSTER_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.b-sidecover img").unwrap());
-static POSTER_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.b-sidecover a").unwrap());
-static IMDB_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-post__info_rates.imdb .bold").unwrap());
-static KP_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-post__info_rates.kp .bold").unwrap());
-static DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.b-post__description_text").unwrap());
-static TABLE_TR_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("table.b-post__info tr").unwrap());
+static TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("div.b-post__title > h1, .b-post__title").unwrap());
+static ORIG_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("div.b-post__origtitle").unwrap());
+static POSTER_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("div.b-sidecover img").unwrap());
+static POSTER_LINK_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("div.b-sidecover a").unwrap());
+static IMDB_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-post__info_rates.imdb .bold").unwrap());
+static KP_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-post__info_rates.kp .bold").unwrap());
+static DESC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("div.b-post__description_text").unwrap());
+static TABLE_TR_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("table.b-post__info tr").unwrap());
 static TD_L_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("td.l").unwrap());
 static TD_R_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("td:nth-child(2)").unwrap());
-static TRANS_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#translators-list [data-translator_id]").unwrap());
+static TRANS_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("#translators-list [data-translator_id]").unwrap());
 static IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img").unwrap());
-static SEASON_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-simple_season__item").unwrap());
-static EPISODE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-simple_episode__item").unwrap());
-static RELATED_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-sidelist .b-content__inline_item, .b-content__inline_items .b-content__inline_item").unwrap());
-static PART_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".b-post__partcontent .b-post__partcontent_item").unwrap());
+static SEASON_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-simple_season__item").unwrap());
+static EPISODE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-simple_episode__item").unwrap());
+static RELATED_SEL: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(
+        ".b-sidelist .b-content__inline_item, .b-content__inline_items .b-content__inline_item",
+    )
+    .unwrap()
+});
+static PART_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".b-post__partcontent .b-post__partcontent_item").unwrap());
 static PART_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".title").unwrap());
 static PART_YEAR_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".year").unwrap());
 static PART_RATING_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".rating").unwrap());
 static PART_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a[href]").unwrap());
-static INIT_CDN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"sof\.tv\.initCDN(?:Movies|Series)Events\(\s*(\d+)\s*,\s*(\d+)").unwrap());
-static FAVS_JS_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""favs"\s*:\s*"([^"]*)""#).unwrap());
+static INIT_CDN_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"sof\.tv\.initCDN(?:Movies|Series)Events\(\s*(\d+)\s*,\s*(\d+)").unwrap()
+});
+static FAVS_JS_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#""favs"\s*:\s*"([^"]*)""#).unwrap());
 static FAVS_INPUT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#favs").unwrap());
 static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-[^/]+\.html").unwrap());
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
@@ -75,7 +104,10 @@ impl RezkaParser {
         let base = base_url.trim_end_matches('/');
         if let Ok(parsed) = url::Url::parse(trimmed) {
             let path = parsed.path();
-            let query = parsed.query().map(|q| format!("?{}", q)).unwrap_or_default();
+            let query = parsed
+                .query()
+                .map(|q| format!("?{}", q))
+                .unwrap_or_default();
             format!("{}{}{}", base, path, query)
         } else {
             let path = trimmed.trim_start_matches('/');
@@ -88,7 +120,12 @@ impl RezkaParser {
         let data_url = element.value().attr("data-url");
 
         let (title, url) = if let Some(link_elem) = element.select(&LINK_SEL).next() {
-            let t = link_elem.text().collect::<Vec<_>>().join(" ").trim().to_string();
+            let t = link_elem
+                .text()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .trim()
+                .to_string();
             let u = data_url
                 .or_else(|| link_elem.value().attr("href"))
                 .unwrap_or_default();
@@ -117,7 +154,11 @@ impl RezkaParser {
         let poster = element
             .select(&COVER_IMG_SEL)
             .next()
-            .and_then(|img| img.value().attr("src").or_else(|| img.value().attr("data-src")))
+            .and_then(|img| {
+                img.value()
+                    .attr("src")
+                    .or_else(|| img.value().attr("data-src"))
+            })
             .map(|s| Self::normalize_link(s, base_url))
             .unwrap_or_default();
 
@@ -279,7 +320,10 @@ impl RezkaParser {
     ) -> Result<Vec<MediaCard>, Box<dyn std::error::Error + Send + Sync>> {
         let base = base_url.trim_end_matches('/');
         let encoded_q = urlencoding::encode(query);
-        let url = format!("{}/search/?do=search&subaction=search&q={}", base, encoded_q);
+        let url = format!(
+            "{}/search/?do=search&subaction=search&q={}",
+            base, encoded_q
+        );
 
         let html = client.get_html(&url, None).await?;
         Ok(Self::parse_catalog_html(&html, base_url))
@@ -352,7 +396,11 @@ impl RezkaParser {
     }
 
     /// Parses full media detail page HTML
-    pub fn parse_media_details(html: &str, page_url: &str, base_url: &str) -> Result<MediaDetails, String> {
+    pub fn parse_media_details(
+        html: &str,
+        page_url: &str,
+        base_url: &str,
+    ) -> Result<MediaDetails, String> {
         let document = Html::parse_document(html);
 
         // Title
@@ -409,9 +457,23 @@ impl RezkaParser {
         let mut info_table = Vec::new();
 
         for tr in document.select(&TABLE_TR_SEL) {
-            if let (Some(l_elem), Some(r_elem)) = (tr.select(&TD_L_SEL).next(), tr.select(&TD_R_SEL).next()) {
-                let key = l_elem.text().collect::<Vec<_>>().join(" ").trim().trim_end_matches(':').trim().to_string();
-                let val = r_elem.text().collect::<Vec<_>>().join(" ").trim().to_string();
+            if let (Some(l_elem), Some(r_elem)) =
+                (tr.select(&TD_L_SEL).next(), tr.select(&TD_R_SEL).next())
+            {
+                let key = l_elem
+                    .text()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .trim()
+                    .trim_end_matches(':')
+                    .trim()
+                    .to_string();
+                let val = r_elem
+                    .text()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .trim()
+                    .to_string();
                 if !key.is_empty() && !val.is_empty() {
                     info_table.push((key, val));
                 }
@@ -431,7 +493,11 @@ impl RezkaParser {
             let name = if !text_val.is_empty() {
                 text_val
             } else {
-                elem.value().attr("title").unwrap_or_default().trim().to_string()
+                elem.value()
+                    .attr("title")
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string()
             };
 
             let is_active = elem.value().classes().any(|c| c == "active");
@@ -440,10 +506,17 @@ impl RezkaParser {
             let language = elem
                 .select(&IMG_SEL)
                 .next()
-                .and_then(|img| img.value().attr("title").or_else(|| img.value().attr("alt")))
+                .and_then(|img| {
+                    img.value()
+                        .attr("title")
+                        .or_else(|| img.value().attr("alt"))
+                })
                 .map(|s| s.to_string())
                 .or_else(|| {
-                    elem.value().attr("title").filter(|t| t.contains("Украин") || t.contains("Україн")).map(|s| s.to_string())
+                    elem.value()
+                        .attr("title")
+                        .filter(|t| t.contains("Украин") || t.contains("Україн"))
+                        .map(|s| s.to_string())
                 });
 
             if let Some(existing) = translators.iter_mut().find(|t| t.id == id) {
@@ -482,7 +555,8 @@ impl RezkaParser {
 
         // Episodes tabs (.b-simple_episode__item matches both <li> and <a>)
         let mut episodes: Vec<EpisodeTab> = Vec::new();
-        let mut seen_episodes: std::collections::HashSet<(&str, &str)> = std::collections::HashSet::new();
+        let mut seen_episodes: std::collections::HashSet<(&str, &str)> =
+            std::collections::HashSet::new();
         for elem in document.select(&EPISODE_SEL) {
             let season_id = elem.value().attr("data-season_id").unwrap_or_default();
             let episode_id = elem.value().attr("data-episode_id").unwrap_or_default();
@@ -504,7 +578,9 @@ impl RezkaParser {
         let init_caps = INIT_CDN_RE.captures(html);
 
         let media_id = if let Some(cap) = ID_RE.captures(page_url) {
-            cap.get(1).map(|m| m.as_str().to_string()).unwrap_or_default()
+            cap.get(1)
+                .map(|m| m.as_str().to_string())
+                .unwrap_or_default()
         } else {
             init_caps
                 .as_ref()
@@ -750,7 +826,10 @@ impl RezkaParser {
 
         let json_str = &html[json_start..json_end?];
         if let Ok(val) = serde_json::from_str::<Value>(json_str) {
-            let raw_streams = val.get("streams").and_then(|v| v.as_str()).unwrap_or_default();
+            let raw_streams = val
+                .get("streams")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
             let default_q = val.get("default_quality").and_then(|v| v.as_str());
             let subtitles = val.get("subtitle").and_then(|v| v.as_str());
             let thumbnails_norm = val
@@ -859,7 +938,9 @@ impl RezkaParser {
             ]
         };
 
-        let response_text = client.post_ajax(&ajax_url, &form_params, Some(&active_referer)).await?;
+        let response_text = client
+            .post_ajax(&ajax_url, &form_params, Some(&active_referer))
+            .await?;
         let trimmed_resp = response_text.trim();
         if trimmed_resp.starts_with("<!DOCTYPE")
             || trimmed_resp.starts_with("<!doctype")
@@ -876,7 +957,10 @@ impl RezkaParser {
             .and_then(|v| {
                 v.as_bool()
                     .or_else(|| v.as_i64().map(|n| n == 1))
-                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok().map(|n| n == 1)))
+                    .or_else(|| {
+                        v.as_str()
+                            .and_then(|s| s.parse::<i64>().ok().map(|n| n == 1))
+                    })
             })
             .unwrap_or(false)
             || json
@@ -884,11 +968,16 @@ impl RezkaParser {
                 .and_then(|v| v.as_str())
                 .map(|m| {
                     let m_lower = m.to_lowercase();
-                    m_lower.contains("премиум") || m_lower.contains("преміум") || m_lower.contains("premium")
+                    m_lower.contains("премиум")
+                        || m_lower.contains("преміум")
+                        || m_lower.contains("premium")
                 })
                 .unwrap_or(false);
 
-        let success = json.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+        let success = json
+            .get("success")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         if !success {
             if is_premium {
                 return Ok(StreamData {
@@ -902,7 +991,10 @@ impl RezkaParser {
                     cdn_doh_bypass: false,
                 });
             }
-            let msg = json.get("message").and_then(|v| v.as_str()).unwrap_or("Stream fetch failed");
+            let msg = json
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Stream fetch failed");
             return Err(msg.into());
         }
 
@@ -937,8 +1029,12 @@ impl RezkaParser {
         media_id: &str,
         translator_id: &str,
         referer_url: &str,
-    ) -> Result<(Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>), Box<dyn std::error::Error + Send + Sync>> {
-        Self::get_episodes_with_favs(client, base_url, media_id, translator_id, referer_url, "").await
+    ) -> Result<
+        (Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>),
+        Box<dyn std::error::Error + Send + Sync>,
+    > {
+        Self::get_episodes_with_favs(client, base_url, media_id, translator_id, referer_url, "")
+            .await
     }
 
     /// Fetches series episodes matrix when switching translators, sending the
@@ -950,7 +1046,10 @@ impl RezkaParser {
         translator_id: &str,
         referer_url: &str,
         favs: &str,
-    ) -> Result<(Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>), Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<
+        (Vec<SeasonTab>, Vec<EpisodeTab>, Option<StreamData>),
+        Box<dyn std::error::Error + Send + Sync>,
+    > {
         let base = base_url.trim_end_matches('/');
         let active_referer = Self::rewrite_to_mirror(referer_url, base_url);
         let timestamp = Utc::now().timestamp_millis();
@@ -964,7 +1063,9 @@ impl RezkaParser {
             ("favs", favs),
         ];
 
-        let response_text = client.post_ajax(&ajax_url, &form_params, Some(&active_referer)).await?;
+        let response_text = client
+            .post_ajax(&ajax_url, &form_params, Some(&active_referer))
+            .await?;
         let trimmed_resp = response_text.trim();
         if trimmed_resp.starts_with("<!DOCTYPE")
             || trimmed_resp.starts_with("<!doctype")
@@ -981,7 +1082,8 @@ impl RezkaParser {
 
         if let Some(seasons_html) = json.get("seasons").and_then(|v| v.as_str()) {
             let doc = Html::parse_fragment(seasons_html);
-            let mut seen_seasons: std::collections::HashSet<&str> = std::collections::HashSet::new();
+            let mut seen_seasons: std::collections::HashSet<&str> =
+                std::collections::HashSet::new();
             for elem in doc.select(&SEASON_SEL) {
                 let tab_id = elem.value().attr("data-tab_id").unwrap_or_default();
                 if !tab_id.is_empty() && seen_seasons.insert(tab_id) {
@@ -996,14 +1098,12 @@ impl RezkaParser {
 
         if let Some(episodes_html) = json.get("episodes").and_then(|v| v.as_str()) {
             let doc = Html::parse_fragment(episodes_html);
-            let mut seen_episodes: std::collections::HashSet<(&str, &str)> = std::collections::HashSet::new();
+            let mut seen_episodes: std::collections::HashSet<(&str, &str)> =
+                std::collections::HashSet::new();
             for elem in doc.select(&EPISODE_SEL) {
                 let s_id = elem.value().attr("data-season_id").unwrap_or_default();
                 let ep_id = elem.value().attr("data-episode_id").unwrap_or_default();
-                if !s_id.is_empty()
-                    && !ep_id.is_empty()
-                    && seen_episodes.insert((s_id, ep_id))
-                {
+                if !s_id.is_empty() && !ep_id.is_empty() && seen_episodes.insert((s_id, ep_id)) {
                     let title = elem.text().collect::<Vec<_>>().join(" ").trim().to_string();
                     episodes.push(EpisodeTab {
                         season_id: s_id.to_string(),
@@ -1019,7 +1119,10 @@ impl RezkaParser {
             .and_then(|v| {
                 v.as_bool()
                     .or_else(|| v.as_i64().map(|n| n == 1))
-                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok().map(|n| n == 1)))
+                    .or_else(|| {
+                        v.as_str()
+                            .and_then(|s| s.parse::<i64>().ok().map(|n| n == 1))
+                    })
             })
             .unwrap_or(false)
             || json
@@ -1027,11 +1130,17 @@ impl RezkaParser {
                 .and_then(|v| v.as_str())
                 .map(|m| {
                     let m_lower = m.to_lowercase();
-                    m_lower.contains("премиум") || m_lower.contains("преміум") || m_lower.contains("premium")
+                    m_lower.contains("премиум")
+                        || m_lower.contains("преміум")
+                        || m_lower.contains("premium")
                 })
                 .unwrap_or(false);
 
-        let stream_data = if let Some(raw_url) = json.get("url").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+        let stream_data = if let Some(raw_url) = json
+            .get("url")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+        {
             let default_q = json.get("quality").and_then(|v| v.as_str());
             let subtitles = json.get("subtitle").and_then(|v| v.as_str());
             let thumbnails_norm = json
@@ -1097,7 +1206,10 @@ mod tests {
         let card = &cards[0];
         assert_eq!(card.id, "92807");
         assert_eq!(card.title, "Ноктюрн");
-        assert_eq!(card.url, "https://rezka-tv.org/series/drama/92807-noktyurn-2026.html");
+        assert_eq!(
+            card.url,
+            "https://rezka-tv.org/series/drama/92807-noktyurn-2026.html"
+        );
         assert_eq!(card.entity_type, "Сериал");
         assert_eq!(card.series_info.as_deref(), Some("1 сезон 2 серия"));
         assert_eq!(card.misc_info, "2026, США, Драма");
@@ -1166,19 +1278,50 @@ mod tests {
         assert_eq!(url2, "https://rezka-tv.org/films/comedy/");
 
         // Category + Genre + Filter
-        let url3 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), None, None);
+        let url3 = RezkaParser::build_category_url(
+            base,
+            "films",
+            Some("comedy"),
+            Some("popular"),
+            None,
+            None,
+        );
         assert_eq!(url3, "https://rezka-tv.org/films/comedy/?filter=popular");
 
         // Category + Genre + Filter + Page
-        let url4 = RezkaParser::build_category_url(base, "films", Some("comedy"), Some("popular"), Some(3), None);
-        assert_eq!(url4, "https://rezka-tv.org/films/comedy/page/3/?filter=popular");
+        let url4 = RezkaParser::build_category_url(
+            base,
+            "films",
+            Some("comedy"),
+            Some("popular"),
+            Some(3),
+            None,
+        );
+        assert_eq!(
+            url4,
+            "https://rezka-tv.org/films/comedy/page/3/?filter=popular"
+        );
 
         // Default 'last' filter does not append redundant query param
-        let url5 = RezkaParser::build_category_url(base, "series", Some("action"), Some("last"), Some(1), None);
+        let url5 = RezkaParser::build_category_url(
+            base,
+            "series",
+            Some("action"),
+            Some("last"),
+            Some(1),
+            None,
+        );
         assert_eq!(url5, "https://rezka-tv.org/series/action/");
 
         // Server-side year filter (/best/{genre}/{year}/)
-        let url6 = RezkaParser::build_category_url(base, "films", Some("thriller"), None, None, Some(2007));
+        let url6 = RezkaParser::build_category_url(
+            base,
+            "films",
+            Some("thriller"),
+            None,
+            None,
+            Some(2007),
+        );
         assert_eq!(url6, "https://rezka-tv.org/films/best/thriller/2007/");
     }
 
@@ -1208,7 +1351,10 @@ mod tests {
             .and_then(|v| {
                 v.as_bool()
                     .or_else(|| v.as_i64().map(|n| n == 1))
-                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok().map(|n| n == 1)))
+                    .or_else(|| {
+                        v.as_str()
+                            .and_then(|s| s.parse::<i64>().ok().map(|n| n == 1))
+                    })
             })
             .unwrap_or(false)
             || json
@@ -1216,7 +1362,9 @@ mod tests {
                 .and_then(|v| v.as_str())
                 .map(|m| {
                     let m_lower = m.to_lowercase();
-                    m_lower.contains("премиум") || m_lower.contains("преміум") || m_lower.contains("premium")
+                    m_lower.contains("премиум")
+                        || m_lower.contains("преміум")
+                        || m_lower.contains("premium")
                 })
                 .unwrap_or(false);
 
@@ -1230,7 +1378,10 @@ mod tests {
         <input type="hidden" id="favs" value="a1b2c3d4e5f6" />
         "#;
         let document = Html::parse_document(html);
-        assert_eq!(RezkaParser::parse_favs_hash(&document, html), "a1b2c3d4e5f6");
+        assert_eq!(
+            RezkaParser::parse_favs_hash(&document, html),
+            "a1b2c3d4e5f6"
+        );
 
         let details = RezkaParser::parse_media_details(
             html,
@@ -1248,7 +1399,10 @@ mod tests {
         <script>sof.tv.initCDN = {"id":"1","favs":"deadbeefcafe","translator_id":"2"};</script>
         "#;
         let document = Html::parse_document(js_html);
-        assert_eq!(RezkaParser::parse_favs_hash(&document, js_html), "deadbeefcafe");
+        assert_eq!(
+            RezkaParser::parse_favs_hash(&document, js_html),
+            "deadbeefcafe"
+        );
 
         let plain_html = r#"<div class="b-post__title"><h1>Без хеша</h1></div>"#;
         let plain_doc = Html::parse_document(plain_html);
@@ -1301,7 +1455,10 @@ mod tests {
         assert_eq!(parts[1].rating, None);
 
         assert_eq!(parts[2].id, "103");
-        assert_eq!(parts[2].url, "https://rezka-tv.org/films/fantasy/103-harry-potter-3.html");
+        assert_eq!(
+            parts[2].url,
+            "https://rezka-tv.org/films/fantasy/103-harry-potter-3.html"
+        );
         assert_eq!(parts[2].year.as_deref(), Some("2004"));
         assert_eq!(parts[2].order, 3);
         assert_eq!(parts[2].rating.as_deref(), Some("8.2"));

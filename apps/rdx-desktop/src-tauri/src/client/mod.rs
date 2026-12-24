@@ -1,16 +1,18 @@
 pub mod anubis;
 
+use anubis::AnubisSolver;
+use reqwest::header::{
+    HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, COOKIE, REFERER, USER_AGENT,
+};
+use reqwest::{Client, Method, Response, StatusCode};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, COOKIE, REFERER, USER_AGENT};
-use reqwest::{Client, Method, Response, StatusCode};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use url::Url;
-use anubis::AnubisSolver;
 
 /// Single source of truth for the browser identity used by *both* the `reqwest`
 /// HTTP layer and the Captcha Bridge WebView.
@@ -62,7 +64,11 @@ impl std::fmt::Display for ClientError {
                 write!(f, "captcha required for mirror {}", mirror)
             }
             ClientError::AnubisFailed { mirror } => {
-                write!(f, "anubis challenge could not be solved for mirror {}", mirror)
+                write!(
+                    f,
+                    "anubis challenge could not be solved for mirror {}",
+                    mirror
+                )
             }
             ClientError::TooManyRedirects { url } => {
                 write!(f, "too many redirects while fetching {}", url)
@@ -235,8 +241,7 @@ impl PersistentCookieStore {
             let domains: Vec<String> = guard.cookies.keys().cloned().collect();
 
             for domain in domains {
-                let matches_domain = if domain.starts_with('.') {
-                    let suffix = &domain[1..];
+                let matches_domain = if let Some(suffix) = domain.strip_prefix('.') {
                     host == suffix || host.ends_with(domain.as_str())
                 } else {
                     host == domain || host.ends_with(&format!(".{}", domain))
@@ -327,10 +332,13 @@ impl PersistentCookieStore {
                         let mut delete = false;
                         for attr in header_str.split(';').skip(1) {
                             let mut attr_parts = attr.trim().splitn(2, '=');
-                            if let (Some(attr_name), Some(attr_val)) = (attr_parts.next(), attr_parts.next()) {
+                            if let (Some(attr_name), Some(attr_val)) =
+                                (attr_parts.next(), attr_parts.next())
+                            {
                                 match attr_name.trim().to_lowercase().as_str() {
                                     "domain" => {
-                                        target_domain = attr_val.trim().trim_start_matches('.').to_string();
+                                        target_domain =
+                                            attr_val.trim().trim_start_matches('.').to_string();
                                     }
                                     "max-age" => {
                                         let ts = parse_max_age_attr(attr_val);
@@ -422,7 +430,10 @@ impl PersistentCookieStore {
     }
 
     pub fn get_all_cookies(&self) -> BTreeMap<String, BTreeMap<String, String>> {
-        self.data.lock().map(|g| g.cookies.clone()).unwrap_or_default()
+        self.data
+            .lock()
+            .map(|g| g.cookies.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -463,12 +474,16 @@ const ANUBIS_RETRY_DELAY: Duration = Duration::from_millis(300);
 const ANUBIS_SOLVE_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl HttpClient {
-    pub fn new(cookie_store: Arc<PersistentCookieStore>, proxy_url: Option<&str>) -> reqwest::Result<Self> {
+    pub fn new(
+        cookie_store: Arc<PersistentCookieStore>,
+        proxy_url: Option<&str>,
+    ) -> reqwest::Result<Self> {
         let proxy_clean = proxy_url
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
 
-        let (client, no_redirect_client) = Self::build_clients(proxy_clean.as_deref(), &HashMap::new())?;
+        let (client, no_redirect_client) =
+            Self::build_clients(proxy_clean.as_deref(), &HashMap::new())?;
         let doh_client = Client::builder()
             .timeout(Duration::from_secs(5))
             .connect_timeout(Duration::from_secs(3))
@@ -686,7 +701,7 @@ impl HttpClient {
                 {
                     Ok(Ok(addrs)) => addrs
                         .map(|a| a.ip())
-                        .filter(|ip| Self::is_valid_public_ip(ip))
+                        .filter(Self::is_valid_public_ip)
                         .collect(),
                     _ => Vec::new(),
                 };
@@ -710,7 +725,9 @@ impl HttpClient {
                             if let Some(answers) = json.get("Answer").and_then(|v| v.as_array()) {
                                 for ans in answers {
                                     if ans.get("type").and_then(|v| v.as_u64()) == Some(1) {
-                                        if let Some(ip_str) = ans.get("data").and_then(|v| v.as_str()) {
+                                        if let Some(ip_str) =
+                                            ans.get("data").and_then(|v| v.as_str())
+                                        {
                                             if let Ok(ip) = ip_str.trim().parse::<IpAddr>() {
                                                 if Self::is_valid_public_ip(&ip) {
                                                     doh_ip = Some(ip);
@@ -773,11 +790,17 @@ impl HttpClient {
     }
 
     fn get_client(&self) -> Client {
-        self.client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.client
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn get_no_redirect_client(&self) -> Client {
-        self.no_redirect_client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.no_redirect_client
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn prepare_headers(&self, url: &Url, referer: Option<&str>, is_ajax: bool) -> HeaderMap {
@@ -804,7 +827,10 @@ impl HttpClient {
         }
 
         if is_ajax {
-            headers.insert("X-Requested-With", HeaderValue::from_static("XMLHttpRequest"));
+            headers.insert(
+                "X-Requested-With",
+                HeaderValue::from_static("XMLHttpRequest"),
+            );
         }
 
         if let Some(cookie_hdr) = self.cookie_store.get_cookie_header_for_url(url) {
@@ -978,14 +1004,22 @@ impl HttpClient {
                     }
                     anubis_attempts += 1;
 
-                    let Some(solution) = Self::solve_anubis_off_thread(challenge_payload).await else {
+                    let Some(solution) = Self::solve_anubis_off_thread(challenge_payload).await
+                    else {
                         return Err(Box::new(ClientError::AnubisFailed { mirror }));
                     };
 
                     // Submit pass-challenge request
-                    let base_origin = format!("{}://{}", target_url.scheme(), target_url.host_str().unwrap_or(""));
+                    let base_origin = format!(
+                        "{}://{}",
+                        target_url.scheme(),
+                        target_url.host_str().unwrap_or("")
+                    );
                     let redir_path = target_url.path();
-                    let redir_query = target_url.query().map(|q| format!("?{}", q)).unwrap_or_default();
+                    let redir_query = target_url
+                        .query()
+                        .map(|q| format!("?{}", q))
+                        .unwrap_or_default();
                     let redir = if redir_path.is_empty() {
                         "/".to_string()
                     } else {
@@ -1005,8 +1039,13 @@ impl HttpClient {
                     let pass_url = Url::parse(&pass_url_str)?;
                     let pass_headers = self.prepare_headers(&pass_url, Some(url_str), false);
                     let no_redir_client = self.get_no_redirect_client();
-                    let pass_resp = no_redir_client.get(pass_url.clone()).headers(pass_headers).send().await?;
-                    self.cookie_store.parse_and_store_response_cookies(&pass_url, &pass_resp);
+                    let pass_resp = no_redir_client
+                        .get(pass_url.clone())
+                        .headers(pass_headers)
+                        .send()
+                        .await?;
+                    self.cookie_store
+                        .parse_and_store_response_cookies(&pass_url, &pass_resp);
 
                     // Small back-off so a mis-behaving origin is not hammered.
                     tokio::time::sleep(ANUBIS_RETRY_DELAY).await;
@@ -1075,8 +1114,14 @@ impl HttpClient {
         }
     }
 
-    pub async fn get_html(&self, url: &str, referer: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.execute_with_anti_bot(Method::GET, url, None, referer, false).await?;
+    pub async fn get_html(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let resp = self
+            .execute_with_anti_bot(Method::GET, url, None, referer, false)
+            .await?;
         let text = resp.text().await?;
         Ok(text)
     }
@@ -1087,7 +1132,9 @@ impl HttpClient {
         params: &[(&str, &str)],
         referer: Option<&str>,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.execute_with_anti_bot(Method::POST, url, Some(params), referer, true).await?;
+        let resp = self
+            .execute_with_anti_bot(Method::POST, url, Some(params), referer, true)
+            .await?;
         let text = resp.text().await?;
         Ok(text)
     }
@@ -1165,10 +1212,15 @@ mod tests {
 
     #[test]
     fn test_is_cloudflare_challenge_weak_markers_require_error_status() {
-        let turnstile_page = "<div class=\"cf-turnstile\" data-sitekey=\"x\"></div>Just a moment...";
+        let turnstile_page =
+            "<div class=\"cf-turnstile\" data-sitekey=\"x\"></div>Just a moment...";
 
         // Error statuses → challenge
-        assert!(is_cloudflare_challenge(StatusCode::FORBIDDEN, &HeaderMap::new(), turnstile_page));
+        assert!(is_cloudflare_challenge(
+            StatusCode::FORBIDDEN,
+            &HeaderMap::new(),
+            turnstile_page
+        ));
         assert!(is_cloudflare_challenge(
             StatusCode::SERVICE_UNAVAILABLE,
             &HeaderMap::new(),
@@ -1176,7 +1228,11 @@ mod tests {
         ));
 
         // A normal 200 page embedding a Turnstile widget is *not* a challenge
-        assert!(!is_cloudflare_challenge(StatusCode::OK, &HeaderMap::new(), turnstile_page));
+        assert!(!is_cloudflare_challenge(
+            StatusCode::OK,
+            &HeaderMap::new(),
+            turnstile_page
+        ));
     }
 
     #[test]
@@ -1196,18 +1252,26 @@ mod tests {
     #[test]
     fn test_client_error_downcasts_from_boxed_error() {
         let boxed: Box<dyn std::error::Error + Send + Sync> =
-            Box::new(ClientError::CaptchaRequired { mirror: "https://rezka-tv.org".into() });
-        assert_eq!(boxed.to_string(), "captcha required for mirror https://rezka-tv.org");
+            Box::new(ClientError::CaptchaRequired {
+                mirror: "https://rezka-tv.org".into(),
+            });
+        assert_eq!(
+            boxed.to_string(),
+            "captcha required for mirror https://rezka-tv.org"
+        );
         match boxed.downcast_ref::<ClientError>() {
-            Some(ClientError::CaptchaRequired { mirror }) => assert_eq!(mirror, "https://rezka-tv.org"),
+            Some(ClientError::CaptchaRequired { mirror }) => {
+                assert_eq!(mirror, "https://rezka-tv.org")
+            }
             other => panic!("expected ClientError::CaptchaRequired, got {other:?}"),
         }
     }
 
     #[test]
     fn test_anubis_failed_error_preserves_variant() {
-        let boxed: Box<dyn std::error::Error + Send + Sync> =
-            Box::new(ClientError::AnubisFailed { mirror: "https://rezka-tv.org".into() });
+        let boxed: Box<dyn std::error::Error + Send + Sync> = Box::new(ClientError::AnubisFailed {
+            mirror: "https://rezka-tv.org".into(),
+        });
         assert_eq!(
             boxed.to_string(),
             "anubis challenge could not be solved for mirror https://rezka-tv.org"
@@ -1224,10 +1288,16 @@ mod tests {
         assert_eq!(client.user_agent(), DEFAULT_USER_AGENT);
 
         client.set_user_agent("  Mozilla/5.0 (X11; Linux x86_64) TestUA/1.0  ");
-        assert_eq!(client.user_agent(), "Mozilla/5.0 (X11; Linux x86_64) TestUA/1.0");
+        assert_eq!(
+            client.user_agent(),
+            "Mozilla/5.0 (X11; Linux x86_64) TestUA/1.0"
+        );
 
         client.set_user_agent("   ");
-        assert_eq!(client.user_agent(), "Mozilla/5.0 (X11; Linux x86_64) TestUA/1.0");
+        assert_eq!(
+            client.user_agent(),
+            "Mozilla/5.0 (X11; Linux x86_64) TestUA/1.0"
+        );
     }
 
     #[test]
@@ -1279,7 +1349,10 @@ mod tests {
         let legacy = r#"{"cookies":{"rezka-tv.org":{"PHPSESSID":"abc"}}}"#;
         let data: CookieStoreData = serde_json::from_str(legacy).expect("legacy json");
         assert_eq!(data.cookies["rezka-tv.org"]["PHPSESSID"], "abc");
-        assert!(data.expires.is_empty(), "legacy cookies must be treated as eternal");
+        assert!(
+            data.expires.is_empty(),
+            "legacy cookies must be treated as eternal"
+        );
     }
 
     #[test]
@@ -1452,7 +1525,13 @@ mod tests {
         let client = HttpClient::new(Arc::new(PersistentCookieStore::in_memory()), None)
             .expect("client creation");
         let err = client
-            .execute_with_anti_bot(Method::GET, &format!("http://{}/loop", addr), None, None, false)
+            .execute_with_anti_bot(
+                Method::GET,
+                &format!("http://{}/loop", addr),
+                None,
+                None,
+                false,
+            )
             .await
             .expect_err("redirect loop must be rejected");
 
@@ -1490,7 +1569,9 @@ mod tests {
 
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(
-            resp.headers().get("content-type").and_then(|v| v.to_str().ok()),
+            resp.headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok()),
             Some("application/json")
         );
         assert_eq!(
@@ -1523,7 +1604,9 @@ mod tests {
 
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(
-            resp.headers().get("content-type").and_then(|v| v.to_str().ok()),
+            resp.headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok()),
             Some("text/html; charset=utf-8")
         );
         assert_eq!(
@@ -1532,7 +1615,9 @@ mod tests {
         );
         let expected_len = body.len().to_string();
         assert_eq!(
-            resp.headers().get("content-length").and_then(|v| v.to_str().ok()),
+            resp.headers()
+                .get("content-length")
+                .and_then(|v| v.to_str().ok()),
             Some(expected_len.as_str())
         );
         assert_eq!(resp.text().await.expect("body"), body);
@@ -1572,7 +1657,9 @@ mod tests {
 
         store.parse_and_store_response_cookies(
             &url("https://rezka-tv.org/"),
-            &response_with_set_cookie(&["cf_clearance=stale; Expires=Wed, 21 Oct 2015 07:28:00 GMT"]),
+            &response_with_set_cookie(&[
+                "cf_clearance=stale; Expires=Wed, 21 Oct 2015 07:28:00 GMT",
+            ]),
         );
         assert!(
             !store
@@ -1585,9 +1672,14 @@ mod tests {
 
         store.parse_and_store_response_cookies(
             &url("https://rezka-tv.org/"),
-            &response_with_set_cookie(&["cf_clearance=fresh; Expires=Fri, 01 Jan 2100 00:00:00 GMT"]),
+            &response_with_set_cookie(&[
+                "cf_clearance=fresh; Expires=Fri, 01 Jan 2100 00:00:00 GMT",
+            ]),
         );
-        assert_eq!(store.get_all_cookies()["rezka-tv.org"]["cf_clearance"], "fresh");
+        assert_eq!(
+            store.get_all_cookies()["rezka-tv.org"]["cf_clearance"],
+            "fresh"
+        );
         assert!(store
             .get_cookie_header_for_url(&url("https://rezka-tv.org/"))
             .unwrap()
@@ -1617,11 +1709,19 @@ mod tests {
             .get_cookie_header_for_url(&url("https://rezka-tv.org/"))
             .expect("header");
         assert!(header.contains("PHPSESSID=alive"));
-        assert!(!header.contains("dle_user_id"), "expired cookie leaked: {header}");
+        assert!(
+            !header.contains("dle_user_id"),
+            "expired cookie leaked: {header}"
+        );
 
         // Pruned from the store as well
         let all = store.get_all_cookies();
         assert!(!all["rezka-tv.org"].contains_key("dle_user_id"));
-        assert!(!store.data.lock().unwrap().expires.contains_key("rezka-tv.org"));
+        assert!(!store
+            .data
+            .lock()
+            .unwrap()
+            .expires
+            .contains_key("rezka-tv.org"));
     }
 }

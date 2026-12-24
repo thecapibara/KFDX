@@ -1,11 +1,12 @@
+use crate::parser::models::{StreamData, StreamQuality, SubtitleTrack};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use regex::Regex;
 use std::sync::LazyLock;
-use crate::parser::models::{StreamData, StreamQuality, SubtitleTrack};
 
 static TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
 static STREAM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(.*?)\]([^\[]+)").unwrap());
-static SUBTITLES_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(.*?)\](https?://[^\s,]+)").unwrap());
+static SUBTITLES_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\[(.*?)\](https?://[^\s,]+)").unwrap());
 static JUNK_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"//_//|bk[0-9]").unwrap());
 
 pub struct StreamDeobfuscator;
@@ -43,7 +44,7 @@ impl StreamDeobfuscator {
         let b64_cleaned = stripped.trim();
         // Add padding if missing
         let mut padded = b64_cleaned.to_string();
-        while padded.len() % 4 != 0 {
+        while !padded.len().is_multiple_of(4) {
             padded.push('=');
         }
 
@@ -71,7 +72,11 @@ impl StreamDeobfuscator {
         // Format is: [quality1]url1 or url2,[quality2]url3 or url4,...
         for cap in STREAM_RE.captures_iter(&deobfuscated) {
             let raw_label = cap.get(1).map_or("", |m| m.as_str());
-            let urls_str = cap.get(2).map_or("", |m| m.as_str()).trim().trim_end_matches(',');
+            let urls_str = cap
+                .get(2)
+                .map_or("", |m| m.as_str())
+                .trim()
+                .trim_end_matches(',');
 
             let label = Self::clean_quality_label(raw_label);
             let variants: Vec<&str> = urls_str.split(" or ").map(|s| s.trim()).collect();
@@ -133,7 +138,7 @@ impl StreamDeobfuscator {
         let subtitles = raw_subtitles.map(Self::parse_subtitles).unwrap_or_default();
 
         let default_q = default_quality
-            .map(|q| Self::clean_quality_label(q))
+            .map(Self::clean_quality_label)
             .filter(|q| !q.is_empty())
             .unwrap_or_else(|| {
                 qualities
@@ -141,7 +146,12 @@ impl StreamDeobfuscator {
                     .rev()
                     .find(|q| q.label.contains("1080p") || q.label.contains("720p"))
                     .map(|q| q.label.clone())
-                    .unwrap_or_else(|| qualities.first().map(|q| q.label.clone()).unwrap_or_default())
+                    .unwrap_or_else(|| {
+                        qualities
+                            .first()
+                            .map(|q| q.label.clone())
+                            .unwrap_or_default()
+                    })
             });
 
         StreamData {
@@ -210,10 +220,16 @@ mod tests {
 
     #[test]
     fn test_deobfuscate_base64_stream() {
-        let original = "[360p]https://stream.com/video.mp4:hls:manifest.m3u8,[720p]https://stream.com/720.mp4";
+        let original =
+            "[360p]https://stream.com/video.mp4:hls:manifest.m3u8,[720p]https://stream.com/720.mp4";
         let encoded = STANDARD.encode(original);
         // Inject HDRezka junk tokens (including extended bk5..bk9)
-        let obfuscated = format!("#h//_//{}bk1{}bk5{}bk9", &encoded[..10], &encoded[10..20], &encoded[20..]);
+        let obfuscated = format!(
+            "#h//_//{}bk1{}bk5{}bk9",
+            &encoded[..10],
+            &encoded[10..20],
+            &encoded[20..]
+        );
 
         let deobfuscated = StreamDeobfuscator::deobfuscate(&obfuscated);
         assert_eq!(deobfuscated, original);

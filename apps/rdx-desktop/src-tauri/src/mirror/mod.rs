@@ -1,11 +1,11 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use crate::client::HttpClient;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 use url::Url;
-use crate::client::HttpClient;
 
 pub const PRESET_MIRRORS: &[&str] = &[
     "https://hdrezka.me",
@@ -171,7 +171,10 @@ impl MirrorManager {
         let doh_bypass = client.is_doh_routed(&host);
         let start = Instant::now();
 
-        match client.execute_with_anti_bot(Method::GET, &normalized, None, None, false).await {
+        match client
+            .execute_with_anti_bot(Method::GET, &normalized, None, None, false)
+            .await
+        {
             Ok(resp) => {
                 let cold_ms = start.elapsed().as_millis() as u64;
                 let status_code = resp.status();
@@ -199,15 +202,22 @@ impl MirrorManager {
                     let stream_start = Instant::now();
                     let ajax_probe = tokio::time::timeout(
                         std::time::Duration::from_millis(2500),
-                        client.post_ajax(&ajax_url, &[("id", media_id), ("action", "get_movie")], Some(&normalized)),
+                        client.post_ajax(
+                            &ajax_url,
+                            &[("id", media_id), ("action", "get_movie")],
+                            Some(&normalized),
+                        ),
                     )
                     .await;
                     let stream_latency_ms = stream_start.elapsed().as_millis() as u64;
 
                     let stream_available = match ajax_probe {
                         Ok(Ok(ref ajax_resp)) => {
-                            if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(ajax_resp) {
-                                map.contains_key("url") || map.contains_key("success") || map.contains_key("message")
+                            if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(ajax_resp)
+                            {
+                                map.contains_key("url")
+                                    || map.contains_key("success")
+                                    || map.contains_key("message")
                             } else {
                                 false
                             }
@@ -220,7 +230,8 @@ impl MirrorManager {
                         stream_latency_ms.min(cold_ms)
                     } else {
                         (cold_ms * 2) / 5
-                    }.max(25);
+                    }
+                    .max(25);
 
                     Self::record_outcome(&normalized, true, latency_ms, Some(stream_available));
                     let health_score = Self::compute_health_score(
@@ -338,7 +349,10 @@ impl MirrorManager {
     }
 
     /// Probes multiple mirrors concurrently with batch DoH resolution
-    pub async fn check_all_mirrors(client: Arc<HttpClient>, mirror_urls: Vec<String>) -> Vec<MirrorStatus> {
+    pub async fn check_all_mirrors(
+        client: Arc<HttpClient>,
+        mirror_urls: Vec<String>,
+    ) -> Vec<MirrorStatus> {
         let mut unique_urls = Vec::new();
         let mut hosts = Vec::new();
 
@@ -382,7 +396,10 @@ impl MirrorManager {
     }
 
     /// Discovers working mirrors from the extended pool + DoH resolution
-    pub async fn discover_mirrors(client: Arc<HttpClient>, extra_urls: &[String]) -> Vec<MirrorStatus> {
+    pub async fn discover_mirrors(
+        client: Arc<HttpClient>,
+        extra_urls: &[String],
+    ) -> Vec<MirrorStatus> {
         let mut pool: Vec<String> = DISCOVERY_CANDIDATES.iter().map(|s| s.to_string()).collect();
         for u in extra_urls {
             let norm = Self::normalize_url(u);
@@ -400,9 +417,18 @@ mod tests {
 
     #[test]
     fn test_normalize_url() {
-        assert_eq!(MirrorManager::normalize_url("rezka-tv.org"), "https://rezka-tv.org");
-        assert_eq!(MirrorManager::normalize_url("https://rezka-tv.org/"), "https://rezka-tv.org");
-        assert_eq!(MirrorManager::normalize_url("http://hdrezka.me/"), "http://hdrezka.me");
+        assert_eq!(
+            MirrorManager::normalize_url("rezka-tv.org"),
+            "https://rezka-tv.org"
+        );
+        assert_eq!(
+            MirrorManager::normalize_url("https://rezka-tv.org/"),
+            "https://rezka-tv.org"
+        );
+        assert_eq!(
+            MirrorManager::normalize_url("http://hdrezka.me/"),
+            "http://hdrezka.me"
+        );
     }
 
     #[test]
@@ -410,15 +436,22 @@ mod tests {
         let mirror = "https://test-mirror-health.org";
 
         // 1. Offline or no catalog yields 0
-        assert_eq!(MirrorManager::compute_health_score(false, true, true, 20, 50, mirror), 0);
-        assert_eq!(MirrorManager::compute_health_score(true, false, true, 20, 50, mirror), 0);
+        assert_eq!(
+            MirrorManager::compute_health_score(false, true, true, 20, 50, mirror),
+            0
+        );
+        assert_eq!(
+            MirrorManager::compute_health_score(true, false, true, 20, 50, mirror),
+            0
+        );
 
         // 2. Fresh mirror (no telemetry), stream available, low latency (< 150ms and < 180ms)
         let perfect_score = MirrorManager::compute_health_score(true, true, true, 120, 150, mirror);
         assert_eq!(perfect_score, 100);
 
         // 3. Healthy mirror with realistic latency (220ms latency, 230ms stream latency) gets ~97%
-        let realistic_score = MirrorManager::compute_health_score(true, true, true, 220, 230, mirror);
+        let realistic_score =
+            MirrorManager::compute_health_score(true, true, true, 220, 230, mirror);
         assert_eq!(realistic_score, 97); // 100 - (70/35=2) - (50/50=1) = 97
 
         // 4. Stream unavailable starts at 68
@@ -445,7 +478,8 @@ mod tests {
         assert_eq!(telem3.fail_count, 1);
         assert_eq!(telem3.last_stream_ok, Some(false));
 
-        let penalized_score = MirrorManager::compute_health_score(true, true, true, 100, 100, mirror);
+        let penalized_score =
+            MirrorManager::compute_health_score(true, true, true, 100, 100, mirror);
         assert!(penalized_score < 100);
         assert!(penalized_score >= 90); // 100 - round(1/3 * 25) = 100 - 8 = 92
         assert_eq!(penalized_score, 92);

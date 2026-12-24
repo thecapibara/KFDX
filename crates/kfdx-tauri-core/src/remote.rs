@@ -128,10 +128,7 @@ impl RemoteControlState {
         std_listener
             .set_nonblocking(true)
             .map_err(|e| e.to_string())?;
-        let port = std_listener
-            .local_addr()
-            .map_err(|e| e.to_string())?
-            .port();
+        let port = std_listener.local_addr().map_err(|e| e.to_string())?.port();
 
         let lan_ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
         let token = generate_token();
@@ -246,7 +243,8 @@ async fn handle_remote_conn(
         if filled >= buf.len() {
             return Ok(());
         }
-        let n = tokio::time::timeout(Duration::from_secs(5), socket.read(&mut buf[filled..])).await??;
+        let n =
+            tokio::time::timeout(Duration::from_secs(5), socket.read(&mut buf[filled..])).await??;
         if n == 0 {
             return Ok(());
         }
@@ -351,7 +349,9 @@ async fn handle_remote_conn(
     }
 
     socket
-        .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found")
+        .write_all(
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found",
+        )
         .await?;
     Ok(())
 }

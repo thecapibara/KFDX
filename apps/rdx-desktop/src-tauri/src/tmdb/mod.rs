@@ -1,15 +1,15 @@
+use reqwest::Client;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use reqwest::Client;
-use serde::Deserialize;
 use tokio::sync::RwLock;
 
 const DEFAULT_TMDB_KEY: &str = "4e44d9029b1270a757cddc766a1bcb63";
 const TMDB_SEARCH_URL: &str = "https://api.themoviedb.org/3/search/multi";
 const MAX_CACHE_ENTRIES: usize = 256;
 const SQLITE_HIT_TTL_SECS: i64 = 14 * 24 * 3600; // 14 days for positive TMDB matches
-const SQLITE_MISS_TTL_SECS: i64 = 24 * 3600;     // 24 hours for negative (None) lookups
+const SQLITE_MISS_TTL_SECS: i64 = 24 * 3600; // 24 hours for negative (None) lookups
 
 fn bounded_insert<V>(map: &mut HashMap<String, V>, key: String, value: V) {
     if !map.contains_key(&key) && map.len() >= MAX_CACHE_ENTRIES {
@@ -89,14 +89,21 @@ impl TmdbService {
         }
     }
 
-    fn load_persistent<T: serde::de::DeserializeOwned>(&self, ns: &str, key: &str, ttl: i64) -> Option<T> {
+    fn load_persistent<T: serde::de::DeserializeOwned>(
+        &self,
+        ns: &str,
+        key: &str,
+        ttl: i64,
+    ) -> Option<T> {
         let storage = self.storage.as_ref()?;
         let raw = storage.get_tmdb_cache(ns, key, ttl)?;
         serde_json::from_str::<T>(&raw).ok()
     }
 
     fn save_persistent<T: serde::Serialize>(&self, ns: &str, key: &str, value: &T) {
-        let Some(storage) = self.storage.as_ref() else { return };
+        let Some(storage) = self.storage.as_ref() else {
+            return;
+        };
         if let Ok(json) = serde_json::to_string(value) {
             storage.set_tmdb_cache(ns, key, &json);
         }
@@ -115,7 +122,11 @@ impl TmdbService {
         }
 
         // Split on slash variants if title is e.g. "1+1 / Неприкасаемые"
-        let parts: Vec<&str> = title.split('/').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let parts: Vec<&str> = title
+            .split('/')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
         for part in parts {
             let cleaned = part
                 .replace("(все сезоны)", "")
@@ -187,10 +198,7 @@ impl TmdbService {
                     continue;
                 }
 
-                let shared = cand_words
-                    .iter()
-                    .filter(|w| item_words.contains(w))
-                    .count();
+                let shared = cand_words.iter().filter(|w| item_words.contains(w)).count();
                 let max_len = cand_words.len().max(item_words.len());
                 let ratio = shared as f64 / max_len as f64;
 
@@ -230,15 +238,21 @@ impl TmdbService {
         }
 
         // Persistent SQLite cache lookup (survives restarts)
-        if let Some(persisted) = self.load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_HIT_TTL_SECS) {
+        if let Some(persisted) =
+            self.load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_HIT_TTL_SECS)
+        {
             let valid = persisted.is_some()
-                || self.load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_MISS_TTL_SECS).is_some();
+                || self
+                    .load_persistent::<Option<String>>("backdrop", &cache_key, SQLITE_MISS_TTL_SECS)
+                    .is_some();
             if valid {
                 let mut cache = self.cache.write().await;
                 bounded_insert(&mut cache, cache_key.clone(), persisted.clone());
-                if let Some(persisted_id) =
-                    self.load_persistent::<Option<(String, u64)>>("id", &cache_key, SQLITE_HIT_TTL_SECS)
-                {
+                if let Some(persisted_id) = self.load_persistent::<Option<(String, u64)>>(
+                    "id",
+                    &cache_key,
+                    SQLITE_HIT_TTL_SECS,
+                ) {
                     let mut id_cache = self.id_cache.write().await;
                     bounded_insert(&mut id_cache, cache_key, persisted_id);
                 }
@@ -248,7 +262,9 @@ impl TmdbService {
 
         let candidates = Self::generate_candidates(title, orig_title);
         let mut best_match: Option<(f64, String, Option<(String, u64)>)> = None;
-        let expected_year: Option<i32> = year.and_then(|y| y.trim().get(..4)).and_then(|y| y.parse().ok());
+        let expected_year: Option<i32> = year
+            .and_then(|y| y.trim().get(..4))
+            .and_then(|y| y.parse().ok());
         let orig_has_cyrillic = orig_title
             .map(|o| o.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c)))
             .unwrap_or(false);
@@ -257,13 +273,21 @@ impl TmdbService {
                 let trimmed = o.trim();
                 !trimmed.is_empty()
                     && trimmed.chars().any(|c| c.is_ascii_alphabetic())
-                    && !trimmed.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c))
+                    && !trimmed
+                        .chars()
+                        .any(|c| ('\u{0400}'..='\u{04FF}').contains(&c))
             })
             .unwrap_or(false);
 
         let (search_endpoint, year_param) = match (media_type, expected_year) {
-            (Some("movie"), Some(y)) => ("https://api.themoviedb.org/3/search/movie", Some(format!("&year={}", y))),
-            (Some("tv"), Some(y)) => ("https://api.themoviedb.org/3/search/tv", Some(format!("&first_air_date_year={}", y))),
+            (Some("movie"), Some(y)) => (
+                "https://api.themoviedb.org/3/search/movie",
+                Some(format!("&year={}", y)),
+            ),
+            (Some("tv"), Some(y)) => (
+                "https://api.themoviedb.org/3/search/tv",
+                Some(format!("&first_air_date_year={}", y)),
+            ),
             (Some("movie"), None) => ("https://api.themoviedb.org/3/search/movie", None),
             (Some("tv"), None) => ("https://api.themoviedb.org/3/search/tv", None),
             _ => (TMDB_SEARCH_URL, None),
@@ -284,7 +308,9 @@ impl TmdbService {
                 if let Ok(resp) = self.client.get(&url).send().await {
                     if let Ok(data) = resp.json::<TmdbSearchResponse>().await {
                         for item in data.results {
-                            let Some(path) = item.backdrop_path.as_ref() else { continue };
+                            let Some(path) = item.backdrop_path.as_ref() else {
+                                continue;
+                            };
                             if path.is_empty() {
                                 continue;
                             }
@@ -304,7 +330,15 @@ impl TmdbService {
                             if let Some(ref orig_lang) = item.original_language {
                                 let is_slavic_lang = matches!(
                                     orig_lang.as_str(),
-                                    "uk" | "ru" | "be" | "kk" | "pl" | "cs" | "sk" | "bg" | "sr" | "hr"
+                                    "uk" | "ru"
+                                        | "be"
+                                        | "kk"
+                                        | "pl"
+                                        | "cs"
+                                        | "sk"
+                                        | "bg"
+                                        | "sr"
+                                        | "hr"
                                 );
                                 if orig_has_cyrillic && !is_slavic_lang {
                                     continue;
@@ -315,7 +349,9 @@ impl TmdbService {
                             }
 
                             // Require title similarity so TMDB never substitutes an unrelated franchise
-                            let Some(title_score) = Self::best_title_match_score(&candidates, &item) else {
+                            let Some(title_score) =
+                                Self::best_title_match_score(&candidates, &item)
+                            else {
                                 continue;
                             };
 
@@ -327,7 +363,9 @@ impl TmdbService {
                                     .as_deref()
                                     .or(item.first_air_date.as_deref())
                                     .unwrap_or("");
-                                if let Some(item_y) = rel_date.get(..4).and_then(|y| y.parse::<i32>().ok()) {
+                                if let Some(item_y) =
+                                    rel_date.get(..4).and_then(|y| y.parse::<i32>().ok())
+                                {
                                     let diff = (item_y - exp_y).abs();
                                     if diff == 0 {
                                         year_score = 100_000.0;
@@ -339,20 +377,23 @@ impl TmdbService {
                                 }
                             }
 
-                            let mut score = title_score + year_score + (item.vote_count as f64) * 2.0 + item.popularity;
+                            let mut score = title_score
+                                + year_score
+                                + (item.vote_count as f64) * 2.0
+                                + item.popularity;
 
                             if media_type.is_some() && item_type == media_type.unwrap_or("") {
                                 score += 20_000.0;
                             }
 
                             let full_url = format!("https://image.tmdb.org/t/p/w1280{}", path);
-                            let tmdb_identity = item.id.and_then(|tid| {
+                            let tmdb_identity = item.id.map(|tid| {
                                 let t = if item_type == "movie" || item_type == "tv" {
                                     item_type
                                 } else {
                                     media_type.unwrap_or("movie")
                                 };
-                                Some((t.to_string(), tid))
+                                (t.to_string(), tid)
                             });
                             match &best_match {
                                 Some((best_score, _, _)) if score <= *best_score => {}
@@ -364,7 +405,11 @@ impl TmdbService {
 
                 // Early-exit only when we have an exact title + strong year match
                 if let Some((score, _, _)) = &best_match {
-                    let threshold = if expected_year.is_some() { 250_000.0 } else { 150_000.0 };
+                    let threshold = if expected_year.is_some() {
+                        250_000.0
+                    } else {
+                        150_000.0
+                    };
                     if *score >= threshold {
                         break;
                     }
@@ -394,7 +439,10 @@ impl TmdbService {
         found_backdrop
     }
 
-    pub async fn get_cached_recommendations(&self, key: &str) -> Option<Vec<crate::parser::MediaCard>> {
+    pub async fn get_cached_recommendations(
+        &self,
+        key: &str,
+    ) -> Option<Vec<crate::parser::MediaCard>> {
         {
             let cache = self.rec_cache.read().await;
             if let Some(items) = cache.get(key) {
@@ -493,9 +541,13 @@ impl TmdbService {
         if let Some(cached) = self.poster_cache.read().await.get(&cache_key).cloned() {
             return cached;
         }
-        if let Some(persisted) = self.load_persistent::<Option<String>>("poster", &cache_key, SQLITE_HIT_TTL_SECS) {
+        if let Some(persisted) =
+            self.load_persistent::<Option<String>>("poster", &cache_key, SQLITE_HIT_TTL_SECS)
+        {
             let valid = persisted.is_some()
-                || self.load_persistent::<Option<String>>("poster", &cache_key, SQLITE_MISS_TTL_SECS).is_some();
+                || self
+                    .load_persistent::<Option<String>>("poster", &cache_key, SQLITE_MISS_TTL_SECS)
+                    .is_some();
             if valid {
                 let mut cache = self.poster_cache.write().await;
                 bounded_insert(&mut cache, cache_key, persisted.clone());
@@ -503,7 +555,9 @@ impl TmdbService {
             }
         }
 
-        let expected_year = year.and_then(|y| y.trim().get(..4)).and_then(|y| y.parse::<i32>().ok());
+        let expected_year = year
+            .and_then(|y| y.trim().get(..4))
+            .and_then(|y| y.parse::<i32>().ok());
         let mut queries: Vec<String> = Vec::new();
         let mut full_clean = title.trim().trim_end_matches('*').trim().to_string();
         // Strip trailing "(1989)" / "(2004)" so TMDB searches clean title + matches exact_year
@@ -575,7 +629,9 @@ impl TmdbService {
                                     .as_deref()
                                     .or(item.first_air_date.as_deref())
                                     .unwrap_or("");
-                                if let Some(item_y) = rel.get(..4).and_then(|y| y.parse::<i32>().ok()) {
+                                if let Some(item_y) =
+                                    rel.get(..4).and_then(|y| y.parse::<i32>().ok())
+                                {
                                     let diff = (item_y - exp_y).abs();
                                     if diff == 0 {
                                         year_score = 100_000.0;
@@ -596,16 +652,25 @@ impl TmdbService {
                                 None => continue,
                             };
 
-                            let score = year_score + title_score + (item.popularity * 100.0) + ((item.vote_count as f64) * 10.0);
+                            let score = year_score
+                                + title_score
+                                + (item.popularity * 100.0)
+                                + ((item.vote_count as f64) * 10.0);
 
-                            if best_match.as_ref().map_or(true, |(best_s, _)| score > *best_s) {
-                                best_match = Some((score, format!("https://image.tmdb.org/t/p/w500{}", path)));
+                            if best_match
+                                .as_ref()
+                                .is_none_or(|(best_s, _)| score > *best_s)
+                            {
+                                best_match = Some((
+                                    score,
+                                    format!("https://image.tmdb.org/t/p/w500{}", path),
+                                ));
                             }
                         }
                     }
                 }
 
-                if best_match.as_ref().map_or(false, |(s, _)| *s >= 100_000.0) {
+                if best_match.as_ref().is_some_and(|(s, _)| *s >= 100_000.0) {
                     break 'lang_loop;
                 }
             }
@@ -650,7 +715,12 @@ impl TmdbService {
                 .filter(|item| item.media_type.as_deref() != Some("person"))
                 .take(6)
             {
-                for cand in [item.original_title, item.original_name, item.title, item.name] {
+                for cand in [
+                    item.original_title,
+                    item.original_name,
+                    item.title,
+                    item.name,
+                ] {
                     if let Some(t) = cand.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
                         if !raw_titles.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
                             raw_titles.push(t);
@@ -718,6 +788,12 @@ impl TmdbService {
 
         out.truncate(3);
         out
+    }
+}
+
+impl Default for TmdbService {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

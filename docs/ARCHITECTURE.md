@@ -52,11 +52,10 @@ Parsers themselves stay in the apps because their HTML/JSON structures differ.
 
 ## Desktop apps (`apps/rdx-desktop`, `apps/udx-desktop`)
 
-- Tauri shell + Preact UI.
-- Rust parsers live in per-app crates; shared Rust crates live in `crates/`
-  (`http`, `playerjs`, `dedup`, `tmdb`, `crypto`).
-- The desktop UI shell can be extracted into `packages/desktop-ui` once both apps
-  are imported and the common surface is clear.
+- Tauri v2 shell + React 19 UI.
+- Shared frontend utilities live in `packages/desktop-core` (WebGL shaders, LUT engine, episode tracker, random picker, player formatting, ukrainization).
+- Shared Rust services live in `crates/` (`kfdx-security`, `kfdx-anubis`, `kfdx-crypto`, `kfdx-discord-rpc`, `kfdx-tauri-core`); provider parsers remain per app.
+- Smart TV Cloudflare Worker relay is shared in `packages/tv-relay/cloudflare-worker.js`.
 
 ## Versioning and releases
 

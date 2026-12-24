@@ -1,16 +1,18 @@
 pub mod anubis;
 
+use anubis::AnubisSolver;
+use reqwest::header::{
+    HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, COOKIE, REFERER, USER_AGENT,
+};
+use reqwest::{Client, Method, Response};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, COOKIE, REFERER, USER_AGENT};
-use reqwest::{Client, Method, Response};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use url::Url;
-use anubis::AnubisSolver;
 
 pub const DEFAULT_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
@@ -92,8 +94,7 @@ impl PersistentCookieStore {
         let mut matching_cookies = HashMap::new();
 
         for (domain, cookies) in &guard.cookies {
-            let matches_domain = if domain.starts_with('.') {
-                let suffix = &domain[1..];
+            let matches_domain = if let Some(suffix) = domain.strip_prefix('.') {
                 host == suffix || host.ends_with(domain.as_str())
             } else {
                 host == domain || host.ends_with(&format!(".{}", domain))
@@ -158,7 +159,9 @@ impl PersistentCookieStore {
                     let mut target_domain = host.clone();
                     for attr in header_str.split(';').skip(1) {
                         let mut attr_parts = attr.trim().splitn(2, '=');
-                        if let (Some(attr_name), Some(attr_val)) = (attr_parts.next(), attr_parts.next()) {
+                        if let (Some(attr_name), Some(attr_val)) =
+                            (attr_parts.next(), attr_parts.next())
+                        {
                             if attr_name.eq_ignore_ascii_case("domain") {
                                 target_domain = attr_val.trim().trim_start_matches('.').to_string();
                             }
@@ -209,7 +212,10 @@ impl PersistentCookieStore {
     }
 
     pub fn get_all_cookies(&self) -> HashMap<String, HashMap<String, String>> {
-        self.data.lock().map(|g| g.cookies.clone()).unwrap_or_default()
+        self.data
+            .lock()
+            .map(|g| g.cookies.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -225,12 +231,16 @@ pub struct HttpClient {
 }
 
 impl HttpClient {
-    pub fn new(cookie_store: Arc<PersistentCookieStore>, proxy_url: Option<&str>) -> reqwest::Result<Self> {
+    pub fn new(
+        cookie_store: Arc<PersistentCookieStore>,
+        proxy_url: Option<&str>,
+    ) -> reqwest::Result<Self> {
         let proxy_clean = proxy_url
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
 
-        let (client, no_redirect_client) = Self::build_clients(proxy_clean.as_deref(), &HashMap::new())?;
+        let (client, no_redirect_client) =
+            Self::build_clients(proxy_clean.as_deref(), &HashMap::new())?;
         let doh_client = Client::builder()
             .timeout(Duration::from_secs(5))
             .connect_timeout(Duration::from_secs(3))
@@ -404,7 +414,7 @@ impl HttpClient {
                 {
                     Ok(Ok(addrs)) => addrs
                         .map(|a| a.ip())
-                        .filter(|ip| Self::is_valid_public_ip(ip))
+                        .filter(Self::is_valid_public_ip)
                         .collect(),
                     _ => Vec::new(),
                 };
@@ -428,7 +438,9 @@ impl HttpClient {
                             if let Some(answers) = json.get("Answer").and_then(|v| v.as_array()) {
                                 for ans in answers {
                                     if ans.get("type").and_then(|v| v.as_u64()) == Some(1) {
-                                        if let Some(ip_str) = ans.get("data").and_then(|v| v.as_str()) {
+                                        if let Some(ip_str) =
+                                            ans.get("data").and_then(|v| v.as_str())
+                                        {
                                             if let Ok(ip) = ip_str.trim().parse::<IpAddr>() {
                                                 if Self::is_valid_public_ip(&ip) {
                                                     doh_ip = Some(ip);
@@ -484,11 +496,17 @@ impl HttpClient {
     }
 
     fn get_client(&self) -> Client {
-        self.client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.client
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn get_no_redirect_client(&self) -> Client {
-        self.no_redirect_client.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.no_redirect_client
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn prepare_headers(&self, url: &Url, referer: Option<&str>, is_ajax: bool) -> HeaderMap {
@@ -496,7 +514,8 @@ impl HttpClient {
 
         headers.insert(
             USER_AGENT,
-            HeaderValue::from_str(&self.user_agent).unwrap_or(HeaderValue::from_static("Mozilla/5.0")),
+            HeaderValue::from_str(&self.user_agent)
+                .unwrap_or(HeaderValue::from_static("Mozilla/5.0")),
         );
         headers.insert(
             ACCEPT,
@@ -514,7 +533,10 @@ impl HttpClient {
         }
 
         if is_ajax {
-            headers.insert("X-Requested-With", HeaderValue::from_static("XMLHttpRequest"));
+            headers.insert(
+                "X-Requested-With",
+                HeaderValue::from_static("XMLHttpRequest"),
+            );
         }
 
         if let Some(cookie_hdr) = self.cookie_store.get_cookie_header_for_url(url) {
@@ -543,13 +565,16 @@ impl HttpClient {
         let headers = self.prepare_headers(&target_url, referer, is_ajax);
         let client = self.get_client();
 
-        let mut req_builder = client.request(method.clone(), target_url.clone()).headers(headers);
+        let mut req_builder = client
+            .request(method.clone(), target_url.clone())
+            .headers(headers);
         if let Some(params) = form_params {
             req_builder = req_builder.form(params);
         }
 
         let resp = req_builder.send().await?;
-        self.cookie_store.parse_and_store_response_cookies(&target_url, &resp);
+        self.cookie_store
+            .parse_and_store_response_cookies(&target_url, &resp);
 
         // Check if response contains Anubis challenge
         let status = resp.status();
@@ -561,7 +586,9 @@ impl HttpClient {
                 if let Some(challenge_payload) = AnubisSolver::extract_challenge(&body_str) {
                     let solved_res = tokio::time::timeout(
                         Duration::from_secs(30),
-                        tokio::task::spawn_blocking(move || AnubisSolver::solve(&challenge_payload)),
+                        tokio::task::spawn_blocking(move || {
+                            AnubisSolver::solve(&challenge_payload)
+                        }),
                     )
                     .await;
                     let Ok(Ok(solution)) = solved_res else {
@@ -569,9 +596,16 @@ impl HttpClient {
                     };
 
                     // Submit pass-challenge request
-                    let base_origin = format!("{}://{}", target_url.scheme(), target_url.host_str().unwrap_or(""));
+                    let base_origin = format!(
+                        "{}://{}",
+                        target_url.scheme(),
+                        target_url.host_str().unwrap_or("")
+                    );
                     let redir_path = target_url.path();
-                    let redir_query = target_url.query().map(|q| format!("?{}", q)).unwrap_or_default();
+                    let redir_query = target_url
+                        .query()
+                        .map(|q| format!("?{}", q))
+                        .unwrap_or_default();
                     let redir = if redir_path.is_empty() {
                         "/".to_string()
                     } else {
@@ -591,39 +625,57 @@ impl HttpClient {
                     let pass_url = Url::parse(&pass_url_str)?;
                     let pass_headers = self.prepare_headers(&pass_url, Some(url_str), false);
                     let no_redir_client = self.get_no_redirect_client();
-                    let pass_resp = no_redir_client.get(pass_url.clone()).headers(pass_headers).send().await?;
-                    self.cookie_store.parse_and_store_response_cookies(&pass_url, &pass_resp);
+                    let pass_resp = no_redir_client
+                        .get(pass_url.clone())
+                        .headers(pass_headers)
+                        .send()
+                        .await?;
+                    self.cookie_store
+                        .parse_and_store_response_cookies(&pass_url, &pass_resp);
 
                     // Re-try original request with authenticated cookies
                     let retry_headers = self.prepare_headers(&target_url, referer, is_ajax);
-                    let mut retry_builder = client.request(method, target_url.clone()).headers(retry_headers);
+                    let mut retry_builder = client
+                        .request(method, target_url.clone())
+                        .headers(retry_headers);
                     if let Some(params) = form_params {
                         retry_builder = retry_builder.form(params);
                     }
                     let retry_resp = retry_builder.send().await?;
-                    self.cookie_store.parse_and_store_response_cookies(&target_url, &retry_resp);
+                    self.cookie_store
+                        .parse_and_store_response_cookies(&target_url, &retry_resp);
                     return Ok(retry_resp);
                 }
             }
 
             // Not a challenge: rebuild a response from the bytes so caller can read it
-            let final_resp = http::Response::builder()
-                .status(status)
-                .body(body_bytes)?;
+            let final_resp = http::Response::builder().status(status).body(body_bytes)?;
             return Ok(Response::from(final_resp));
         }
 
         Ok(resp)
     }
 
-    pub async fn get_html(&self, url: &str, referer: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.execute_with_anti_bot(Method::GET, url, None, referer, false).await?;
+    pub async fn get_html(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let resp = self
+            .execute_with_anti_bot(Method::GET, url, None, referer, false)
+            .await?;
         let text = resp.text().await?;
         Ok(text)
     }
 
-    pub async fn get_ajax(&self, url: &str, referer: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.execute_with_anti_bot(Method::GET, url, None, referer, true).await?;
+    pub async fn get_ajax(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let resp = self
+            .execute_with_anti_bot(Method::GET, url, None, referer, true)
+            .await?;
         let text = resp.text().await?;
         Ok(text)
     }
@@ -634,7 +686,9 @@ impl HttpClient {
         params: &[(&str, &str)],
         referer: Option<&str>,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        let resp = self.execute_with_anti_bot(Method::POST, url, Some(params), referer, true).await?;
+        let resp = self
+            .execute_with_anti_bot(Method::POST, url, Some(params), referer, true)
+            .await?;
         let text = resp.text().await?;
         Ok(text)
     }

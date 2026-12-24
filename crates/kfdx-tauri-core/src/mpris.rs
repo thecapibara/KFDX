@@ -162,7 +162,9 @@ impl MprisState {
                     artist: artist.as_deref(),
                     album: album.as_deref(),
                     cover_url: poster.as_deref(),
-                    duration: duration_sec.filter(|&d| d > 0.0).map(Duration::from_secs_f64),
+                    duration: duration_sec
+                        .filter(|&d| d > 0.0)
+                        .map(Duration::from_secs_f64),
                 };
                 let _ = controls.set_metadata(metadata);
             }
@@ -179,8 +181,7 @@ impl MprisState {
                 .unwrap_or(true);
 
             if status_changed || pos_jump || time_elapsed || metadata_changed {
-                let pos =
-                    position_sec.map(|p| MediaPosition(Duration::from_secs_f64(p.max(0.0))));
+                let pos = position_sec.map(|p| MediaPosition(Duration::from_secs_f64(p.max(0.0))));
                 let playback = if is_playing {
                     MediaPlayback::Playing { progress: pos }
                 } else {

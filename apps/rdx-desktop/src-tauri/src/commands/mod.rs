@@ -1,6 +1,9 @@
-use std::sync::{Arc, Mutex, OnceLock};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder};
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex, OnceLock};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
 
 use crate::client::HttpClient;
 use crate::downloader::{get_downloads_dir as resolve_downloads_dir, DownloadManager};
@@ -8,7 +11,9 @@ use crate::mirror::{MirrorManager, MirrorStatus, SmartRotationResult, PRESET_MIR
 use crate::parser::{
     EpisodeTab, MediaCard, MediaDetails, RezkaParser, SearchItem, SeasonTab, StreamData,
 };
-use crate::storage::{AppSettings, Bookmark, DownloadItem, EpisodeProgress, Storage, WatchProgress};
+use crate::storage::{
+    AppSettings, Bookmark, DownloadItem, EpisodeProgress, Storage, WatchProgress,
+};
 
 pub struct AppState {
     pub storage: Arc<Storage>,
@@ -35,32 +40,62 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, Str
 }
 
 #[tauri::command]
-pub async fn update_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<(), String> {
+pub async fn update_settings(
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<(), String> {
     state.client.set_proxy(Some(&settings.proxy_url));
     if !settings.discord_rpc {
         state.discord.disconnect();
     }
-    state.storage.update_settings(&settings).map_err(|e| e.to_string())
+    state
+        .storage
+        .update_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn save_watch_progress(state: State<'_, AppState>, progress: WatchProgress) -> Result<(), String> {
-    state.storage.save_watch_progress(&progress).map_err(|e| e.to_string())
+pub async fn save_watch_progress(
+    state: State<'_, AppState>,
+    progress: WatchProgress,
+) -> Result<(), String> {
+    state
+        .storage
+        .save_watch_progress(&progress)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_watch_progress(state: State<'_, AppState>, media_id: String) -> Result<Option<WatchProgress>, String> {
-    state.storage.get_watch_progress(&media_id).map_err(|e| e.to_string())
+pub async fn get_watch_progress(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<Option<WatchProgress>, String> {
+    state
+        .storage
+        .get_watch_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_continue_watching(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<WatchProgress>, String> {
-    state.storage.get_continue_watching(limit.unwrap_or(20)).map_err(|e| e.to_string())
+pub async fn get_continue_watching(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<Vec<WatchProgress>, String> {
+    state
+        .storage
+        .get_continue_watching(limit.unwrap_or(20))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn delete_watch_progress(state: State<'_, AppState>, media_id: String) -> Result<bool, String> {
-    state.storage.delete_watch_progress(&media_id).map_err(|e| e.to_string())
+pub async fn delete_watch_progress(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<bool, String> {
+    state
+        .storage
+        .delete_watch_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -68,26 +103,49 @@ pub async fn get_episode_progress(
     state: State<'_, AppState>,
     media_id: String,
 ) -> Result<Vec<EpisodeProgress>, String> {
-    state.storage.get_episode_progress(&media_id).map_err(|e| e.to_string())
+    state
+        .storage
+        .get_episode_progress(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn toggle_bookmark(state: State<'_, AppState>, bookmark: Bookmark) -> Result<bool, String> {
-    state.storage.toggle_bookmark(&bookmark).map_err(|e| e.to_string())
+pub async fn toggle_bookmark(
+    state: State<'_, AppState>,
+    bookmark: Bookmark,
+) -> Result<bool, String> {
+    state
+        .storage
+        .toggle_bookmark(&bookmark)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_bookmarks(state: State<'_, AppState>, category: Option<String>) -> Result<Vec<Bookmark>, String> {
-    state.storage.get_bookmarks(category.as_deref()).map_err(|e| e.to_string())
+pub async fn get_bookmarks(
+    state: State<'_, AppState>,
+    category: Option<String>,
+) -> Result<Vec<Bookmark>, String> {
+    state
+        .storage
+        .get_bookmarks(category.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn is_bookmarked(state: State<'_, AppState>, media_id: String) -> Result<Option<String>, String> {
-    state.storage.is_bookmarked(&media_id).map_err(|e| e.to_string())
+pub async fn is_bookmarked(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> Result<Option<String>, String> {
+    state
+        .storage
+        .is_bookmarked(&media_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn check_pending_bookmark_releases(state: State<'_, AppState>) -> Result<Vec<Bookmark>, String> {
+pub async fn check_pending_bookmark_releases(
+    state: State<'_, AppState>,
+) -> Result<Vec<Bookmark>, String> {
     let pending = state
         .storage
         .get_pending_release_bookmarks()
@@ -111,7 +169,9 @@ pub async fn check_pending_bookmark_releases(state: State<'_, AppState>) -> Resu
         let permit_sem = sem.clone();
         set.spawn(async move {
             let _permit = permit_sem.acquire_owned().await.ok();
-            let det = RezkaParser::get_media_details(&client, &mirror_clone, &bm.media_url).await.ok()?;
+            let det = RezkaParser::get_media_details(&client, &mirror_clone, &bm.media_url)
+                .await
+                .ok()?;
             let has_release = !det.translators.is_empty() || det.initial_streams.is_some();
             if has_release {
                 if !det.poster.is_empty() {
@@ -277,12 +337,18 @@ pub async fn pause_all_downloads(app: AppHandle, state: State<'_, AppState>) -> 
 }
 
 #[tauri::command]
-pub async fn resume_all_downloads(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn resume_all_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     state.downloader.resume_all(app)
 }
 
 #[tauri::command]
-pub async fn clear_completed_downloads(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn clear_completed_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     state.downloader.clear_completed(app)
 }
 
@@ -297,10 +363,12 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
                 .arg(format!("/select,{}", path))
                 .spawn();
         } else {
-            let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-            let _ = std::process::Command::new("explorer")
-                .arg(target)
-                .spawn();
+            let target = if p.is_dir() {
+                p
+            } else {
+                p.parent().unwrap_or(p)
+            };
+            let _ = std::process::Command::new("explorer").arg(target).spawn();
         }
         return Ok(());
     }
@@ -313,10 +381,12 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
                 .arg(&path)
                 .spawn();
         } else {
-            let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-            let _ = std::process::Command::new("open")
-                .arg(target)
-                .spawn();
+            let target = if p.is_dir() {
+                p
+            } else {
+                p.parent().unwrap_or(p)
+            };
+            let _ = std::process::Command::new("open").arg(target).spawn();
         }
         return Ok(());
     }
@@ -328,9 +398,7 @@ pub async fn show_in_folder(path: String) -> Result<(), String> {
         } else {
             p.parent().unwrap_or(p)
         };
-        let _ = std::process::Command::new("xdg-open")
-            .arg(target)
-            .spawn();
+        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
         return Ok(());
     }
 
@@ -396,7 +464,9 @@ fn resolve_appimage_path(raw: Option<&str>) -> Option<std::path::PathBuf> {
 pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        if let Some(appimage_path) = resolve_appimage_path(std::env::var("APPIMAGE").ok().as_deref()) {
+        if let Some(appimage_path) =
+            resolve_appimage_path(std::env::var("APPIMAGE").ok().as_deref())
+        {
             if std::process::Command::new(&appimage_path).spawn().is_ok() {
                 app_handle.exit(0);
                 return Ok(());
@@ -409,7 +479,10 @@ pub async fn restart_app(app_handle: tauri::AppHandle) -> Result<(), String> {
 // ==================== Mirror Commands ====================
 
 #[tauri::command]
-pub async fn check_mirror_status(state: State<'_, AppState>, mirror_url: String) -> Result<MirrorStatus, String> {
+pub async fn check_mirror_status(
+    state: State<'_, AppState>,
+    mirror_url: String,
+) -> Result<MirrorStatus, String> {
     let status = MirrorManager::check_mirror_status(&state.client, &mirror_url).await;
     Ok(status)
 }
@@ -495,19 +568,35 @@ pub async fn get_active_mirror(state: State<'_, AppState>) -> Result<String, Str
 }
 
 #[tauri::command]
-pub async fn set_active_mirror(state: State<'_, AppState>, mirror_url: String) -> Result<(), String> {
+pub async fn set_active_mirror(
+    state: State<'_, AppState>,
+    mirror_url: String,
+) -> Result<(), String> {
     let mut settings = state.storage.get_settings().map_err(|e| e.to_string())?;
     settings.active_mirror = MirrorManager::normalize_url(&mirror_url);
-    state.storage.update_settings(&settings).map_err(|e| e.to_string())
+    state
+        .storage
+        .update_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppState>, mirror_url: Option<String>) -> Result<(), String> {
+pub async fn open_captcha_window(
+    app_handle: AppHandle,
+    state: State<'_, AppState>,
+    mirror_url: Option<String>,
+) -> Result<(), String> {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     let raw_url = match mirror_url {
         Some(url) => url,
-        None => state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror,
+        None => {
+            state
+                .storage
+                .get_settings()
+                .map_err(|e| e.to_string())?
+                .active_mirror
+        }
     };
     let target_url = MirrorManager::normalize_url(&raw_url);
 
@@ -517,7 +606,9 @@ pub async fn open_captcha_window(app_handle: AppHandle, state: State<'_, AppStat
         return Ok(());
     }
 
-    let parsed_url: url::Url = target_url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    let parsed_url: url::Url = target_url
+        .parse()
+        .map_err(|e: url::ParseError| e.to_string())?;
     let window_url = WebviewUrl::External(parsed_url);
 
     let window = WebviewWindowBuilder::new(&app_handle, CAPTCHA_WINDOW_LABEL, window_url)
@@ -687,10 +778,20 @@ pub async fn get_home_catalog(
     genre: Option<String>,
     page: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
-    RezkaParser::get_home_catalog(&state.client, &mirror, filter.as_deref(), genre.as_deref(), page)
-        .await
-        .map_err(|e| e.to_string())
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
+    RezkaParser::get_home_catalog(
+        &state.client,
+        &mirror,
+        filter.as_deref(),
+        genre.as_deref(),
+        page,
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -702,7 +803,11 @@ pub async fn get_category_catalog(
     page: Option<u32>,
     year: Option<u32>,
 ) -> Result<Vec<MediaCard>, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     RezkaParser::get_category_catalog(
         &state.client,
         &mirror,
@@ -761,7 +866,10 @@ fn fuzzy_title_score(card_title: &str, targets: &[String]) -> i32 {
             let t_tokens: Vec<&str> = norm_t.split_whitespace().collect();
             let mut hits = 0i32;
             for tt in &t_tokens {
-                if card_tokens.iter().any(|ct| ct.contains(tt) || tt.contains(ct)) {
+                if card_tokens
+                    .iter()
+                    .any(|ct| ct.contains(tt) || tt.contains(ct))
+                {
                     hits += 1;
                 }
             }
@@ -774,8 +882,15 @@ fn fuzzy_title_score(card_title: &str, targets: &[String]) -> i32 {
 }
 
 #[tauri::command]
-pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<Vec<MediaCard>, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+pub async fn search_media(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<MediaCard>, String> {
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     let (direct_res, orig_titles) = tokio::join!(
         RezkaParser::search_media(&state.client, &mirror, &query),
         state.tmdb.search_original_titles(&query)
@@ -787,7 +902,8 @@ pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<V
 
     if !orig_titles.is_empty() {
         let mut set = tokio::task::JoinSet::new();
-        for orig in orig_titles.iter().take(3).cloned() {
+        for orig in orig_titles.iter().take(3) {
+            let orig = orig.clone();
             let client = state.client.clone();
             let mirror_clone = mirror.clone();
             set.spawn(async move {
@@ -817,8 +933,15 @@ pub async fn search_media(state: State<'_, AppState>, query: String) -> Result<V
 }
 
 #[tauri::command]
-pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> Result<Vec<SearchItem>, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+pub async fn search_autocomplete(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<SearchItem>, String> {
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     let direct = RezkaParser::search_autocomplete(&state.client, &mirror, &query)
         .await
         .unwrap_or_default();
@@ -837,8 +960,15 @@ pub async fn search_autocomplete(state: State<'_, AppState>, query: String) -> R
 }
 
 #[tauri::command]
-pub async fn get_media_details(state: State<'_, AppState>, item_url: String) -> Result<MediaDetails, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+pub async fn get_media_details(
+    state: State<'_, AppState>,
+    item_url: String,
+) -> Result<MediaDetails, String> {
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     let start = std::time::Instant::now();
     let initial_res = RezkaParser::get_media_details(&state.client, &mirror, &item_url).await;
 
@@ -853,7 +983,12 @@ pub async fn get_media_details(state: State<'_, AppState>, item_url: String) -> 
                 let retry_start = std::time::Instant::now();
                 match RezkaParser::get_media_details(&state.client, &new_mirror, &item_url).await {
                     Ok(d) => {
-                        MirrorManager::record_outcome(&new_mirror, true, retry_start.elapsed().as_millis() as u64, None);
+                        MirrorManager::record_outcome(
+                            &new_mirror,
+                            true,
+                            retry_start.elapsed().as_millis() as u64,
+                            None,
+                        );
                         d
                     }
                     Err(retry_err) => return Err(retry_err.to_string()),
@@ -882,7 +1017,11 @@ pub async fn get_stream(
     is_series: bool,
     referer_url: String,
 ) -> Result<StreamData, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     let start = std::time::Instant::now();
     let initial_res = RezkaParser::get_stream(
         &state.client,
@@ -902,11 +1041,18 @@ pub async fn get_stream(
     };
 
     let mut stream = if !is_bad {
-        MirrorManager::record_outcome(&mirror, true, start.elapsed().as_millis() as u64, Some(true));
+        MirrorManager::record_outcome(
+            &mirror,
+            true,
+            start.elapsed().as_millis() as u64,
+            Some(true),
+        );
         initial_res.map_err(|e| e.to_string())?
     } else {
         // Step A (Session Warmup on current mirror)
-        let warmup_details = RezkaParser::get_media_details(&state.client, &mirror, &referer_url).await.ok();
+        let warmup_details = RezkaParser::get_media_details(&state.client, &mirror, &referer_url)
+            .await
+            .ok();
         let warmup_favs = warmup_details
             .as_ref()
             .map(|d| d.favs.clone())
@@ -931,16 +1077,32 @@ pub async fn get_stream(
         };
 
         if !step_a_bad {
-            MirrorManager::record_outcome(&mirror, true, retry_start.elapsed().as_millis() as u64, Some(true));
+            MirrorManager::record_outcome(
+                &mirror,
+                true,
+                retry_start.elapsed().as_millis() as u64,
+                Some(true),
+            );
             step_a_res.map_err(|e| e.to_string())?
-        } else if let Some(fallback) = warmup_details.and_then(|d| d.initial_streams).filter(|s| !s.qualities.is_empty() || s.is_premium) {
-            MirrorManager::record_outcome(&mirror, true, retry_start.elapsed().as_millis() as u64, Some(true));
+        } else if let Some(fallback) = warmup_details
+            .and_then(|d| d.initial_streams)
+            .filter(|s| !s.qualities.is_empty() || s.is_premium)
+        {
+            MirrorManager::record_outcome(
+                &mirror,
+                true,
+                retry_start.elapsed().as_millis() as u64,
+                Some(true),
+            );
             fallback
         } else {
             // Step B (Zero-Downtime Mirror Failover)
             MirrorManager::record_outcome(&mirror, false, 0, Some(false));
             if let Some(new_mirror) = failover_to_best_mirror(&state, &mirror).await {
-                let new_warmup_details = RezkaParser::get_media_details(&state.client, &new_mirror, &referer_url).await.ok();
+                let new_warmup_details =
+                    RezkaParser::get_media_details(&state.client, &new_mirror, &referer_url)
+                        .await
+                        .ok();
                 let new_warmup_favs = new_warmup_details
                     .as_ref()
                     .map(|d| d.favs.clone())
@@ -961,21 +1123,39 @@ pub async fn get_stream(
 
                 match step_b_res {
                     Ok(s) if !s.qualities.is_empty() || s.is_premium => {
-                        MirrorManager::record_outcome(&new_mirror, true, step_b_start.elapsed().as_millis() as u64, Some(true));
+                        MirrorManager::record_outcome(
+                            &new_mirror,
+                            true,
+                            step_b_start.elapsed().as_millis() as u64,
+                            Some(true),
+                        );
                         s
                     }
                     _ => {
-                        if let Some(fallback) = new_warmup_details.and_then(|d| d.initial_streams).filter(|s| !s.qualities.is_empty() || s.is_premium) {
-                            MirrorManager::record_outcome(&new_mirror, true, step_b_start.elapsed().as_millis() as u64, Some(true));
+                        if let Some(fallback) = new_warmup_details
+                            .and_then(|d| d.initial_streams)
+                            .filter(|s| !s.qualities.is_empty() || s.is_premium)
+                        {
+                            MirrorManager::record_outcome(
+                                &new_mirror,
+                                true,
+                                step_b_start.elapsed().as_millis() as u64,
+                                Some(true),
+                            );
                             fallback
                         } else {
                             MirrorManager::record_outcome(&new_mirror, false, 0, Some(false));
-                            return Err("Потоки відтворення недоступні для обраного перекладу".to_string());
+                            return Err(
+                                "Потоки відтворення недоступні для обраного перекладу".to_string()
+                            );
                         }
                     }
                 }
             } else {
-                return Err(initial_res.err().map(|e| e.to_string()).unwrap_or_else(|| "Потоки недоступні".to_string()));
+                return Err(initial_res
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "Потоки недоступні".to_string()));
             }
         }
     };
@@ -992,7 +1172,11 @@ pub async fn get_episodes(
     translator_id: String,
     referer_url: String,
 ) -> Result<EpisodesData, String> {
-    let mirror = state.storage.get_settings().map_err(|e| e.to_string())?.active_mirror;
+    let mirror = state
+        .storage
+        .get_settings()
+        .map_err(|e| e.to_string())?
+        .active_mirror;
     let start = std::time::Instant::now();
     let initial_res = RezkaParser::get_episodes(
         &state.client,
@@ -1029,7 +1213,12 @@ pub async fn get_episodes(
                 .await
                 {
                     Ok(data) => {
-                        MirrorManager::record_outcome(&new_mirror, true, retry_start.elapsed().as_millis() as u64, None);
+                        MirrorManager::record_outcome(
+                            &new_mirror,
+                            true,
+                            retry_start.elapsed().as_millis() as u64,
+                            None,
+                        );
                         data
                     }
                     Err(retry_err) => return Err(retry_err.to_string()),
@@ -1053,7 +1242,10 @@ pub async fn get_episodes(
 }
 
 #[tauri::command]
-pub async fn select_fastest_cdn(state: State<'_, AppState>, stream_url: String) -> Result<(String, u64), String> {
+pub async fn select_fastest_cdn(
+    state: State<'_, AppState>,
+    stream_url: String,
+) -> Result<(String, u64), String> {
     Ok(crate::cdn::CdnSelector::select_fastest_cdn(&state.client, &stream_url).await)
 }
 
@@ -1070,7 +1262,8 @@ const MAX_SUBTITLE_BYTES: usize = 8 * 1024 * 1024;
 /// Only `http`/`https` are accepted: `file://`, `ftp://`, `data:` etc. would let
 /// the webview (or a compromised frontend) read local files through Rust.
 pub(crate) fn validate_subtitle_url(raw: &str) -> Result<reqwest::Url, String> {
-    let parsed = reqwest::Url::parse(raw.trim()).map_err(|e| format!("invalid subtitle url: {}", e))?;
+    let parsed =
+        reqwest::Url::parse(raw.trim()).map_err(|e| format!("invalid subtitle url: {}", e))?;
     match parsed.scheme() {
         "http" | "https" => Ok(parsed),
         _ => Err("unsupported subtitle url scheme".to_string()),
@@ -1170,19 +1363,16 @@ pub async fn fetch_subtitle(
 
     let response = state
         .client
-        .execute_with_anti_bot(
-            reqwest::Method::GET,
-            target.as_str(),
-            None,
-            referer,
-            false,
-        )
+        .execute_with_anti_bot(reqwest::Method::GET, target.as_str(), None, referer, false)
         .await
         .map_err(|e| format!("subtitle fetch failed: {}", e))?;
 
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("subtitle fetch failed with HTTP {}", status.as_u16()));
+        return Err(format!(
+            "subtitle fetch failed with HTTP {}",
+            status.as_u16()
+        ));
     }
 
     if let Some(len) = response.content_length() {
@@ -1236,8 +1426,12 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
 
     if enabled {
         let is_max = window.is_maximized().unwrap_or(false);
-        let size = window.inner_size().unwrap_or_else(|_| PhysicalSize::new(1440, 900));
-        let pos = window.outer_position().unwrap_or_else(|_| PhysicalPosition::new(100, 100));
+        let size = window
+            .inner_size()
+            .unwrap_or_else(|_| PhysicalSize::new(1440, 900));
+        let pos = window
+            .outer_position()
+            .unwrap_or_else(|_| PhysicalPosition::new(100, 100));
 
         if let Ok(mut state_guard) = get_saved_window_state().lock() {
             if state_guard.is_none() {
@@ -1261,17 +1455,27 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
         #[cfg(target_os = "linux")]
         {
             if std::env::var_os("NIRI_SOCKET").is_some() {
-                let _ = std::process::Command::new("niri").args(["msg", "action", "move-window-to-floating"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "set-window-width", "520"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "set-window-height", "292"]).status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "move-window-to-floating"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "set-window-width", "520"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "set-window-height", "292"])
+                    .status();
             }
         }
     } else {
         #[cfg(target_os = "linux")]
         {
             if std::env::var_os("NIRI_SOCKET").is_some() {
-                let _ = std::process::Command::new("niri").args(["msg", "action", "move-window-to-tiling"]).status();
-                let _ = std::process::Command::new("niri").args(["msg", "action", "reset-window-height"]).status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "move-window-to-tiling"])
+                    .status();
+                let _ = std::process::Command::new("niri")
+                    .args(["msg", "action", "reset-window-height"])
+                    .status();
             }
         }
 
@@ -1279,7 +1483,10 @@ pub async fn set_mini_player_mode(app_handle: AppHandle, enabled: bool) -> Resul
         let _ = window.set_decorations(true);
         let _ = window.set_min_size(Some(LogicalSize::new(960.0, 600.0)));
 
-        let saved = get_saved_window_state().lock().ok().and_then(|mut g| g.take());
+        let saved = get_saved_window_state()
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
         if let Some(prev) = saved {
             let _ = window.set_size(prev.size);
             let _ = window.set_position(prev.position);
@@ -1307,15 +1514,13 @@ pub async fn set_fullscreen_mode(app_handle: AppHandle, enabled: bool) -> Result
     {
         if std::env::var_os("NIRI_SOCKET").is_some() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            if let (Ok(win_size), Ok(Some(monitor))) = (window.inner_size(), window.current_monitor()) {
+            if let (Ok(win_size), Ok(Some(monitor))) =
+                (window.inner_size(), window.current_monitor())
+            {
                 let mon_size = monitor.size();
                 let is_currently_full = win_size.width >= mon_size.width.saturating_sub(2)
                     && win_size.height >= mon_size.height.saturating_sub(2);
-                if enabled && !is_currently_full {
-                    let _ = std::process::Command::new("niri")
-                        .args(["msg", "action", "fullscreen-window"])
-                        .status();
-                } else if !enabled && is_currently_full {
+                if enabled != is_currently_full {
                     let _ = std::process::Command::new("niri")
                         .args(["msg", "action", "fullscreen-window"])
                         .status();
@@ -1342,8 +1547,8 @@ pub async fn open_in_external_player(
     title: Option<String>,
 ) -> Result<(), String> {
     let stream_url = crate::stream_proxy::unwrap_url(&stream_url);
-    let parsed_stream = url::Url::parse(&stream_url)
-        .map_err(|e| format!("invalid stream url: {}", e))?;
+    let parsed_stream =
+        url::Url::parse(&stream_url).map_err(|e| format!("invalid stream url: {}", e))?;
     match parsed_stream.scheme() {
         "http" | "https" => {}
         _ => return Err("only http/https streams can be opened externally".to_string()),
@@ -1398,7 +1603,16 @@ pub async fn update_mpris_state(
     position_sec: Option<f64>,
     is_playing: bool,
 ) -> Result<(), String> {
-    state.mpris.update(&app, title, artist, album, poster, duration_sec, position_sec, is_playing);
+    state.mpris.update(
+        &app,
+        title,
+        artist,
+        album,
+        poster,
+        duration_sec,
+        position_sec,
+        is_playing,
+    );
     Ok(())
 }
 
@@ -1480,7 +1694,9 @@ pub async fn get_franchise_posters(
                 if let Some(ref item_url) = item.url {
                     if !mirror_clone.is_empty() && !item_url.is_empty() {
                         let _permit = rezka_permit_sem.acquire_owned().await.ok();
-                        poster = RezkaParser::get_poster_from_page(&client, &mirror_clone, item_url).await;
+                        poster =
+                            RezkaParser::get_poster_from_page(&client, &mirror_clone, item_url)
+                                .await;
                     }
                 }
             }
@@ -1601,7 +1817,10 @@ pub async fn get_tmdb_recommendations(
     let cards: Vec<MediaCard> = matched.into_iter().map(|(_, c)| c).collect();
 
     if !cards.is_empty() {
-        state.tmdb.cache_recommendations(cache_key, cards.clone()).await;
+        state
+            .tmdb
+            .cache_recommendations(cache_key, cards.clone())
+            .await;
     }
 
     Ok(cards)
@@ -1695,7 +1914,10 @@ pub fn is_tiling_wm() -> bool {
             "I3SOCK",
             "BSPWM_SOCKET",
         ] {
-            if std::env::var(env_var).map(|v| !v.is_empty()).unwrap_or(false) {
+            if std::env::var(env_var)
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
+            {
                 return true;
             }
         }
@@ -1742,7 +1964,10 @@ pub struct BatteryStatus {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn parse_linux_battery_fields(capacity_str: &str, status_str: &str) -> Option<BatteryStatus> {
+pub(crate) fn parse_linux_battery_fields(
+    capacity_str: &str,
+    status_str: &str,
+) -> Option<BatteryStatus> {
     let cap: f64 = capacity_str.trim().parse().ok()?;
     let level = (cap / 100.0).clamp(0.0, 1.0);
     let status_lower = status_str.trim().to_ascii_lowercase();
@@ -1797,7 +2022,8 @@ pub fn get_battery_status() -> Option<BatteryStatus> {
             .collect();
         let cap: f64 = digits.parse().ok()?;
         let lower = text.to_ascii_lowercase();
-        let charging = lower.contains("ac power") || lower.contains("charging;") || lower.contains("charged;");
+        let charging =
+            lower.contains("ac power") || lower.contains("charging;") || lower.contains("charged;");
         Some(BatteryStatus {
             level: (cap / 100.0).clamp(0.0, 1.0),
             charging,
@@ -1907,14 +2133,13 @@ mod tests {
     fn test_resolve_appimage_path() {
         assert_eq!(resolve_appimage_path(None), None);
         assert_eq!(resolve_appimage_path(Some("   ")), None);
-        assert_eq!(resolve_appimage_path(Some("/non/existent/RDX.AppImage")), None);
+        assert_eq!(
+            resolve_appimage_path(Some("/non/existent/RDX.AppImage")),
+            None
+        );
 
         let exe = std::env::current_exe().unwrap();
         let resolved = resolve_appimage_path(exe.to_str());
         assert_eq!(resolved, Some(exe));
     }
 }
-
-
-
-

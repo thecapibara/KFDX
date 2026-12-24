@@ -13,16 +13,19 @@ pub mod storage;
 pub mod stream_proxy;
 pub mod tmdb;
 
-use std::sync::Arc;
 use client::{default_cookie_path, HttpClient, PersistentCookieStore};
 use commands::AppState;
 use mpris::MprisState;
+use std::sync::Arc;
 use storage::{default_db_path, Storage};
 
 pub fn run() {
     let db_path = default_db_path();
     let storage = Arc::new(Storage::new(&db_path).unwrap_or_else(|e| {
-        eprintln!("Warning: failed to open SQLite at {:?}: {}. Using in-memory.", db_path, e);
+        eprintln!(
+            "Warning: failed to open SQLite at {:?}: {}. Using in-memory.",
+            db_path, e
+        );
         Storage::in_memory().expect("in-memory db fallback")
     }));
 
@@ -75,7 +78,7 @@ pub fn run() {
             let _ = crate::stream_proxy::ensure_started();
 
             // 1. Initialize native Rust MPRIS while DBUS_SESSION_BUS_ADDRESS is valid
-            state.mpris.init(&app.handle());
+            state.mpris.init(app.handle());
 
             // 1b. Bridge the anti-bot layer to the UI: emit `captcha-required`
             // whenever a Cloudflare managed challenge blocks a request.
@@ -83,10 +86,8 @@ pub fn run() {
                 use tauri::Emitter;
                 let handle = app.handle().clone();
                 state.client.set_captcha_notifier(move |mirror| {
-                    let _ = handle.emit(
-                        "captcha-required",
-                        serde_json::json!({ "mirror": mirror }),
-                    );
+                    let _ =
+                        handle.emit("captcha-required", serde_json::json!({ "mirror": mirror }));
                 });
             }
 
@@ -195,5 +196,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-
-

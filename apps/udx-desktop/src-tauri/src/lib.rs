@@ -13,16 +13,19 @@ pub mod storage;
 pub mod stream_proxy;
 pub mod tmdb;
 
-use std::sync::Arc;
 use client::{default_cookie_path, HttpClient, PersistentCookieStore};
 use commands::AppState;
 use mpris::MprisState;
+use std::sync::Arc;
 use storage::{default_db_path, Storage};
 
 pub fn run() {
     let db_path = default_db_path();
     let storage = Arc::new(Storage::new(&db_path).unwrap_or_else(|e| {
-        eprintln!("Warning: failed to open SQLite at {:?}: {}. Using in-memory.", db_path, e);
+        eprintln!(
+            "Warning: failed to open SQLite at {:?}: {}. Using in-memory.",
+            db_path, e
+        );
         Storage::in_memory().expect("in-memory db fallback")
     }));
 
@@ -79,7 +82,7 @@ pub fn run() {
             let _ = crate::stream_proxy::ensure_started();
 
             // 1. Initialize native Rust MPRIS while DBUS_SESSION_BUS_ADDRESS is valid
-            state.mpris.init(&app.handle());
+            state.mpris.init(app.handle());
 
             // 2. Play instant boot chime if enabled (native PipeWire/PulseAudio/ALSA)
             let startup_sound_enabled = state

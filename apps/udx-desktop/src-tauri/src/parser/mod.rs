@@ -64,7 +64,10 @@ mod tests {
         let sel = Selector::parse(r#"[itemprop="description"]"#).unwrap();
         let el = doc.select(&sel).next().unwrap();
         let cleaned = super::clean_element_text(el);
-        assert_eq!(cleaned, "У центрі історії аквалангіст. Другий абзац сюжету.");
+        assert_eq!(
+            cleaned,
+            "У центрі історії аквалангіст. Другий абзац сюжету."
+        );
         assert!(!cleaned.contains("canvas"));
         assert!(!cleaned.contains("display"));
     }

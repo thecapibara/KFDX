@@ -26,7 +26,11 @@ fn resolve_hls_url(base_url: &Url, raw_ref: &str) -> String {
     if t.starts_with("http://") || t.starts_with("https://") {
         return t.to_string();
     }
-    let safe_rel = if !t.starts_with('/') && !t.starts_with("./") && !t.starts_with("../") && t.contains(':') {
+    let safe_rel = if !t.starts_with('/')
+        && !t.starts_with("./")
+        && !t.starts_with("../")
+        && t.contains(':')
+    {
         format!("./{}", t)
     } else {
         t.to_string()
@@ -98,11 +102,17 @@ fn variant_resolution_bucket(width: u32, height: u32) -> u32 {
     }
 }
 
-fn select_hls_variant<'a>(variants: &'a [HlsVariant], preferred_quality: &str) -> Option<&'a HlsVariant> {
+fn select_hls_variant<'a>(
+    variants: &'a [HlsVariant],
+    preferred_quality: &str,
+) -> Option<&'a HlsVariant> {
     if variants.is_empty() {
         return None;
     }
-    let digits: String = preferred_quality.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits: String = preferred_quality
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
     if let Ok(target) = digits.parse::<u32>() {
         if let Some(best_match) = variants
             .iter()
@@ -177,7 +187,10 @@ impl DownloadManager {
     }
 
     pub fn get_all_active_progress(&self) -> HashMap<String, ActiveDownloadProgress> {
-        self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.active_progress
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     pub async fn start_download(
@@ -189,7 +202,10 @@ impl DownloadManager {
         let mut initial_item = item.clone();
 
         let active_count = {
-            let guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let guard = self
+                .active_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.len()
         };
 
@@ -203,7 +219,10 @@ impl DownloadManager {
                 .map_err(|e| format!("DB error: {e}"))?;
 
             {
-                let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut p_guard = self
+                    .active_progress
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.insert(
                     id.clone(),
                     ActiveDownloadProgress {
@@ -241,13 +260,19 @@ impl DownloadManager {
         // Set up cancellation / pause watch channel
         let (tx, rx) = watch::channel(false);
         {
-            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = self
+                .active_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.insert(id.clone(), tx);
         }
 
         // Register initial active progress
         {
-            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut p_guard = self
+                .active_progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.insert(
                 id.clone(),
                 ActiveDownloadProgress {
@@ -285,13 +310,19 @@ impl DownloadManager {
     }
 
     pub fn pause_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
-        let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = self
+            .active_tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(tx) = guard.remove(id) {
             let _ = tx.send(true);
         }
 
         let progress_snapshot = {
-            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut p_guard = self
+                .active_progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.get_mut(id).map(|p| {
                 p.status = "paused".to_string();
                 p.speed_bytes_sec = 0;
@@ -299,11 +330,8 @@ impl DownloadManager {
             })
         };
 
-        let (downloaded_bytes, total_bytes) = Self::resolve_paused_bytes(
-            &self.storage,
-            id,
-            progress_snapshot,
-        );
+        let (downloaded_bytes, total_bytes) =
+            Self::resolve_paused_bytes(&self.storage, id, progress_snapshot);
 
         let _ = self.storage.update_download_progress(
             id,
@@ -350,14 +378,20 @@ impl DownloadManager {
     pub async fn cancel_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
         // Stop active task
         {
-            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = self
+                .active_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(tx) = guard.remove(id) {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut p_guard = self
+                .active_progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.remove(id);
         }
 
@@ -392,14 +426,20 @@ impl DownloadManager {
 
     pub async fn delete_download(&self, id: &str, app: AppHandle) -> Result<(), String> {
         {
-            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = self
+                .active_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(tx) = guard.remove(id) {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut p_guard = self
+                .active_progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             p_guard.remove(id);
         }
 
@@ -435,15 +475,21 @@ impl DownloadManager {
 
     pub fn pause_all(&self, app: AppHandle) -> Result<(), String> {
         {
-            let mut guard = self.active_tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = self
+                .active_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             for (_, tx) in guard.drain() {
                 let _ = tx.send(true);
             }
         }
 
         {
-            let mut p_guard = self.active_progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            for (_, p) in p_guard.iter_mut() {
+            let mut p_guard = self
+                .active_progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for p in p_guard.values_mut() {
                 p.status = "paused".to_string();
                 p.speed_bytes_sec = 0;
             }
@@ -507,7 +553,9 @@ impl DownloadManager {
     ) {
         loop {
             let active_count = {
-                let guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let guard = tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.len()
             };
 
@@ -530,12 +578,16 @@ impl DownloadManager {
 
             let (tx, rx) = watch::channel(false);
             {
-                let mut guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut guard = tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.insert(id.clone(), tx);
             }
 
             {
-                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut p_guard = progress
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.insert(
                     id.clone(),
                     ActiveDownloadProgress {
@@ -583,7 +635,9 @@ impl DownloadManager {
         err_msg: Option<&str>,
     ) {
         {
-            let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut p_guard = progress
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(p) = p_guard.get_mut(id) {
                 p.downloaded_bytes = downloaded;
                 p.total_bytes = total;
@@ -749,7 +803,12 @@ impl DownloadManager {
             };
 
         let open_res = if append_mode {
-            OpenOptions::new().create(true).append(true).write(true).open(temp_path).await
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .write(true)
+                .open(temp_path)
+                .await
         } else {
             OpenOptions::new()
                 .create(true)
@@ -882,8 +941,8 @@ impl DownloadManager {
             est_total_bytes = if idx + 1 >= total_segments {
                 downloaded_bytes
             } else {
-                ((downloaded_bytes as f64 / completed_segments) * total_segments as f64)
-                    .round() as u64
+                ((downloaded_bytes as f64 / completed_segments) * total_segments as f64).round()
+                    as u64
             }
             .max(downloaded_bytes);
 
@@ -896,7 +955,9 @@ impl DownloadManager {
 
                 let _ = tokio::fs::write(&seg_state_path, (idx + 1).to_string()).await;
                 {
-                    let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let mut p_guard = progress
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     if let Some(p) = p_guard.get_mut(id) {
                         p.downloaded_bytes = downloaded_bytes;
                         p.total_bytes = est_total_bytes;
@@ -974,13 +1035,7 @@ impl DownloadManager {
 
         let success = if is_hls {
             match Self::run_hls_download(
-                &item,
-                &client,
-                &storage,
-                &progress,
-                &abort_rx,
-                &app,
-                &temp_path,
+                &item, &client, &storage, &progress, &abort_rx, &app, &temp_path,
             )
             .await
             {
@@ -995,52 +1050,309 @@ impl DownloadManager {
             const MAX_RETRIES: u32 = 3;
 
             loop {
-            if *abort_rx.borrow() {
-                {
-                    let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                    if let Some(p) = p_guard.get_mut(&id) {
-                        p.status = "paused".to_string();
-                        p.speed_bytes_sec = 0;
-                        p.downloaded_bytes = existing_bytes;
+                if *abort_rx.borrow() {
+                    {
+                        let mut p_guard = progress
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        if let Some(p) = p_guard.get_mut(&id) {
+                            p.status = "paused".to_string();
+                            p.speed_bytes_sec = 0;
+                            p.downloaded_bytes = existing_bytes;
+                        }
                     }
+                    let _ = storage.update_download_progress(
+                        &id,
+                        existing_bytes,
+                        item.total_bytes,
+                        "paused",
+                        None,
+                    );
+                    let _ = app.emit(
+                        "download://progress",
+                        serde_json::json!({
+                            "id": &id,
+                            "downloaded_bytes": existing_bytes,
+                            "total_bytes": item.total_bytes,
+                            "speed_bytes_sec": 0,
+                            "status": "paused",
+                        }),
+                    );
+                    break false;
                 }
-                let _ = storage.update_download_progress(
-                    &id,
-                    existing_bytes,
-                    item.total_bytes,
-                    "paused",
-                    None,
-                );
-                let _ = app.emit(
-                    "download://progress",
-                    serde_json::json!({
-                        "id": &id,
-                        "downloaded_bytes": existing_bytes,
-                        "total_bytes": item.total_bytes,
-                        "speed_bytes_sec": 0,
-                        "status": "paused",
-                    }),
-                );
-                break false;
-            }
 
-            let mut req = client.get(&item.stream_url);
-            if existing_bytes > 0 {
-                req = req.header("Range", format!("bytes={}-", existing_bytes));
-            }
+                let mut req = client.get(&item.stream_url);
+                if existing_bytes > 0 {
+                    req = req.header("Range", format!("bytes={}-", existing_bytes));
+                }
 
-            match req.send().await {
-                Ok(resp) => {
-                    let status = resp.status();
-                    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+                match req.send().await {
+                    Ok(resp) => {
+                        let status = resp.status();
+                        if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+                            if retry_count < MAX_RETRIES {
+                                retry_count += 1;
+                                tokio::time::sleep(Duration::from_secs(retry_count as u64 * 2))
+                                    .await;
+                                continue;
+                            }
+                            let msg = format!("HTTP error: {}", status);
+                            {
+                                let mut p_guard = progress
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                if let Some(p) = p_guard.get_mut(&id) {
+                                    p.status = "error".to_string();
+                                    p.speed_bytes_sec = 0;
+                                }
+                            }
+                            let _ = storage.update_download_progress(
+                                &id,
+                                existing_bytes,
+                                item.total_bytes,
+                                "error",
+                                Some(&msg),
+                            );
+                            let _ = app.emit(
+                                "download://progress",
+                                serde_json::json!({
+                                    "id": &id,
+                                    "downloaded_bytes": existing_bytes,
+                                    "total_bytes": item.total_bytes,
+                                    "speed_bytes_sec": 0,
+                                    "status": "error",
+                                }),
+                            );
+                            break false;
+                        }
+
+                        // Content length resolution
+                        let content_len = resp.content_length().unwrap_or(0);
+                        let total_bytes = if status == reqwest::StatusCode::PARTIAL_CONTENT {
+                            existing_bytes + content_len
+                        } else {
+                            // Server doesn't support Range, starts from 0
+                            existing_bytes = 0;
+                            content_len
+                        };
+
+                        {
+                            let mut p_guard = progress
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            if let Some(p) = p_guard.get_mut(&id) {
+                                p.total_bytes = total_bytes;
+                                p.downloaded_bytes = existing_bytes;
+                                p.status = "downloading".to_string();
+                            }
+                        }
+
+                        let _ = app.emit(
+                            "download://progress",
+                            serde_json::json!({
+                                "id": &id,
+                                "downloaded_bytes": existing_bytes,
+                                "total_bytes": total_bytes,
+                                "speed_bytes_sec": 0,
+                                "status": "downloading",
+                            }),
+                        );
+
+                        let open_res = OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .write(true)
+                            .open(&temp_path)
+                            .await;
+
+                        let mut writer = match open_res {
+                            Ok(f) => BufWriter::with_capacity(256 * 1024, f),
+                            Err(e) => {
+                                let msg = format!("File open error: {e}");
+                                {
+                                    let mut p_guard = progress
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                    if let Some(p) = p_guard.get_mut(&id) {
+                                        p.status = "error".to_string();
+                                        p.speed_bytes_sec = 0;
+                                    }
+                                }
+                                let _ = storage.update_download_progress(
+                                    &id,
+                                    existing_bytes,
+                                    total_bytes,
+                                    "error",
+                                    Some(&msg),
+                                );
+                                break false;
+                            }
+                        };
+
+                        let mut resp = resp;
+                        let mut speed_calc_time = Instant::now();
+                        let mut bytes_since_calc: u64 = 0;
+                        let mut current_speed: u64;
+                        let mut last_db_save = Instant::now();
+
+                        let mut stream_err = false;
+                        let mut was_paused = false;
+
+                        loop {
+                            // Check if paused or cancelled by user
+                            if *abort_rx.borrow() {
+                                let _ = writer.flush().await;
+                                {
+                                    let mut p_guard = progress
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                    if let Some(p) = p_guard.get_mut(&id) {
+                                        p.status = "paused".to_string();
+                                        p.speed_bytes_sec = 0;
+                                        p.downloaded_bytes = existing_bytes;
+                                    }
+                                }
+                                let _ = storage.update_download_progress(
+                                    &id,
+                                    existing_bytes,
+                                    total_bytes,
+                                    "paused",
+                                    None,
+                                );
+                                let _ = app.emit(
+                                    "download://progress",
+                                    serde_json::json!({
+                                        "id": &id,
+                                        "downloaded_bytes": existing_bytes,
+                                        "total_bytes": total_bytes,
+                                        "speed_bytes_sec": 0,
+                                        "status": "paused",
+                                    }),
+                                );
+                                was_paused = true;
+                                break;
+                            }
+
+                            match resp.chunk().await {
+                                Ok(Some(chunk)) => {
+                                    if let Err(e) = writer.write_all(&chunk).await {
+                                        eprintln!("Download write error: {e}");
+                                        stream_err = true;
+                                        break;
+                                    }
+
+                                    let len = chunk.len() as u64;
+                                    existing_bytes += len;
+                                    bytes_since_calc += len;
+
+                                    // Update speed measurement every 400ms
+                                    let elapsed = speed_calc_time.elapsed();
+                                    if elapsed >= Duration::from_millis(400) {
+                                        current_speed = (bytes_since_calc as f64
+                                            / elapsed.as_secs_f64())
+                                            as u64;
+                                        speed_calc_time = Instant::now();
+                                        bytes_since_calc = 0;
+
+                                        {
+                                            let mut p_guard = progress
+                                                .lock()
+                                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                            if let Some(p) = p_guard.get_mut(&id) {
+                                                p.downloaded_bytes = existing_bytes;
+                                                p.total_bytes = total_bytes;
+                                                p.speed_bytes_sec = current_speed;
+                                                p.status = "downloading".to_string();
+                                            }
+                                        }
+
+                                        let _ = app.emit(
+                                            "download://progress",
+                                            serde_json::json!({
+                                                "id": &id,
+                                                "downloaded_bytes": existing_bytes,
+                                                "total_bytes": total_bytes,
+                                                "speed_bytes_sec": current_speed,
+                                                "status": "downloading",
+                                            }),
+                                        );
+                                    }
+
+                                    // Persist progress to SQLite every 2 seconds
+                                    if last_db_save.elapsed() >= Duration::from_secs(2) {
+                                        last_db_save = Instant::now();
+                                        let _ = storage.update_download_progress(
+                                            &id,
+                                            existing_bytes,
+                                            total_bytes,
+                                            "downloading",
+                                            None,
+                                        );
+                                    }
+                                }
+                                Ok(None) => {
+                                    // End of stream
+                                    break;
+                                }
+                                Err(e) => {
+                                    eprintln!("Download stream chunk error: {e}");
+                                    stream_err = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if let Err(e) = writer.flush().await {
+                            eprintln!("Download flush error: {e}");
+                            if !was_paused {
+                                stream_err = true;
+                            }
+                        }
+
+                        if was_paused {
+                            break false;
+                        }
+
+                        if stream_err {
+                            if retry_count < MAX_RETRIES {
+                                retry_count += 1;
+                                tokio::time::sleep(Duration::from_secs(retry_count as u64 * 2))
+                                    .await;
+                                continue;
+                            }
+                            {
+                                let mut p_guard = progress
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                if let Some(p) = p_guard.get_mut(&id) {
+                                    p.status = "error".to_string();
+                                    p.speed_bytes_sec = 0;
+                                }
+                            }
+                            let _ = storage.update_download_progress(
+                                &id,
+                                existing_bytes,
+                                total_bytes,
+                                "error",
+                                Some("Network dropout"),
+                            );
+                            break false;
+                        }
+
+                        // Completed successfully
+                        break true;
+                    }
+                    Err(e) => {
                         if retry_count < MAX_RETRIES {
                             retry_count += 1;
                             tokio::time::sleep(Duration::from_secs(retry_count as u64 * 2)).await;
                             continue;
                         }
-                        let msg = format!("HTTP error: {}", status);
+                        let msg = format!("Connection error: {e}");
                         {
-                            let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                            let mut p_guard = progress
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
                             if let Some(p) = p_guard.get_mut(&id) {
                                 p.status = "error".to_string();
                                 p.speed_bytes_sec = 0;
@@ -1053,260 +1365,25 @@ impl DownloadManager {
                             "error",
                             Some(&msg),
                         );
-                        let _ = app.emit(
-                            "download://progress",
-                            serde_json::json!({
-                                "id": &id,
-                                "downloaded_bytes": existing_bytes,
-                                "total_bytes": item.total_bytes,
-                                "speed_bytes_sec": 0,
-                                "status": "error",
-                            }),
-                        );
                         break false;
                     }
-
-                    // Content length resolution
-                    let content_len = resp.content_length().unwrap_or(0);
-                    let total_bytes = if status == reqwest::StatusCode::PARTIAL_CONTENT {
-                        existing_bytes + content_len
-                    } else {
-                        // Server doesn't support Range, starts from 0
-                        existing_bytes = 0;
-                        content_len
-                    };
-
-                    {
-                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                        if let Some(p) = p_guard.get_mut(&id) {
-                            p.total_bytes = total_bytes;
-                            p.downloaded_bytes = existing_bytes;
-                            p.status = "downloading".to_string();
-                        }
-                    }
-
-                    let _ = app.emit(
-                        "download://progress",
-                        serde_json::json!({
-                            "id": &id,
-                            "downloaded_bytes": existing_bytes,
-                            "total_bytes": total_bytes,
-                            "speed_bytes_sec": 0,
-                            "status": "downloading",
-                        }),
-                    );
-
-                    let open_res = OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .write(true)
-                        .open(&temp_path)
-                        .await;
-
-                    let mut writer = match open_res {
-                        Ok(f) => BufWriter::with_capacity(256 * 1024, f),
-                        Err(e) => {
-                            let msg = format!("File open error: {e}");
-                            {
-                                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                                if let Some(p) = p_guard.get_mut(&id) {
-                                    p.status = "error".to_string();
-                                    p.speed_bytes_sec = 0;
-                                }
-                            }
-                            let _ = storage.update_download_progress(
-                                &id,
-                                existing_bytes,
-                                total_bytes,
-                                "error",
-                                Some(&msg),
-                            );
-                            break false;
-                        }
-                    };
-
-                    let mut resp = resp;
-                    let mut speed_calc_time = Instant::now();
-                    let mut bytes_since_calc: u64 = 0;
-                    let mut current_speed: u64;
-                    let mut last_db_save = Instant::now();
-
-                    let mut stream_err = false;
-                    let mut was_paused = false;
-
-                    loop {
-                        // Check if paused or cancelled by user
-                        if *abort_rx.borrow() {
-                            let _ = writer.flush().await;
-                            {
-                                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                                if let Some(p) = p_guard.get_mut(&id) {
-                                    p.status = "paused".to_string();
-                                    p.speed_bytes_sec = 0;
-                                    p.downloaded_bytes = existing_bytes;
-                                }
-                            }
-                            let _ = storage.update_download_progress(
-                                &id,
-                                existing_bytes,
-                                total_bytes,
-                                "paused",
-                                None,
-                            );
-                            let _ = app.emit(
-                                "download://progress",
-                                serde_json::json!({
-                                    "id": &id,
-                                    "downloaded_bytes": existing_bytes,
-                                    "total_bytes": total_bytes,
-                                    "speed_bytes_sec": 0,
-                                    "status": "paused",
-                                }),
-                            );
-                            was_paused = true;
-                            break;
-                        }
-
-                        match resp.chunk().await {
-                            Ok(Some(chunk)) => {
-                                if let Err(e) = writer.write_all(&chunk).await {
-                                    eprintln!("Download write error: {e}");
-                                    stream_err = true;
-                                    break;
-                                }
-
-                                let len = chunk.len() as u64;
-                                existing_bytes += len;
-                                bytes_since_calc += len;
-
-                                // Update speed measurement every 400ms
-                                let elapsed = speed_calc_time.elapsed();
-                                if elapsed >= Duration::from_millis(400) {
-                                    current_speed = (bytes_since_calc as f64
-                                        / elapsed.as_secs_f64())
-                                        as u64;
-                                    speed_calc_time = Instant::now();
-                                    bytes_since_calc = 0;
-
-                                    {
-                                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                                        if let Some(p) = p_guard.get_mut(&id) {
-                                            p.downloaded_bytes = existing_bytes;
-                                            p.total_bytes = total_bytes;
-                                            p.speed_bytes_sec = current_speed;
-                                            p.status = "downloading".to_string();
-                                        }
-                                    }
-
-                                    let _ = app.emit(
-                                        "download://progress",
-                                        serde_json::json!({
-                                            "id": &id,
-                                            "downloaded_bytes": existing_bytes,
-                                            "total_bytes": total_bytes,
-                                            "speed_bytes_sec": current_speed,
-                                            "status": "downloading",
-                                        }),
-                                    );
-                                }
-
-                                // Persist progress to SQLite every 2 seconds
-                                if last_db_save.elapsed() >= Duration::from_secs(2) {
-                                    last_db_save = Instant::now();
-                                    let _ = storage.update_download_progress(
-                                        &id,
-                                        existing_bytes,
-                                        total_bytes,
-                                        "downloading",
-                                        None,
-                                    );
-                                }
-                            }
-                            Ok(None) => {
-                                // End of stream
-                                break;
-                            }
-                            Err(e) => {
-                                eprintln!("Download stream chunk error: {e}");
-                                stream_err = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if let Err(e) = writer.flush().await {
-                        eprintln!("Download flush error: {e}");
-                        if !was_paused {
-                            stream_err = true;
-                        }
-                    }
-
-                    if was_paused {
-                        break false;
-                    }
-
-                    if stream_err {
-                        if retry_count < MAX_RETRIES {
-                            retry_count += 1;
-                            tokio::time::sleep(Duration::from_secs(retry_count as u64 * 2)).await;
-                            continue;
-                        }
-                        {
-                            let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                            if let Some(p) = p_guard.get_mut(&id) {
-                                p.status = "error".to_string();
-                                p.speed_bytes_sec = 0;
-                            }
-                        }
-                        let _ = storage.update_download_progress(
-                            &id,
-                            existing_bytes,
-                            total_bytes,
-                            "error",
-                            Some("Network dropout"),
-                        );
-                        break false;
-                    }
-
-                    // Completed successfully
-                    break true;
                 }
-                Err(e) => {
-                    if retry_count < MAX_RETRIES {
-                        retry_count += 1;
-                        tokio::time::sleep(Duration::from_secs(retry_count as u64 * 2)).await;
-                        continue;
-                    }
-                    let msg = format!("Connection error: {e}");
-                    {
-                        let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                        if let Some(p) = p_guard.get_mut(&id) {
-                            p.status = "error".to_string();
-                            p.speed_bytes_sec = 0;
-                        }
-                    }
-                    let _ = storage.update_download_progress(
-                        &id,
-                        existing_bytes,
-                        item.total_bytes,
-                        "error",
-                        Some(&msg),
-                    );
-                    break false;
-                }
-            }
             }
         };
 
         // Always remove token on task exit
         {
-            let mut guard = tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.remove(&id);
         }
 
         if success {
             {
-                let mut p_guard = progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut p_guard = progress
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 p_guard.remove(&id);
             }
 
@@ -1397,7 +1474,10 @@ impl DownloadManager {
                         (Some(s), Some(e)) => format!(" S{:02}E{:02}", s, e),
                         _ => String::new(),
                     };
-                    let body = format!("🎬 {}{} успішно завантажено в офлайн-бібліотеку!", title, ep_str);
+                    let body = format!(
+                        "🎬 {}{} успішно завантажено в офлайн-бібліотеку!",
+                        title, ep_str
+                    );
                     let _ = std::process::Command::new("notify-send")
                         .arg("-a")
                         .arg("UDX Cinema")
@@ -1465,7 +1545,9 @@ mod tests {
             completed_at: None,
             speed_bytes_sec: None,
         };
-        storage.add_or_update_download(&item).expect("insert download");
+        storage
+            .add_or_update_download(&item)
+            .expect("insert download");
 
         assert_eq!(
             DownloadManager::resolve_paused_bytes(&storage, "dl-1", Some((6_000_000, 10_000_000))),
@@ -1495,12 +1577,18 @@ https://s30.hdvbua.pro/media2/720/index.m3u8
 ";
         let variants = parse_hls_master_variants(master, &base);
         assert_eq!(variants.len(), 3);
-        assert_eq!(variants[2].url, "https://s30.hdvbua.pro/media2/hls/480/index.m3u8");
+        assert_eq!(
+            variants[2].url,
+            "https://s30.hdvbua.pro/media2/hls/480/index.m3u8"
+        );
 
         // Widescreen 1920x796 matches "1080p"
         let picked_1080 = select_hls_variant(&variants, "1080p").unwrap();
         assert_eq!(picked_1080.width, 1920);
-        assert_eq!(picked_1080.url, "https://s30.hdvbua.pro/media2/1080/index.m3u8");
+        assert_eq!(
+            picked_1080.url,
+            "https://s30.hdvbua.pro/media2/1080/index.m3u8"
+        );
 
         // "720p" picks 1280x530
         let picked_720 = select_hls_variant(&variants, "720p").unwrap();

@@ -1,8 +1,8 @@
-use std::sync::Arc;
 use rdx_lib::client::{HttpClient, PersistentCookieStore};
 use rdx_lib::mirror::MirrorManager;
 use rdx_lib::parser::RezkaParser;
 use rdx_lib::storage::Storage;
+use std::sync::Arc;
 
 #[tokio::test]
 async fn test_live_mirror_and_catalog() {
@@ -19,7 +19,10 @@ async fn test_live_mirror_and_catalog() {
         .await
         .expect("fetch catalog");
 
-    println!("Successfully parsed {} items from live catalog!", catalog.len());
+    println!(
+        "Successfully parsed {} items from live catalog!",
+        catalog.len()
+    );
     assert!(!catalog.is_empty(), "Expected at least 1 catalog item");
 
     let first = &catalog[0];
@@ -52,7 +55,9 @@ async fn test_dexter_and_spiderman_probe() {
 
     // 1. ensure_host_resolved
     let t0 = Instant::now();
-    let host = mirror_url.trim_start_matches("https://").trim_start_matches("http://");
+    let host = mirror_url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
     client.ensure_host_resolved(host).await;
     let d_dns = t0.elapsed();
     println!("=== PROBE TIMINGS ===");
@@ -63,8 +68,9 @@ async fn test_dexter_and_spiderman_probe() {
     let dexter_details = RezkaParser::get_media_details(
         &client,
         "https://rezka.ag/series/thriller/1743-dekster-2006-latest.html",
-        "https://rezka.ag"
-    ).await;
+        "https://rezka.ag",
+    )
+    .await;
     println!("Dexter get_media_details took: {:?}", t_details.elapsed());
     if let Err(ref e) = dexter_details {
         println!("Dexter details error: {:?}", e);
@@ -73,13 +79,8 @@ async fn test_dexter_and_spiderman_probe() {
 
     // 3. Dexter episodes
     let t_episodes = Instant::now();
-    let _dexter_episodes = RezkaParser::get_episodes(
-        &client,
-        mirror_url,
-        "1743",
-        "359",
-        &dexter_details.url
-    ).await;
+    let _dexter_episodes =
+        RezkaParser::get_episodes(&client, mirror_url, "1743", "359", &dexter_details.url).await;
     println!("Dexter get_episodes took: {:?}", t_episodes.elapsed());
 
     // 4. Dexter stream S1E3 translator 359
@@ -92,14 +93,18 @@ async fn test_dexter_and_spiderman_probe() {
         Some(1),
         Some(3),
         true,
-        &dexter_details.url
-    ).await;
+        &dexter_details.url,
+    )
+    .await;
     println!("Dexter get_stream took: {:?}", t_stream.elapsed());
     match dexter_stream {
         Ok(s) => {
             println!("Dexter stream qualities count: {}", s.qualities.len());
             for q in &s.qualities {
-                println!("  Dexter Quality {}: mp4={:?}, hls={:?}", q.label, q.mp4_url, q.hls_url);
+                println!(
+                    "  Dexter Quality {}: mp4={:?}, hls={:?}",
+                    q.label, q.mp4_url, q.hls_url
+                );
             }
         }
         Err(e) => println!("Dexter stream ERROR: {:?}", e),
@@ -110,9 +115,13 @@ async fn test_dexter_and_spiderman_probe() {
     let sm_details = RezkaParser::get_media_details(
         &client,
         "https://rezka.ag/films/fiction/87789-chelovek-pauk-novyy-den-2026-latest.html",
-        "https://rezka.ag"
-    ).await;
-    println!("Spider-Man get_media_details took: {:?}", t_sm_details.elapsed());
+        "https://rezka.ag",
+    )
+    .await;
+    println!(
+        "Spider-Man get_media_details took: {:?}",
+        t_sm_details.elapsed()
+    );
     let sm_details = sm_details.expect("sm details");
 
     let t_sm_stream = Instant::now();
@@ -124,19 +133,20 @@ async fn test_dexter_and_spiderman_probe() {
         None,
         None,
         false,
-        &sm_details.url
-    ).await;
+        &sm_details.url,
+    )
+    .await;
     println!("Spider-Man get_stream took: {:?}", t_sm_stream.elapsed());
     match sm_stream {
         Ok(s) => {
             println!("Spider-Man stream qualities count: {}", s.qualities.len());
             for q in &s.qualities {
-                println!("  Spider-Man Quality {}: mp4={:?}, hls={:?}", q.label, q.mp4_url, q.hls_url);
+                println!(
+                    "  Spider-Man Quality {}: mp4={:?}, hls={:?}",
+                    q.label, q.mp4_url, q.hls_url
+                );
             }
         }
         Err(e) => println!("Spider-Man stream ERROR: {:?}", e),
     }
 }
-
-
-

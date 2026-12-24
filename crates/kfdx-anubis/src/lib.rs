@@ -1,5 +1,5 @@
-use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnubisChallengeRules {
@@ -45,7 +45,7 @@ fn has_leading_hex_zeros(bytes: &[u8], difficulty: usize) -> bool {
             return false;
         }
     }
-    if difficulty % 2 != 0 {
+    if !difficulty.is_multiple_of(2) {
         if let Some(&b) = bytes.get(full_bytes) {
             if (b >> 4) != 0 {
                 return false;
@@ -82,7 +82,11 @@ impl AnubisSolver {
     /// supported. Anubis' `"slow"` variant uses a different, memory-hard
     /// construction, so attempting it would only burn CPU without ever passing.
     pub fn is_algorithm_supported(challenge: &AnubisChallengePayload) -> bool {
-        match challenge.rules.as_ref().and_then(|r| r.algorithm.as_deref()) {
+        match challenge
+            .rules
+            .as_ref()
+            .and_then(|r| r.algorithm.as_deref())
+        {
             None => true,
             Some(algorithm) => algorithm.trim().eq_ignore_ascii_case("fast"),
         }
@@ -106,10 +110,8 @@ impl AnubisSolver {
     pub fn extract_challenge(html: &str) -> Option<AnubisChallengePayload> {
         let marker = if let Some(idx) = html.find("id=\"anubis_challenge\"") {
             idx
-        } else if let Some(idx) = html.find("id='anubis_challenge'") {
-            idx
         } else {
-            return None;
+            html.find("id='anubis_challenge'")?
         };
 
         // Find the closing '>' of the <script ...> tag
@@ -157,7 +159,10 @@ impl AnubisSolver {
         if !Self::is_algorithm_supported(challenge) {
             eprintln!(
                 "[RDX Anubis] unsupported PoW algorithm {:?}; refusing to solve",
-                challenge.rules.as_ref().and_then(|r| r.algorithm.as_deref())
+                challenge
+                    .rules
+                    .as_ref()
+                    .and_then(|r| r.algorithm.as_deref())
             );
             return AnubisSolution {
                 challenge_id: challenge.challenge.id.clone(),
@@ -275,7 +280,8 @@ mod tests {
         assert_eq!(challenge1.challenge.id, "1");
 
         let single_quote_html = r#"<script type='application/json' id='anubis_challenge'>{"challenge":{"id":"2","randomData":"xyz"}}</script>"#;
-        let challenge2 = AnubisSolver::extract_challenge(single_quote_html).expect("extract single quote");
+        let challenge2 =
+            AnubisSolver::extract_challenge(single_quote_html).expect("extract single quote");
         assert_eq!(challenge2.challenge.id, "2");
     }
 
@@ -292,7 +298,10 @@ mod tests {
 
     #[test]
     fn test_effective_difficulty_is_clamped() {
-        assert_eq!(AnubisSolver::effective_difficulty(&challenge_with_difficulty(None)), 2);
+        assert_eq!(
+            AnubisSolver::effective_difficulty(&challenge_with_difficulty(None)),
+            2
+        );
         assert_eq!(
             AnubisSolver::effective_difficulty(&challenge_with_difficulty(Some(3))),
             3
@@ -318,16 +327,22 @@ mod tests {
     fn test_solve_respects_attempt_budget() {
         // Difficulty 6 with a tiny budget must give up instead of hanging.
         let challenge = challenge_with_difficulty(Some(6));
-        let solution = AnubisSolver::solve_with_limits(&challenge, AnubisSolver::MAX_DIFFICULTY, 64);
+        let solution =
+            AnubisSolver::solve_with_limits(&challenge, AnubisSolver::MAX_DIFFICULTY, 64);
         assert!(!solution.solved);
-        assert!(solution.nonce <= 65, "nonce {} exceeded budget", solution.nonce);
+        assert!(
+            solution.nonce <= 65,
+            "nonce {} exceeded budget",
+            solution.nonce
+        );
         assert!(!solution.response_hash.is_empty());
     }
 
     #[test]
     fn test_solve_budget_still_finds_easy_solution() {
         let challenge = challenge_with_difficulty(Some(2));
-        let solution = AnubisSolver::solve_with_limits(&challenge, AnubisSolver::MAX_DIFFICULTY, 10_000);
+        let solution =
+            AnubisSolver::solve_with_limits(&challenge, AnubisSolver::MAX_DIFFICULTY, 10_000);
         assert!(solution.solved);
         assert!(solution.response_hash.starts_with("00"));
     }
@@ -342,7 +357,10 @@ mod tests {
 
         assert!(!AnubisSolver::is_algorithm_supported(&challenge));
         let solution = AnubisSolver::solve(&challenge);
-        assert!(!solution.solved, "slow Anubis variant must not be attempted");
+        assert!(
+            !solution.solved,
+            "slow Anubis variant must not be attempted"
+        );
         assert_eq!(solution.nonce, 0);
         assert!(solution.response_hash.is_empty());
         assert_eq!(solution.challenge_id, "cap-test");
@@ -370,12 +388,24 @@ mod tests {
 
     #[test]
     fn test_elapsed_ms_is_clamped() {
-        assert_eq!(AnubisSolver::clamp_elapsed_ms(0), AnubisSolver::MIN_ELAPSED_MS);
-        assert_eq!(AnubisSolver::clamp_elapsed_ms(99), AnubisSolver::MIN_ELAPSED_MS);
+        assert_eq!(
+            AnubisSolver::clamp_elapsed_ms(0),
+            AnubisSolver::MIN_ELAPSED_MS
+        );
+        assert_eq!(
+            AnubisSolver::clamp_elapsed_ms(99),
+            AnubisSolver::MIN_ELAPSED_MS
+        );
         assert_eq!(AnubisSolver::clamp_elapsed_ms(100), 100);
         assert_eq!(AnubisSolver::clamp_elapsed_ms(12_345), 12_345);
-        assert_eq!(AnubisSolver::clamp_elapsed_ms(30_000), AnubisSolver::MAX_ELAPSED_MS);
-        assert_eq!(AnubisSolver::clamp_elapsed_ms(60_000), AnubisSolver::MAX_ELAPSED_MS);
+        assert_eq!(
+            AnubisSolver::clamp_elapsed_ms(30_000),
+            AnubisSolver::MAX_ELAPSED_MS
+        );
+        assert_eq!(
+            AnubisSolver::clamp_elapsed_ms(60_000),
+            AnubisSolver::MAX_ELAPSED_MS
+        );
 
         // The solver output is already clamped, so the pass-challenge URL never
         // carries a suspicious value.

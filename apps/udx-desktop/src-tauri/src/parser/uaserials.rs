@@ -13,30 +13,47 @@ use crate::parser::models::{
 
 pub const UASERIALS_BASE: &str = "https://uaserials.com";
 
-static SHORT_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short-item").unwrap());
-static SHORT_IMG_A_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.short-img").unwrap());
+static SHORT_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short-item").unwrap());
+static SHORT_IMG_A_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a.short-img").unwrap());
 static IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img").unwrap());
 static TH_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".th-title").unwrap());
-static TH_ONAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".th-title-oname").unwrap());
-static LABEL_1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short-label-level-1").unwrap());
-static LABEL_2_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short-label-level-2").unwrap());
+static TH_ONAME_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".th-title-oname").unwrap());
+static LABEL_1_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short-label-level-1").unwrap());
+static LABEL_2_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short-label-level-2").unwrap());
 
-static SEARCH_CARD_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.uas-card").unwrap());
-static SEARCH_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img.uas-card__img").unwrap());
-static SEARCH_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".uas-card__title").unwrap());
-static SEARCH_ORIG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".uas-card__orig").unwrap());
-static SEARCH_YEAR_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".uas-card__year").unwrap());
-static SEARCH_RATING_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".uas-card__rating").unwrap());
+static SEARCH_CARD_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a.uas-card").unwrap());
+static SEARCH_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("img.uas-card__img").unwrap());
+static SEARCH_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".uas-card__title").unwrap());
+static SEARCH_ORIG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".uas-card__orig").unwrap());
+static SEARCH_YEAR_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".uas-card__year").unwrap());
+static SEARCH_RATING_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".uas-card__rating").unwrap());
 
 static ONAME_UA_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".oname_ua").unwrap());
-static H1_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1.short-title, h1").unwrap());
+static H1_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("h1.short-title, h1").unwrap());
 static ONAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".oname").unwrap());
-static FPOSTER_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img#fposter, .fimg img").unwrap());
-static FTEXT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".ftext.full-text, .full-text").unwrap());
-static IMDB_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short-rate-imdb span").unwrap());
-static SHORT_LIST_LI_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("ul.short-list > li").unwrap());
+static FPOSTER_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("img#fposter, .fimg img").unwrap());
+static FTEXT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".ftext.full-text, .full-text").unwrap());
+static IMDB_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short-rate-imdb span").unwrap());
+static SHORT_LIST_LI_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("ul.short-list > li").unwrap());
 static SPAN_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("span").unwrap());
-static PLAYER_CONTROL_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("player-control").unwrap());
+static PLAYER_CONTROL_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("player-control").unwrap());
 
 static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-").unwrap());
 static SLUG_YEAR_RE: LazyLock<Regex> =
@@ -47,8 +64,9 @@ static TORTUGA_FILE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\bfile\s*:\s*"([^"]+)""#).unwrap());
 static TORTUGA_SUB_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\bsubtitle\s*:\s*"([^"]+)""#).unwrap());
-static DUB_ENTRY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\{([^}]+)\}(https?://[^(\s;]+)(?:\(subtitle:([^)]*)\))?").unwrap());
+static DUB_ENTRY_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\{([^}]+)\}(https?://[^(\s;]+)(?:\(subtitle:([^)]*)\))?").unwrap()
+});
 static SUB_TRACK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:\[([^\]]*)\])?(https?://[^\s,]+)").unwrap());
 static NUM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").unwrap());
@@ -294,9 +312,11 @@ impl UaserialsParser {
                 .select(&IMG_SEL)
                 .next()
                 .and_then(|img| {
-                    img.value()
-                        .attr("data-src")
-                        .or_else(|| img.value().attr("src").filter(|s| !s.contains("default.png")))
+                    img.value().attr("data-src").or_else(|| {
+                        img.value()
+                            .attr("src")
+                            .filter(|s| !s.contains("default.png"))
+                    })
                 })
                 .map(|s| Self::normalize_url(s, base))
                 .unwrap_or_default();
@@ -352,7 +372,8 @@ impl UaserialsParser {
                 (None, None) => None,
             };
 
-            let entity_type = if default_type == "Аніме" || default_type == "Мультфільм" {
+            let entity_type = if default_type == "Аніме" || default_type == "Мультфільм"
+            {
                 default_type.to_string()
             } else if series_info.is_some() || SERIES_SLUG_RE.is_match(&url) {
                 "Серіал".to_string()
@@ -404,9 +425,11 @@ impl UaserialsParser {
                 .select(&SEARCH_IMG_SEL)
                 .next()
                 .and_then(|img| {
-                    img.value()
-                        .attr("data-src")
-                        .or_else(|| img.value().attr("src").filter(|s| !s.contains("default.png")))
+                    img.value().attr("data-src").or_else(|| {
+                        img.value()
+                            .attr("src")
+                            .filter(|s| !s.contains("default.png"))
+                    })
                 })
                 .map(|s| Self::normalize_url(s, base))
                 .unwrap_or_default();
@@ -495,8 +518,10 @@ impl UaserialsParser {
         // For the combined "cartoons" tab without an explicit sub-filter, fetch both
         // animated movies (/fcartoon/) and animated series (/cartoons/) and interleave them.
         if category == "cartoons" && genre.is_none() {
-            let movies_url = Self::build_catalog_url(base, "cartoons", Some("cartoon_films"), filter, page);
-            let series_url = Self::build_catalog_url(base, "cartoons", Some("cartoon_series"), filter, page);
+            let movies_url =
+                Self::build_catalog_url(base, "cartoons", Some("cartoon_films"), filter, page);
+            let series_url =
+                Self::build_catalog_url(base, "cartoons", Some("cartoon_series"), filter, page);
             let (m_res, s_res) = tokio::join!(
                 client.get_html(&movies_url, Some(base)),
                 client.get_html(&series_url, Some(base)),
@@ -542,7 +567,10 @@ impl UaserialsParser {
     ) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
         let encoded = urlencoding::encode(query.trim());
-        let url = format!("{}/index.php?do=search&subaction=search&story={}", base, encoded);
+        let url = format!(
+            "{}/index.php?do=search&subaction=search&story={}",
+            base, encoded
+        );
         let html = client
             .get_html(&url, Some(base))
             .await
@@ -663,7 +691,10 @@ impl UaserialsParser {
                     let mut matched_any = false;
                     for cap in DUB_ENTRY_RE.captures_iter(&ep_node.file) {
                         matched_any = true;
-                        let raw_dub = cap.get(1).map(|m| m.as_str().trim()).unwrap_or("Українська");
+                        let raw_dub = cap
+                            .get(1)
+                            .map(|m| m.as_str().trim())
+                            .unwrap_or("Українська");
                         let hls_url = cap
                             .get(2)
                             .map(|m| m.as_str().trim().to_string())
@@ -749,14 +780,15 @@ impl UaserialsParser {
                 }
             }
 
-            let default_stream = if let (Some(t), Some(ep)) = (translators.first(), episodes.first()) {
-                streams_map
-                    .get(&format!("{}|{}|{}", t.id, ep.season_id, ep.episode_id))
-                    .cloned()
-                    .or_else(|| streams_map.values().next().cloned())
-            } else {
-                streams_map.values().next().cloned()
-            };
+            let default_stream =
+                if let (Some(t), Some(ep)) = (translators.first(), episodes.first()) {
+                    streams_map
+                        .get(&format!("{}|{}|{}", t.id, ep.season_id, ep.episode_id))
+                        .cloned()
+                        .or_else(|| streams_map.values().next().cloned())
+                } else {
+                    streams_map.values().next().cloned()
+                };
 
             return Some((translators, seasons, episodes, streams_map, default_stream));
         }
@@ -765,7 +797,10 @@ impl UaserialsParser {
         let mut matched_any = false;
         for cap in DUB_ENTRY_RE.captures_iter(trimmed) {
             matched_any = true;
-            let raw_dub = cap.get(1).map(|m| m.as_str().trim()).unwrap_or("Українська");
+            let raw_dub = cap
+                .get(1)
+                .map(|m| m.as_str().trim())
+                .unwrap_or("Українська");
             let hls_url = cap
                 .get(2)
                 .map(|m| m.as_str().trim().to_string())
@@ -901,7 +936,11 @@ impl UaserialsParser {
             let poster = doc
                 .select(&FPOSTER_SEL)
                 .next()
-                .and_then(|img| img.value().attr("src").or_else(|| img.value().attr("data-src")))
+                .and_then(|img| {
+                    img.value()
+                        .attr("src")
+                        .or_else(|| img.value().attr("data-src"))
+                })
                 .map(|s| Self::normalize_url(s, UASERIALS_BASE))
                 .unwrap_or_default();
 
@@ -924,12 +963,16 @@ impl UaserialsParser {
                 let label = li
                     .select(&SPAN_SEL)
                     .next()
-                    .map(|s| s.text().collect::<String>().trim().trim_end_matches(':').to_string())
+                    .map(|s| {
+                        s.text()
+                            .collect::<String>()
+                            .trim()
+                            .trim_end_matches(':')
+                            .to_string()
+                    })
                     .unwrap_or_default();
                 let low_label = label.to_lowercase();
-                if label.is_empty()
-                    || low_label.contains("списки")
-                    || low_label.contains("добірки")
+                if label.is_empty() || low_label.contains("списки") || low_label.contains("добірки")
                 {
                     continue;
                 }
@@ -964,7 +1007,8 @@ impl UaserialsParser {
                             if let Ok(tabs) = serde_json::from_str::<Vec<PlayerTab>>(&decrypted) {
                                 for tab in tabs {
                                     let low_name = tab.tab_name.to_lowercase();
-                                    if low_name.contains("трейлер") || low_name.contains("trailer") {
+                                    if low_name.contains("трейлер") || low_name.contains("trailer")
+                                    {
                                         continue;
                                     }
                                     if !tab.url.trim().is_empty() {
@@ -975,7 +1019,8 @@ impl UaserialsParser {
                                     }
                                     for ep in tab.episodes {
                                         let low_ep = ep.title.to_lowercase();
-                                        if low_ep.contains("трейлер") || low_ep.contains("trailer") {
+                                        if low_ep.contains("трейлер") || low_ep.contains("trailer")
+                                        {
                                             continue;
                                         }
                                         if !ep.url.trim().is_empty() {
@@ -983,7 +1028,11 @@ impl UaserialsParser {
                                             if seen_urls.insert(norm.clone()) {
                                                 let dub = {
                                                     let t = ep.title.trim();
-                                                    if t.is_empty() { None } else { Some(t.to_string()) }
+                                                    if t.is_empty() {
+                                                        None
+                                                    } else {
+                                                        Some(t.to_string())
+                                                    }
                                                 };
                                                 embed_targets.push((dub, norm));
                                             }
@@ -1178,7 +1227,10 @@ mod tests {
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].id, "uas_12865");
         assert_eq!(cards[0].entity_type, "Серіал");
-        assert_eq!(cards[0].series_info.as_deref(), Some("1 сезон, 4 серії з 8"));
+        assert_eq!(
+            cards[0].series_info.as_deref(),
+            Some("1 сезон, 4 серії з 8")
+        );
         assert_eq!(cards[0].misc_info, "Twelve");
 
         let search_html = r#"
@@ -1218,7 +1270,10 @@ mod tests {
             "{}==",
             base64::engine::general_purpose::STANDARD.encode(&raw)
         );
-        let html = format!(r#"new TortugaCore({{id:"x",file:"{}",skin:"uaserials"}});"#, encoded);
+        let html = format!(
+            r#"new TortugaCore({{id:"x",file:"{}",skin:"uaserials"}});"#,
+            encoded
+        );
 
         let (trs, seas, eps, map, def) =
             UaserialsParser::parse_tortuga_embed(&html, None).expect("parse tortuga");
@@ -1228,7 +1283,10 @@ mod tests {
         assert_eq!(seas.len(), 1);
         assert_eq!(eps.len(), 1);
         let s0 = map.get("uas:0|1|1").expect("first dub stream");
-        assert_eq!(s0.qualities[0].hls_url.as_deref(), Some("https://cdn.example.com/a.m3u8"));
+        assert_eq!(
+            s0.qualities[0].hls_url.as_deref(),
+            Some("https://cdn.example.com/a.m3u8")
+        );
         assert_eq!(s0.subtitles.len(), 1);
         assert_eq!(s0.subtitles[0].url, "https://cdn.example.com/a.vtt");
         assert!(def.is_some());
@@ -1237,16 +1295,17 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_uaserials_end_to_end() {
-        use std::sync::Arc;
         use crate::client::PersistentCookieStore;
+        use std::sync::Arc;
 
         let store = Arc::new(PersistentCookieStore::in_memory());
         let client = HttpClient::new(store, None).expect("http client");
 
         // 1. Catalog + Genre + IMDb filter
-        let films = UaserialsParser::get_catalog(&client, UASERIALS_BASE, "films", None, None, None)
-            .await
-            .expect("films catalog");
+        let films =
+            UaserialsParser::get_catalog(&client, UASERIALS_BASE, "films", None, None, None)
+                .await
+                .expect("films catalog");
         assert!(!films.is_empty(), "films catalog should not be empty");
 
         let horror = UaserialsParser::get_catalog(
@@ -1274,7 +1333,10 @@ mod tests {
         )
         .await
         .expect("Dune details");
-        assert!(!film_det.translators.is_empty(), "film should have translator");
+        assert!(
+            !film_det.translators.is_empty(),
+            "film should have translator"
+        );
         let hls = film_det
             .initial_streams
             .as_ref()
@@ -1291,9 +1353,16 @@ mod tests {
         )
         .await
         .expect("Stranger Things details");
-        assert!(ser_det.seasons.len() >= 4, "expected >= 4 seasons, got {}", ser_det.seasons.len());
+        assert!(
+            ser_det.seasons.len() >= 4,
+            "expected >= 4 seasons, got {}",
+            ser_det.seasons.len()
+        );
         assert!(!ser_det.episodes.is_empty(), "series should have episodes");
-        assert!(ser_det.translators.len() >= 2, "series should have >= 2 dubs");
+        assert!(
+            ser_det.translators.len() >= 2,
+            "series should have >= 2 dubs"
+        );
         assert!(ser_streams.len() > 10, "expected many episode streams");
         println!(
             "[LIVE UASERIALS] films={}, horror={}, search={}, dune_hls={}, st_seasons={}, st_streams={}",

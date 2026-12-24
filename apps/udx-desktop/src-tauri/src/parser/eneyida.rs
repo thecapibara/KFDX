@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-use std::sync::LazyLock;
 use regex::Regex;
 use scraper::{Html, Selector};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use crate::client::HttpClient;
 use crate::parser::models::{
@@ -12,27 +12,40 @@ use crate::parser::playerjs::parse_playerjs_html;
 
 pub const ENEYIDA_BASE: &str = "https://eneyida.tv";
 
-static SHORT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article.short, div.short").unwrap());
-static SHORT_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.short_title, .short_title a, .short_title").unwrap());
-static SHORT_SUBTITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_subtitle").unwrap());
-static SHORT_META_BOTTOM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".metaBottom").unwrap());
-static SHORT_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".short_img img, img").unwrap());
+static SHORT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("article.short, div.short").unwrap());
+static SHORT_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a.short_title, .short_title a, .short_title").unwrap());
+static SHORT_SUBTITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short_subtitle").unwrap());
+static SHORT_META_BOTTOM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".metaBottom").unwrap());
+static SHORT_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".short_img img, img").unwrap());
 static H1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1").unwrap());
-static META_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
-static FULL_DESC_P_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#full_content-desc p, .full_content-desc p").unwrap());
-static FULL_SUBTITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".full_header-subtitle").unwrap());
-static FULL_IMDB_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".r_imdb span, .r_imdb").unwrap());
-static FULL_BG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".full_header__bg-img").unwrap());
-static FULL_INFO_LI_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#full_info li").unwrap());
+static META_DESC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
+static FULL_DESC_P_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("#full_content-desc p, .full_content-desc p").unwrap());
+static FULL_SUBTITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".full_header-subtitle").unwrap());
+static FULL_IMDB_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".r_imdb span, .r_imdb").unwrap());
+static FULL_BG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".full_header__bg-img").unwrap());
+static FULL_INFO_LI_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("#full_info li").unwrap());
 static FULL_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse(".full_content-poster img, .full_img img, .fposter img, .poster img").unwrap()
 });
-static OG_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
+static OG_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
 static IFRAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("iframe[src]").unwrap());
 static SPAN_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("span").unwrap());
 static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-[^/]+\.html").unwrap());
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
-static BG_URL_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"url\(['"]?([^'")]+)['"]?\)"#).unwrap());
+static BG_URL_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"url\(['"]?([^'")]+)['"]?\)"#).unwrap());
 
 pub struct EneyidaParser;
 
@@ -44,7 +57,11 @@ impl EneyidaParser {
         } else if trimmed.starts_with("//") {
             format!("https:{}", trimmed)
         } else {
-            format!("{}/{}", base_url.trim_end_matches('/'), trimmed.trim_start_matches('/'))
+            format!(
+                "{}/{}",
+                base_url.trim_end_matches('/'),
+                trimmed.trim_start_matches('/')
+            )
         }
     }
 
@@ -78,7 +95,11 @@ impl EneyidaParser {
             let poster = el
                 .select(&SHORT_IMG_SEL)
                 .next()
-                .and_then(|img| img.value().attr("data-src").or_else(|| img.value().attr("src")))
+                .and_then(|img| {
+                    img.value()
+                        .attr("data-src")
+                        .or_else(|| img.value().attr("src"))
+                })
                 .map(|s| Self::normalize_url(s, base_url))
                 .unwrap_or_default();
 
@@ -100,13 +121,20 @@ impl EneyidaParser {
             let series_info = el
                 .select(&SHORT_META_BOTTOM_SEL)
                 .next()
-                .map(|m| m.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+                .map(|m| {
+                    m.text()
+                        .collect::<String>()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
                 .filter(|s| {
                     let low = s.to_lowercase();
                     !s.is_empty() && (low.contains("сезон") || low.contains("сері"))
                 });
 
-            let entity_type = if default_type == "Аніме" || default_type == "Мультфільм" {
+            let entity_type = if default_type == "Аніме" || default_type == "Мультфільм"
+            {
                 default_type.to_string()
             } else if series_info.is_some() {
                 "Серіал".to_string()
@@ -240,11 +268,18 @@ impl EneyidaParser {
             _ => "Фільм",
         };
         let url = Self::build_catalog_url(base, category, genre, filter, page, year_from, year_to);
-        let html = client.get_html(&url, None).await.map_err(|e| e.to_string())?;
+        let html = client
+            .get_html(&url, None)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(Self::parse_cards(&html, base, default_type))
     }
 
-    pub async fn search_media(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<MediaCard>, String> {
+    pub async fn search_media(
+        client: &HttpClient,
+        base_url: &str,
+        query: &str,
+    ) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
         let url = format!("{}/index.php?do=search", base);
         let mut form = HashMap::new();
@@ -259,7 +294,11 @@ impl EneyidaParser {
         Ok(Self::parse_cards(&html, base, "Фільм"))
     }
 
-    pub async fn search_autocomplete(client: &HttpClient, base_url: &str, query: &str) -> Result<Vec<SearchItem>, String> {
+    pub async fn search_autocomplete(
+        client: &HttpClient,
+        base_url: &str,
+        query: &str,
+    ) -> Result<Vec<SearchItem>, String> {
         let cards = Self::search_media(client, base_url, query).await?;
         Ok(cards
             .into_iter()
@@ -367,20 +406,36 @@ impl EneyidaParser {
             .select(&FULL_IMDB_SEL)
             .next()
             .map(|el| el.text().collect::<String>().trim().to_string())
-            .filter(|s| s.parse::<f32>().map(|v| v > 0.0).unwrap_or_else(|_| s.chars().any(|c| c.is_ascii_digit())));
+            .filter(|s| {
+                s.parse::<f32>()
+                    .map(|v| v > 0.0)
+                    .unwrap_or_else(|_| s.chars().any(|c| c.is_ascii_digit()))
+            });
 
         let mut info_table: Vec<(String, String)> = Vec::new();
         let mut orig_title = doc
             .select(&FULL_SUBTITLE_SEL)
             .next()
-            .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|el| {
+                el.text()
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
             .filter(|s| !s.is_empty());
 
         for li in doc.select(&FULL_INFO_LI_SEL) {
             let label = li
                 .select(&SPAN_SEL)
                 .next()
-                .map(|s| s.text().collect::<String>().trim().trim_end_matches(':').to_string())
+                .map(|s| {
+                    s.text()
+                        .collect::<String>()
+                        .trim()
+                        .trim_end_matches(':')
+                        .to_string()
+                })
                 .unwrap_or_default();
             let full_li = li.text().collect::<String>();
             let val = full_li
@@ -410,7 +465,11 @@ impl EneyidaParser {
                 if low.contains("youtube") || low.contains("youtu.be") {
                     continue;
                 }
-                if low.contains("hdvbua") || low.contains("ashdi") || low.contains("tortuga") || low.contains("/embed/") {
+                if low.contains("hdvbua")
+                    || low.contains("ashdi")
+                    || low.contains("tortuga")
+                    || low.contains("/embed/")
+                {
                     player_url = Some(Self::normalize_url(src, base));
                     break;
                 }
@@ -435,7 +494,10 @@ impl EneyidaParser {
         item_url: &str,
     ) -> Result<(MediaDetails, HashMap<String, StreamData>), String> {
         let base = ENEYIDA_BASE;
-        let html = client.get_html(item_url, Some(base)).await.map_err(|e| e.to_string())?;
+        let html = client
+            .get_html(item_url, Some(base))
+            .await
+            .map_err(|e| e.to_string())?;
 
         let (
             title,
@@ -457,7 +519,8 @@ impl EneyidaParser {
 
         if let Some(p_url) = player_url {
             if let Ok(p_html) = client.get_html(&p_url, Some(item_url)).await {
-                if let Some(parsed) = parse_playerjs_html(&p_html, "eneyida", "Українська") {
+                if let Some(parsed) = parse_playerjs_html(&p_html, "eneyida", "Українська")
+                {
                     translators = parsed.translators;
                     seasons = parsed.seasons;
                     episodes = parsed.episodes;
@@ -517,7 +580,10 @@ mod tests {
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].id, "en-10188");
         assert_eq!(cards[0].title, "Випробування вогнем / Серця у вогні");
-        assert_eq!(cards[0].poster, "https://eneyida.tv/uploads/posts/2026-08/images.webp");
+        assert_eq!(
+            cards[0].poster,
+            "https://eneyida.tv/uploads/posts/2026-08/images.webp"
+        );
         assert_eq!(cards[0].entity_type, "Фільм");
         assert_eq!(cards[0].series_info, None);
         assert_eq!(cards[0].misc_info, "2026 • Hearts on Fire");
@@ -586,15 +652,27 @@ mod tests {
         </html>
         "##;
 
-        let (title, desc, poster, high_res_poster, imdb_rating, info_table, orig_title, _related, player_url) =
-            EneyidaParser::parse_detail_html(
-                html,
-                "https://eneyida.tv/1451-garri-potter-i-filosofskyy-kamin-2001.html",
-                ENEYIDA_BASE,
-            );
+        let (
+            title,
+            desc,
+            poster,
+            high_res_poster,
+            imdb_rating,
+            info_table,
+            orig_title,
+            _related,
+            player_url,
+        ) = EneyidaParser::parse_detail_html(
+            html,
+            "https://eneyida.tv/1451-garri-potter-i-filosofskyy-kamin-2001.html",
+            ENEYIDA_BASE,
+        );
 
         assert_eq!(title, "Гаррі Поттер і філософський камінь");
-        assert_eq!(poster, "https://eneyida.tv/uploads/posts/2020-10/1602611460_1.jpg");
+        assert_eq!(
+            poster,
+            "https://eneyida.tv/uploads/posts/2020-10/1602611460_1.jpg"
+        );
         assert_eq!(
             high_res_poster.as_deref(),
             Some("https://eneyida.tv/uploads/posts/2019-11/1573754274_1.jpg")
@@ -609,6 +687,9 @@ mod tests {
             "Повний опис фільму про хлопчика, який вижив.\n\nДругий абзац опису без обрізання."
         );
         assert!(info_table.iter().any(|(k, v)| k == "Рік" && v == "2001"));
-        assert_eq!(player_url.as_deref(), Some("https://hdvbua.pro/embed/12345"));
+        assert_eq!(
+            player_url.as_deref(),
+            Some("https://hdvbua.pro/embed/12345")
+        );
     }
 }

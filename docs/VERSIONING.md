@@ -7,9 +7,9 @@ whole monorepo, and importing an app never changes its version.
 
 | App | Version | Tag |
 | :--- | :--- | :--- |
-| RDX | `1.5.2` | `rdx-v1.5.2` |
+| RDX | `1.5.5` | `rdx-v1.5.5` |
 | RDX-TV | `2.0.3` | `rdx-tv-v2.0.3` |
-| UDX | `1.3.0` | `udx-v1.3.0` |
+| UDX | `1.3.3` | `udx-v1.3.3` |
 | UDX-TV | `0.1.0` | `udx-tv-v0.1.0` |
 
 ## Tag scheme

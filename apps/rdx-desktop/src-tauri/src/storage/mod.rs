@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -156,7 +156,10 @@ impl Storage {
     }
 
     fn init_schema(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         conn.execute_batch(
             r#"
@@ -256,17 +259,48 @@ impl Storage {
         let defaults = AppSettings::default();
         let init_settings = [
             ("active_mirror", defaults.active_mirror),
-            ("custom_mirrors", serde_json::to_string(&defaults.custom_mirrors).unwrap_or_default()),
+            (
+                "custom_mirrors",
+                serde_json::to_string(&defaults.custom_mirrors).unwrap_or_default(),
+            ),
             ("proxy_url", defaults.proxy_url),
             ("preferred_quality", defaults.preferred_quality),
             ("preferred_translator", defaults.preferred_translator),
-            ("startup_sound", if defaults.startup_sound { "true".to_string() } else { "false".to_string() }),
-            ("autoplay_next", if defaults.autoplay_next { "true".to_string() } else { "false".to_string() }),
+            (
+                "startup_sound",
+                if defaults.startup_sound {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                },
+            ),
+            (
+                "autoplay_next",
+                if defaults.autoplay_next {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                },
+            ),
             ("start_fullscreen", "false".to_string()),
             ("hide_premium", "false".to_string()),
-            ("discord_rpc", if defaults.discord_rpc { "true".to_string() } else { "false".to_string() }),
+            (
+                "discord_rpc",
+                if defaults.discord_rpc {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                },
+            ),
             ("discord_client_id", defaults.discord_client_id),
-            ("remote_enabled", if defaults.remote_enabled { "true".to_string() } else { "false".to_string() }),
+            (
+                "remote_enabled",
+                if defaults.remote_enabled {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                },
+            ),
         ];
 
         for (key, val) in init_settings {
@@ -304,11 +338,19 @@ impl Storage {
     // --- Settings API ---
 
     pub fn get_settings(&self) -> SqlResult<AppSettings> {
-        if let Some(cached) = self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref() {
+        if let Some(cached) = self
+            .settings_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+        {
             return Ok(cached.clone());
         }
 
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut defaults = AppSettings::default();
 
         let mut stmt = conn.prepare("SELECT key, value FROM settings")?;
@@ -341,27 +383,60 @@ impl Storage {
             }
         }
 
-        *self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(defaults.clone());
+        *self
+            .settings_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(defaults.clone());
         Ok(defaults)
     }
 
     pub fn update_settings(&self, settings: &AppSettings) -> SqlResult<()> {
-        let mut conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let custom_mirrors_json = serde_json::to_string(&settings.custom_mirrors)
-            .unwrap_or_else(|_| "[]".to_string());
-        let sound_str = if settings.startup_sound { "true" } else { "false" };
-        let autoplay_str = if settings.autoplay_next { "true" } else { "false" };
-        let start_fs_str = if settings.start_fullscreen { "true" } else { "false" };
-        let hide_prem_str = if settings.hide_premium { "true" } else { "false" };
-        let discord_rpc_str = if settings.discord_rpc { "true" } else { "false" };
-        let remote_enabled_str = if settings.remote_enabled { "true" } else { "false" };
+        let mut conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let custom_mirrors_json =
+            serde_json::to_string(&settings.custom_mirrors).unwrap_or_else(|_| "[]".to_string());
+        let sound_str = if settings.startup_sound {
+            "true"
+        } else {
+            "false"
+        };
+        let autoplay_str = if settings.autoplay_next {
+            "true"
+        } else {
+            "false"
+        };
+        let start_fs_str = if settings.start_fullscreen {
+            "true"
+        } else {
+            "false"
+        };
+        let hide_prem_str = if settings.hide_premium {
+            "true"
+        } else {
+            "false"
+        };
+        let discord_rpc_str = if settings.discord_rpc {
+            "true"
+        } else {
+            "false"
+        };
+        let remote_enabled_str = if settings.remote_enabled {
+            "true"
+        } else {
+            "false"
+        };
 
         let pairs = [
             ("active_mirror", settings.active_mirror.as_str()),
             ("custom_mirrors", custom_mirrors_json.as_str()),
             ("proxy_url", settings.proxy_url.as_str()),
             ("preferred_quality", settings.preferred_quality.as_str()),
-            ("preferred_translator", settings.preferred_translator.as_str()),
+            (
+                "preferred_translator",
+                settings.preferred_translator.as_str(),
+            ),
             ("startup_sound", sound_str),
             ("autoplay_next", autoplay_str),
             ("start_fullscreen", start_fs_str),
@@ -383,14 +458,20 @@ impl Storage {
         tx.commit()?;
         drop(conn);
 
-        *self.settings_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(settings.clone());
+        *self
+            .settings_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(settings.clone());
         Ok(())
     }
 
     // --- Watch Progress API ---
 
     pub fn save_watch_progress(&self, progress: &WatchProgress) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             r#"
             INSERT INTO watch_progress (
@@ -451,7 +532,9 @@ impl Storage {
         }
 
         // If this media is bookmarked, automatically advance category to 'watching' or 'completed'
-        let target_category = if progress.duration_sec > 0.0 && (progress.position_sec / progress.duration_sec) >= 0.90 {
+        let target_category = if progress.duration_sec > 0.0
+            && (progress.position_sec / progress.duration_sec) >= 0.90
+        {
             "completed"
         } else if progress.position_sec > 15.0 {
             "watching"
@@ -470,7 +553,10 @@ impl Storage {
     }
 
     pub fn get_watch_progress(&self, media_id: &str) -> SqlResult<Option<WatchProgress>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, orig_title, poster_url, media_type,
@@ -504,7 +590,10 @@ impl Storage {
     }
 
     pub fn get_continue_watching(&self, limit: usize) -> SqlResult<Vec<WatchProgress>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, orig_title, poster_url, media_type,
@@ -542,14 +631,26 @@ impl Storage {
     }
 
     pub fn delete_watch_progress(&self, media_id: &str) -> SqlResult<bool> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let _ = conn.execute("DELETE FROM episode_progress WHERE media_id = ?1", params![media_id]);
-        let rows = conn.execute("DELETE FROM watch_progress WHERE media_id = ?1", params![media_id])?;
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = conn.execute(
+            "DELETE FROM episode_progress WHERE media_id = ?1",
+            params![media_id],
+        );
+        let rows = conn.execute(
+            "DELETE FROM watch_progress WHERE media_id = ?1",
+            params![media_id],
+        )?;
         Ok(rows > 0)
     }
 
     pub fn get_episode_progress(&self, media_id: &str) -> SqlResult<Vec<EpisodeProgress>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, season, episode, position_sec, duration_sec, updated_at
@@ -580,7 +681,10 @@ impl Storage {
     // --- Bookmarks API ---
 
     pub fn toggle_bookmark(&self, bookmark: &Bookmark) -> SqlResult<bool> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         // Determine effective category based on watch progress if category is default 'favorites' or 'planned'
         let mut final_category = bookmark.category.clone();
@@ -657,7 +761,10 @@ impl Storage {
     }
 
     pub fn get_bookmarks(&self, category: Option<&str>) -> SqlResult<Vec<Bookmark>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         let mut list = Vec::new();
 
@@ -720,7 +827,10 @@ impl Storage {
     }
 
     pub fn get_pending_release_bookmarks(&self) -> SqlResult<Vec<Bookmark>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare(
             r#"
             SELECT media_id, media_url, title, poster_url, media_type,
@@ -753,7 +863,10 @@ impl Storage {
     }
 
     pub fn clear_bookmark_awaiting_release(&self, media_id: &str) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE bookmarks SET awaiting_release = 0 WHERE media_id = ?1",
             params![media_id],
@@ -762,7 +875,10 @@ impl Storage {
     }
 
     pub fn is_bookmarked(&self, media_id: &str) -> SqlResult<Option<String>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let cat: Option<String> = conn
             .query_row(
                 "SELECT category FROM bookmarks WHERE media_id = ?1",
@@ -776,7 +892,10 @@ impl Storage {
     // ==================== Downloads Storage ====================
 
     pub fn add_or_update_download(&self, item: &DownloadItem) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             r#"
             INSERT INTO downloads (
@@ -821,7 +940,10 @@ impl Storage {
     }
 
     pub fn get_downloads(&self) -> SqlResult<Vec<DownloadItem>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -864,16 +986,17 @@ impl Storage {
         })?;
 
         let mut list = Vec::new();
-        for r in rows {
-            if let Ok(item) = r {
-                list.push(item);
-            }
+        for item in rows.flatten() {
+            list.push(item);
         }
         Ok(list)
     }
 
     pub fn get_download_by_id(&self, id: &str) -> SqlResult<Option<DownloadItem>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -930,7 +1053,10 @@ impl Storage {
         status: &str,
         error_message: Option<&str>,
     ) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let completed_at = if status == "completed" {
             Some(chrono::Utc::now().timestamp_millis())
         } else {
@@ -960,13 +1086,19 @@ impl Storage {
     }
 
     pub fn delete_download(&self, id: &str) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute("DELETE FROM downloads WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     pub fn get_next_queued_download(&self) -> SqlResult<Option<DownloadItem>> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, media_id, media_url, title, orig_title, poster_url, media_type,
@@ -1018,7 +1150,10 @@ impl Storage {
     }
 
     pub fn reset_interrupted_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'queued' WHERE status = 'downloading'",
             [],
@@ -1027,13 +1162,19 @@ impl Storage {
     }
 
     pub fn clear_completed_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute("DELETE FROM downloads WHERE status = 'completed'", [])?;
         Ok(())
     }
 
     pub fn pause_all_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'paused' WHERE status IN ('downloading', 'queued')",
             [],
@@ -1042,7 +1183,10 @@ impl Storage {
     }
 
     pub fn resume_all_downloads(&self) -> SqlResult<()> {
-        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         conn.execute(
             "UPDATE downloads SET status = 'queued' WHERE status = 'paused'",
             [],
@@ -1125,7 +1269,10 @@ mod tests {
         storage.update_settings(&updated).expect("update settings");
 
         // Clear cache to ensure reload reads from SQLite
-        *storage.settings_cache.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *storage
+            .settings_cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
 
         let reloaded = storage.get_settings().expect("reload settings");
         assert_eq!(reloaded.active_mirror, "https://custom-mirror.com");
@@ -1157,11 +1304,16 @@ mod tests {
 
         storage.save_watch_progress(&item).expect("save progress");
 
-        let retrieved = storage.get_watch_progress("123").expect("get progress").unwrap();
+        let retrieved = storage
+            .get_watch_progress("123")
+            .expect("get progress")
+            .unwrap();
         assert_eq!(retrieved.title, "Test Film");
         assert_eq!(retrieved.position_sec, 120.5);
 
-        let list = storage.get_continue_watching(10).expect("continue watching");
+        let list = storage
+            .get_continue_watching(10)
+            .expect("continue watching");
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].media_id, "123");
     }
@@ -1185,10 +1337,15 @@ mod tests {
         // First toggle should add
         let added = storage.toggle_bookmark(&bookmark).expect("toggle bookmark");
         assert!(added);
-        assert_eq!(storage.is_bookmarked("456").unwrap(), Some("favorites".to_string()));
+        assert_eq!(
+            storage.is_bookmarked("456").unwrap(),
+            Some("favorites".to_string())
+        );
 
         // Second toggle with same category should remove
-        let removed = storage.toggle_bookmark(&bookmark).expect("toggle bookmark again");
+        let removed = storage
+            .toggle_bookmark(&bookmark)
+            .expect("toggle bookmark again");
         assert!(!removed);
         assert_eq!(storage.is_bookmarked("456").unwrap(), None);
     }
@@ -1213,7 +1370,9 @@ mod tests {
             duration_sec: 3600.0,
             updated_at: 1000,
         };
-        storage.save_watch_progress(&progress).expect("save progress");
+        storage
+            .save_watch_progress(&progress)
+            .expect("save progress");
 
         // Toggle bookmark (frontend passes 'favorites' by default)
         let bookmark = Bookmark {
@@ -1232,20 +1391,32 @@ mod tests {
         assert!(added);
 
         // Effective category must be 'watching' because progress > 15s
-        assert_eq!(storage.is_bookmarked("789").unwrap(), Some("watching".to_string()));
+        assert_eq!(
+            storage.is_bookmarked("789").unwrap(),
+            Some("watching".to_string())
+        );
 
-        let watching_items = storage.get_bookmarks(Some("watching")).expect("get watching");
+        let watching_items = storage
+            .get_bookmarks(Some("watching"))
+            .expect("get watching");
         assert_eq!(watching_items.len(), 1);
         assert_eq!(watching_items[0].media_id, "789");
 
         // Complete the film (>90% progress)
         let mut completed_prog = progress;
         completed_prog.position_sec = 3500.0;
-        storage.save_watch_progress(&completed_prog).expect("save completed progress");
+        storage
+            .save_watch_progress(&completed_prog)
+            .expect("save completed progress");
 
         // Must now be in 'completed'
-        assert_eq!(storage.is_bookmarked("789").unwrap(), Some("completed".to_string()));
-        let completed_items = storage.get_bookmarks(Some("completed")).expect("get completed");
+        assert_eq!(
+            storage.is_bookmarked("789").unwrap(),
+            Some("completed".to_string())
+        );
+        let completed_items = storage
+            .get_bookmarks(Some("completed"))
+            .expect("get completed");
         assert_eq!(completed_items.len(), 1);
     }
 
@@ -1257,7 +1428,9 @@ mod tests {
 
         let mut updated_settings = settings;
         updated_settings.autoplay_next = false;
-        storage.update_settings(&updated_settings).expect("update settings");
+        storage
+            .update_settings(&updated_settings)
+            .expect("update settings");
         let reloaded = storage.get_settings().expect("reload settings");
         assert!(!reloaded.autoplay_next);
 
@@ -1296,7 +1469,9 @@ mod tests {
         storage.save_watch_progress(&ep1).expect("save ep1");
         storage.save_watch_progress(&ep2).expect("save ep2");
 
-        let progress_list = storage.get_episode_progress("series_1").expect("get ep progress");
+        let progress_list = storage
+            .get_episode_progress("series_1")
+            .expect("get ep progress");
         assert_eq!(progress_list.len(), 2);
         assert_eq!(progress_list[0].season, 1);
         assert_eq!(progress_list[0].episode, 1);
@@ -1308,14 +1483,20 @@ mod tests {
         // Update ep1 progress
         let mut ep1_updated = ep1;
         ep1_updated.position_sec = 2350.0;
-        storage.save_watch_progress(&ep1_updated).expect("update ep1");
-        let updated_list = storage.get_episode_progress("series_1").expect("get ep progress");
+        storage
+            .save_watch_progress(&ep1_updated)
+            .expect("update ep1");
+        let updated_list = storage
+            .get_episode_progress("series_1")
+            .expect("get ep progress");
         assert_eq!(updated_list.len(), 2);
         assert_eq!(updated_list[0].position_sec, 2350.0);
 
         // Delete test
         storage.delete_watch_progress("series_1").expect("delete");
-        let empty_list = storage.get_episode_progress("series_1").expect("get ep progress");
+        let empty_list = storage
+            .get_episode_progress("series_1")
+            .expect("get ep progress");
         assert!(empty_list.is_empty());
     }
 
@@ -1324,7 +1505,11 @@ mod tests {
         let storage = Storage::in_memory().expect("in memory db");
         assert_eq!(storage.get_tmdb_cache("backdrop", "k1", 3600), None);
 
-        storage.set_tmdb_cache("backdrop", "k1", "\"https://image.tmdb.org/t/p/w1280/abc.jpg\"");
+        storage.set_tmdb_cache(
+            "backdrop",
+            "k1",
+            "\"https://image.tmdb.org/t/p/w1280/abc.jpg\"",
+        );
         let hit = storage.get_tmdb_cache("backdrop", "k1", 3600);
         assert_eq!(
             hit.as_deref(),
@@ -1336,6 +1521,9 @@ mod tests {
 
         // Overwrite works cleanly
         storage.set_tmdb_cache("backdrop", "k1", "null");
-        assert_eq!(storage.get_tmdb_cache("backdrop", "k1", 3600).as_deref(), Some("null"));
+        assert_eq!(
+            storage.get_tmdb_cache("backdrop", "k1", 3600).as_deref(),
+            Some("null")
+        );
     }
 }

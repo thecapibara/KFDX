@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use crate::parser::models::{
     EpisodeTab, SeasonTab, StreamData, StreamQuality, SubtitleTrack, Translator,
@@ -66,8 +66,16 @@ fn parse_stream_value(raw_file: &str, raw_sub: Option<&str>) -> Option<StreamDat
             let is_hls = clean_url.contains(".m3u8");
             qualities.push(StreamQuality {
                 label: "Auto".to_string(),
-                hls_url: if is_hls { Some(clean_url.to_string()) } else { None },
-                mp4_url: if is_hls { None } else { Some(clean_url.to_string()) },
+                hls_url: if is_hls {
+                    Some(clean_url.to_string())
+                } else {
+                    None
+                },
+                mp4_url: if is_hls {
+                    None
+                } else {
+                    Some(clean_url.to_string())
+                },
             });
         }
     }
@@ -87,8 +95,8 @@ fn parse_stream_value(raw_file: &str, raw_sub: Option<&str>) -> Option<StreamDat
     if let Some(sub_str) = raw_sub {
         for part in sub_str.split(',') {
             let p = part.trim();
-            if p.starts_with('[') {
-                if let Some((lbl_raw, url_raw)) = p[1..].split_once(']') {
+            if let Some(rest) = p.strip_prefix('[') {
+                if let Some((lbl_raw, url_raw)) = rest.split_once(']') {
                     let url = url_raw.trim();
                     if url.starts_with("http://") || url.starts_with("https://") {
                         let label = lbl_raw.trim();
@@ -135,11 +143,19 @@ fn is_season_title(t: &str) -> bool {
 }
 
 /// Parses HTML from `hdvbua.pro`, `ashdi.vip`, or `tortuga.wtf` embed pages containing `Playerjs({...})`.
-pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator_name: &str) -> Option<ParsedPlayerJs> {
+pub fn parse_playerjs_html(
+    html: &str,
+    provider_prefix: &str,
+    default_translator_name: &str,
+) -> Option<ParsedPlayerJs> {
     let raw_file = PLAYERJS_FILE_SINGLE_RE
         .captures(html)
         .and_then(|c| c.get(1))
-        .or_else(|| PLAYERJS_FILE_DOUBLE_RE.captures(html).and_then(|c| c.get(1)))
+        .or_else(|| {
+            PLAYERJS_FILE_DOUBLE_RE
+                .captures(html)
+                .and_then(|c| c.get(1))
+        })
         .map(|m| m.as_str().trim().to_string())
         .or_else(|| DIRECT_M3U8_RE.find(html).map(|m| m.as_str().to_string()))?;
 
@@ -205,7 +221,9 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
     };
 
     // Case 1: Film with multiple voiceovers: [{ title: "Озвучка", file: "...m3u8" }, ...]
-    let is_flat_film = nodes.iter().all(|n| n.folder.is_empty() && n.file.is_some());
+    let is_flat_film = nodes
+        .iter()
+        .all(|n| n.folder.is_empty() && n.file.is_some());
     if is_flat_film {
         for node in nodes {
             if let Some(ref f) = node.file {
@@ -246,7 +264,10 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
             }
 
             // Check if children are episodes directly or voiceover folders
-            let children_are_episodes = top.folder.iter().all(|c| c.folder.is_empty() && c.file.is_some());
+            let children_are_episodes = top
+                .folder
+                .iter()
+                .all(|c| c.folder.is_empty() && c.file.is_some());
             if children_are_episodes {
                 let tid = ensure_translator(default_translator_name);
                 for (ep_idx, ep) in top.folder.iter().enumerate() {
@@ -277,7 +298,10 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
                                 if default_stream.is_none() {
                                     default_stream = Some(stream.clone());
                                 }
-                                if !episodes.iter().any(|e| e.season_id == s_id && e.episode_id == e_id) {
+                                if !episodes
+                                    .iter()
+                                    .any(|e| e.season_id == s_id && e.episode_id == e_id)
+                                {
                                     episodes.push(EpisodeTab {
                                         season_id: s_id.clone(),
                                         episode_id: e_id.clone(),
@@ -293,7 +317,10 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
         } else {
             // Top level is Translator
             let tid = ensure_translator(&top.title);
-            let direct_episodes = top.folder.iter().all(|c| c.folder.is_empty() && c.file.is_some());
+            let direct_episodes = top
+                .folder
+                .iter()
+                .all(|c| c.folder.is_empty() && c.file.is_some());
             if direct_episodes {
                 let s_id = "1".to_string();
                 if !seen_seasons.contains_key(&s_id) {
@@ -310,7 +337,10 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
                             if default_stream.is_none() {
                                 default_stream = Some(stream.clone());
                             }
-                            if !episodes.iter().any(|e| e.season_id == s_id && e.episode_id == e_id) {
+                            if !episodes
+                                .iter()
+                                .any(|e| e.season_id == s_id && e.episode_id == e_id)
+                            {
                                 episodes.push(EpisodeTab {
                                     season_id: s_id.clone(),
                                     episode_id: e_id.clone(),
@@ -338,7 +368,10 @@ pub fn parse_playerjs_html(html: &str, provider_prefix: &str, default_translator
                                 if default_stream.is_none() {
                                     default_stream = Some(stream.clone());
                                 }
-                                if !episodes.iter().any(|e| e.season_id == s_id && e.episode_id == e_id) {
+                                if !episodes
+                                    .iter()
+                                    .any(|e| e.season_id == s_id && e.episode_id == e_id)
+                                {
                                     episodes.push(EpisodeTab {
                                         season_id: s_id.clone(),
                                         episode_id: e_id.clone(),
@@ -385,7 +418,9 @@ mod tests {
         assert_eq!(parsed.translators.len(), 1);
         assert_eq!(parsed.translators[0].id, "eneyida:0");
         assert_eq!(
-            parsed.default_stream.unwrap().qualities[0].hls_url.as_deref(),
+            parsed.default_stream.unwrap().qualities[0]
+                .hls_url
+                .as_deref(),
             Some("https://s11.hdvbua.pro/media/content/stream/2025/1011930/index.m3u8")
         );
     }
@@ -407,11 +442,7 @@ mod tests {
         assert_eq!(parsed.seasons[0].id, "1");
         assert_eq!(parsed.episodes.len(), 2);
         assert_eq!(
-            parsed
-                .streams_map
-                .get("eneyida:0|1|2")
-                .unwrap()
-                .qualities[0]
+            parsed.streams_map.get("eneyida:0|1|2").unwrap().qualities[0]
                 .hls_url
                 .as_deref(),
             Some("https://s11.hdvbua.pro/1/2/index.m3u8")

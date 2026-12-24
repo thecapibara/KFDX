@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::LazyLock;
 use regex::Regex;
 use scraper::{Html, Selector};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::LazyLock;
 
 use crate::client::HttpClient;
 use crate::parser::models::{
@@ -14,19 +14,28 @@ pub const ANITUBE_BASE: &str = "https://anitube.in.ua";
 
 static STORY_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article.story").unwrap());
 static STORY_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h2 a").unwrap());
-static STORY_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".story_post img, img").unwrap());
-static YEAR_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"a[href*="/xfsearch/year/"]"#).unwrap());
+static STORY_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".story_post img, img").unwrap());
+static YEAR_LINK_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"a[href*="/xfsearch/year/"]"#).unwrap());
 
-static DETAIL_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h2[id-mal], .story_c h2, h1").unwrap());
+static DETAIL_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("h2[id-mal], .story_c h2, h1").unwrap());
 static DETAIL_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".my-text").unwrap());
-static META_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
-static OG_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
-static PLAYLISTS_AJAX_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#playlists-ajax").unwrap());
-static PLAYLIST_LIST_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".playlists-lists li[data-id]").unwrap());
-static PLAYLIST_VIDEO_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".playlists-videos li[data-file]").unwrap());
+static META_DESC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
+static OG_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
+static PLAYLISTS_AJAX_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("#playlists-ajax").unwrap());
+static PLAYLIST_LIST_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".playlists-lists li[data-id]").unwrap());
+static PLAYLIST_VIDEO_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".playlists-videos li[data-file]").unwrap());
 
 static ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+)-[^/]+\.html").unwrap());
-static HASH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"dle_login_hash\s*=\s*['"]([^'"]+)['"]"#).unwrap());
+static HASH_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"dle_login_hash\s*=\s*['"]([^'"]+)['"]"#).unwrap());
 static SEASON_NUM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d+)\s*сезон").unwrap());
 static NUM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").unwrap());
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(19\d{2}|20\d{2})\b").unwrap());
@@ -95,12 +104,15 @@ impl AnitubeParser {
                     img.value()
                         .attr("data-src")
                         .map(str::trim)
-                        .filter(|s| !s.is_empty() && !s.contains("spacer.gif") && !s.starts_with("data:"))
+                        .filter(|s| {
+                            !s.is_empty() && !s.contains("spacer.gif") && !s.starts_with("data:")
+                        })
                         .or_else(|| {
-                            img.value()
-                                .attr("src")
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty() && !s.contains("spacer.gif") && !s.starts_with("data:"))
+                            img.value().attr("src").map(str::trim).filter(|s| {
+                                !s.is_empty()
+                                    && !s.contains("spacer.gif")
+                                    && !s.starts_with("data:")
+                            })
                         })
                 })
                 .next()
@@ -146,7 +158,10 @@ impl AnitubeParser {
     ) -> Result<Vec<MediaCard>, String> {
         let base = base_url.trim_end_matches('/');
         let url = Self::build_catalog_url(base, page);
-        let html = client.get_html(&url, Some(base)).await.map_err(|e| e.to_string())?;
+        let html = client
+            .get_html(&url, Some(base))
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(Self::parse_cards(&html, base))
     }
 
@@ -246,7 +261,10 @@ impl AnitubeParser {
                 category_id.clone()
             };
 
-            let cat_label = labels.get(&category_id).map(|s| s.to_lowercase()).unwrap_or_default();
+            let cat_label = labels
+                .get(&category_id)
+                .map(|s| s.to_lowercase())
+                .unwrap_or_default();
             let is_sub = cat_label.contains("субтитр");
             let kind_order: u8 = if is_sub { 1 } else { 0 };
 
@@ -269,7 +287,9 @@ impl AnitubeParser {
                 .and_then(|m| m.as_str().parse::<i32>().ok())
                 .unwrap_or((seq + 1) as i32);
 
-            let entry = ep_best.entry((studio_key, ep_num)).or_insert((prio, file_url.clone()));
+            let entry = ep_best
+                .entry((studio_key, ep_num))
+                .or_insert((prio, file_url.clone()));
             if prio < entry.0 {
                 *entry = (prio, file_url);
             }
@@ -312,7 +332,14 @@ impl AnitubeParser {
     pub async fn get_details_with_streams(
         client: &HttpClient,
         item_url: &str,
-    ) -> Result<(MediaDetails, HashMap<String, StreamData>, HashMap<String, String>), String> {
+    ) -> Result<
+        (
+            MediaDetails,
+            HashMap<String, StreamData>,
+            HashMap<String, String>,
+        ),
+        String,
+    > {
         let base = ANITUBE_BASE;
         let html = client
             .get_html(item_url, Some(base))
@@ -336,7 +363,11 @@ impl AnitubeParser {
                     if !cleaned.is_empty() {
                         cleaned
                     } else {
-                        el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+                        el.text()
+                            .collect::<String>()
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
                     }
                 })
                 .filter(|s| !s.is_empty())
@@ -406,7 +437,15 @@ impl AnitubeParser {
                 .take(12)
                 .collect();
 
-            (title, description, poster, news_id, login_hash, info_table, related)
+            (
+                title,
+                description,
+                poster,
+                news_id,
+                login_hash,
+                info_table,
+                related,
+            )
         };
 
         let season_num = SEASON_NUM_RE
@@ -437,7 +476,9 @@ impl AnitubeParser {
             } else {
                 format!(
                     "{}/engine/ajax/playlists.php?news_id={}&xfield=playlist&user_hash={}",
-                    base, news_id, urlencoding::encode(&login_hash)
+                    base,
+                    news_id,
+                    urlencoding::encode(&login_hash)
                 )
             };
 
@@ -462,7 +503,8 @@ impl AnitubeParser {
                                 is_premium: false,
                             });
 
-                            for (ep_idx, (ep_num, embed_url)) in studio.episodes.iter().enumerate() {
+                            for (ep_idx, (ep_num, embed_url)) in studio.episodes.iter().enumerate()
+                            {
                                 if idx == 0 && is_multi_episode {
                                     episodes.push(EpisodeTab {
                                         season_id: season_num.to_string(),
@@ -473,7 +515,10 @@ impl AnitubeParser {
 
                                 let payload = format!("embed|{}", embed_url);
                                 lazy_urls.insert(
-                                    format!("{}|{}|{}|{}", media_id, studio.translator_id, season_num, ep_num),
+                                    format!(
+                                        "{}|{}|{}|{}",
+                                        media_id, studio.translator_id, season_num, ep_num
+                                    ),
                                     payload.clone(),
                                 );
                                 lazy_urls.insert(
@@ -482,10 +527,15 @@ impl AnitubeParser {
                                 );
 
                                 if idx == 0 && ep_idx == 0 {
-                                    if let Ok(stream) = Self::resolve_embed_url(client, embed_url, item_url).await {
+                                    if let Ok(stream) =
+                                        Self::resolve_embed_url(client, embed_url, item_url).await
+                                    {
                                         initial_streams = Some(stream.clone());
                                         streams_map.insert(
-                                            format!("{}|{}|{}", studio.translator_id, season_num, ep_num),
+                                            format!(
+                                                "{}|{}|{}",
+                                                studio.translator_id, season_num, ep_num
+                                            ),
                                             stream,
                                         );
                                     }
@@ -545,7 +595,10 @@ mod tests {
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].id, "at-6085");
         assert_eq!(cards[0].title, "Монолог травниці (3 сезон)");
-        assert_eq!(cards[0].poster, "https://anitube.in.ua/uploads/posts/2026-10/poster.jpg");
+        assert_eq!(
+            cards[0].poster,
+            "https://anitube.in.ua/uploads/posts/2026-10/poster.jpg"
+        );
         assert_eq!(cards[0].entity_type, "Аніме");
         assert_eq!(cards[0].misc_info, "2026");
     }
@@ -573,8 +626,14 @@ mod tests {
         assert_eq!(studios[0].translator_id, "anitube:0");
         assert_eq!(studios[0].translator_name, "FanVoxUA");
         assert_eq!(studios[0].episodes.len(), 2);
-        assert_eq!(studios[0].episodes[0], (1, "https://ashdi.vip/vod/201".to_string()));
-        assert_eq!(studios[0].episodes[1], (2, "https://ashdi.vip/vod/202".to_string()));
+        assert_eq!(
+            studios[0].episodes[0],
+            (1, "https://ashdi.vip/vod/201".to_string())
+        );
+        assert_eq!(
+            studios[0].episodes[1],
+            (2, "https://ashdi.vip/vod/202".to_string())
+        );
 
         assert_eq!(studios[1].translator_id, "anitube:1");
         assert_eq!(studios[1].translator_name, "Рідний Голос (Субтитри)");

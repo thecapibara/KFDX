@@ -71,9 +71,11 @@ KFDX/
     udx-desktop/     # Tauri + React desktop client (4 Ukrainian providers)
     udx-tv/          # Preact Smart TV client (4 Ukrainian providers)
   packages/
-    tv-shell/        # shared Preact UI, hooks, platform adapters, theme/sound
-    tv-core/         # shared TV types, HTTP, Anubis PoW, playerjs, dedup, fuzzy, tmdb, crypto
-  crates/            # Cargo workspace: kfdx-security, kfdx-anubis, kfdx-crypto
+    desktop-core/    # shared desktop WebGL shaders, LUT engine, episode tracker, random picker, formatting, ukrainize
+    tv-shell/        # shared Preact UI, hooks, platform adapters, theme/sound, Vite config helper
+    tv-core/         # shared TV types, HTTP, Anubis PoW, playerjs, dedup, fuzzy, tmdb, crypto, ukrainize
+    tv-relay/        # shared hardened Cloudflare Worker relay for Smart TV
+  crates/            # Cargo workspace: kfdx-security, kfdx-anubis, kfdx-crypto, kfdx-discord-rpc, kfdx-tauri-core
   .github/           # path-filtered CI + reusable TV/Desktop release pipelines
   docs/              # architecture, CI, versioning, migration history
 ```

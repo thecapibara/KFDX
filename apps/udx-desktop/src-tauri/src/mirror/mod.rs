@@ -1,10 +1,10 @@
+use crate::client::HttpClient;
+use reqwest::Method;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
-use reqwest::Method;
-use serde::{Deserialize, Serialize};
 use url::Url;
-use crate::client::HttpClient;
 
 pub const PRESET_MIRRORS: &[&str] = &[
     "https://uaserials.com",
@@ -147,10 +147,7 @@ impl MirrorManager {
     }
 
     /// Checks the health, latency, DoH bypass status, catalog availability, and deep stream probe of a mirror URL
-    pub async fn check_mirror_status(
-        client: &HttpClient,
-        mirror_url: &str,
-    ) -> MirrorStatus {
+    pub async fn check_mirror_status(client: &HttpClient, mirror_url: &str) -> MirrorStatus {
         let normalized = Self::normalize_url(mirror_url);
         let host = Url::parse(&normalized)
             .ok()
@@ -365,9 +362,18 @@ mod tests {
 
     #[test]
     fn test_normalize_url() {
-        assert_eq!(MirrorManager::normalize_url("rezka-tv.org"), "https://rezka-tv.org");
-        assert_eq!(MirrorManager::normalize_url("https://rezka-tv.org/"), "https://rezka-tv.org");
-        assert_eq!(MirrorManager::normalize_url("http://hdrezka.me/"), "http://hdrezka.me");
+        assert_eq!(
+            MirrorManager::normalize_url("rezka-tv.org"),
+            "https://rezka-tv.org"
+        );
+        assert_eq!(
+            MirrorManager::normalize_url("https://rezka-tv.org/"),
+            "https://rezka-tv.org"
+        );
+        assert_eq!(
+            MirrorManager::normalize_url("http://hdrezka.me/"),
+            "http://hdrezka.me"
+        );
     }
 
     #[test]
@@ -375,15 +381,22 @@ mod tests {
         let mirror = "https://test-mirror-health.org";
 
         // 1. Offline or no catalog yields 0
-        assert_eq!(MirrorManager::compute_health_score(false, true, true, 20, 50, mirror), 0);
-        assert_eq!(MirrorManager::compute_health_score(true, false, true, 20, 50, mirror), 0);
+        assert_eq!(
+            MirrorManager::compute_health_score(false, true, true, 20, 50, mirror),
+            0
+        );
+        assert_eq!(
+            MirrorManager::compute_health_score(true, false, true, 20, 50, mirror),
+            0
+        );
 
         // 2. Fresh mirror (no telemetry), stream available, low latency (< 150ms and < 180ms)
         let perfect_score = MirrorManager::compute_health_score(true, true, true, 120, 150, mirror);
         assert_eq!(perfect_score, 100);
 
         // 3. Healthy mirror with realistic latency (220ms latency, 230ms stream latency) gets ~97%
-        let realistic_score = MirrorManager::compute_health_score(true, true, true, 220, 230, mirror);
+        let realistic_score =
+            MirrorManager::compute_health_score(true, true, true, 220, 230, mirror);
         assert_eq!(realistic_score, 97); // 100 - (70/35=2) - (50/50=1) = 97
 
         // 4. Stream unavailable starts at 68
@@ -410,7 +423,8 @@ mod tests {
         assert_eq!(telem3.fail_count, 1);
         assert_eq!(telem3.last_stream_ok, Some(false));
 
-        let penalized_score = MirrorManager::compute_health_score(true, true, true, 100, 100, mirror);
+        let penalized_score =
+            MirrorManager::compute_health_score(true, true, true, 100, 100, mirror);
         assert!(penalized_score < 100);
         assert!(penalized_score >= 90); // 100 - round(1/3 * 25) = 100 - 8 = 92
         assert_eq!(penalized_score, 92);

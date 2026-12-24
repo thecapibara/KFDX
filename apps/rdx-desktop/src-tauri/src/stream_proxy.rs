@@ -198,7 +198,11 @@ const ALLOWED_ORIGINS: [&str; 5] = [
 
 fn cors_headers(origin: Option<&str>) -> String {
     match origin {
-        Some(value) if ALLOWED_ORIGINS.iter().any(|a| a.eq_ignore_ascii_case(value)) => {
+        Some(value)
+            if ALLOWED_ORIGINS
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(value)) =>
+        {
             format!("Access-Control-Allow-Origin: {}\r\nVary: Origin\r\n", value)
         }
         _ => String::new(),
@@ -317,7 +321,11 @@ fn resolve_relative_or_abs(base_url: &Url, raw_ref: &str) -> String {
     if t.starts_with("http://") || t.starts_with("https://") {
         return t.to_string();
     }
-    let safe_rel = if !t.starts_with('/') && !t.starts_with("./") && !t.starts_with("../") && t.contains(':') {
+    let safe_rel = if !t.starts_with('/')
+        && !t.starts_with("./")
+        && !t.starts_with("../")
+        && t.contains(':')
+    {
         // Prevent RFC 3986 from treating Voidboost `1080.mp4:hls:seg-1.ts` as a `1080.mp4:` URL scheme!
         format!("./{}", t)
     } else {
@@ -424,7 +432,8 @@ async fn handle_connection(
         if filled >= buf.len() {
             return Ok(());
         }
-        let n = tokio::time::timeout(Duration::from_secs(10), socket.read(&mut buf[filled..])).await??;
+        let n = tokio::time::timeout(Duration::from_secs(10), socket.read(&mut buf[filled..]))
+            .await??;
         if n == 0 {
             return Ok(());
         }
@@ -459,7 +468,9 @@ async fn handle_connection(
     if method_str.eq_ignore_ascii_case("OPTIONS") {
         if cors.is_empty() {
             socket
-                .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
                 .await?;
             return Ok(());
         }
@@ -584,7 +595,10 @@ async fn handle_connection(
     }
 
     let mut req_builder = upstream_client
-        .request(if is_head { Method::HEAD } else { Method::GET }, remote_url.clone())
+        .request(
+            if is_head { Method::HEAD } else { Method::GET },
+            remote_url.clone(),
+        )
         .header("Accept", "*/*")
         // Request identity encoding so binary Content-Length / Content-Range match byte-for-byte
         .header("Accept-Encoding", "identity");
@@ -661,10 +675,18 @@ async fn handle_connection(
         status_code, reason, content_type, cors
     );
 
-    if let Some(cl) = resp.headers().get("content-length").and_then(|v| v.to_str().ok()) {
+    if let Some(cl) = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+    {
         hdr.push_str(&format!("Content-Length: {}\r\n", cl));
     }
-    if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+    if let Some(cr) = resp
+        .headers()
+        .get("content-range")
+        .and_then(|v| v.to_str().ok())
+    {
         hdr.push_str(&format!("Content-Range: {}\r\n", cr));
     }
     hdr.push_str("Connection: close\r\n\r\n");
@@ -711,18 +733,21 @@ mod tests {
 
     #[test]
     fn test_rewrite_m3u8_registers_next_segment_chain() {
-        let manifest = "#EXTM3U\n#EXTINF:4.0,\nseg-1.ts\n#EXTINF:4.0,\nseg-2.ts\n#EXTINF:4.0,\nseg-3.ts\n";
+        let manifest =
+            "#EXTM3U\n#EXTINF:4.0,\nseg-1.ts\n#EXTINF:4.0,\nseg-2.ts\n#EXTINF:4.0,\nseg-3.ts\n";
         let base = Url::parse("https://cdn.example.com/hls/index.m3u8").unwrap();
         let rewritten = rewrite_m3u8(manifest, &base, 45678);
         assert!(rewritten.contains("http://127.0.0.1:45678/proxy?url="));
 
         let map = next_segment_map().read().unwrap();
         assert_eq!(
-            map.get("https://cdn.example.com/hls/seg-1.ts").map(String::as_str),
+            map.get("https://cdn.example.com/hls/seg-1.ts")
+                .map(String::as_str),
             Some("https://cdn.example.com/hls/seg-2.ts")
         );
         assert_eq!(
-            map.get("https://cdn.example.com/hls/seg-2.ts").map(String::as_str),
+            map.get("https://cdn.example.com/hls/seg-2.ts")
+                .map(String::as_str),
             Some("https://cdn.example.com/hls/seg-3.ts")
         );
     }

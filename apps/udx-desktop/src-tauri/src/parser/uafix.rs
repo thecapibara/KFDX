@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::LazyLock;
 use regex::Regex;
 use scraper::{Html, Selector};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::LazyLock;
 
 use crate::client::HttpClient;
 use crate::parser::models::{
@@ -12,29 +12,41 @@ use crate::parser::playerjs::parse_playerjs_html;
 
 pub const UAFIX_BASE: &str = "https://uafix.net";
 
-static VIDEO_ITEM_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".video-item").unwrap());
+static VIDEO_ITEM_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".video-item").unwrap());
 static VI_IMG_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.vi-img").unwrap());
 static VI_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".vi-title").unwrap());
 static IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img").unwrap());
 
-static SRES_WRAP_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.sres-wrap").unwrap());
-static SRES_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".sres-img img").unwrap());
-static SRES_TITLE_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".sres-text h2").unwrap());
+static SRES_WRAP_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a.sres-wrap").unwrap());
+static SRES_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".sres-img img").unwrap());
+static SRES_TITLE_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".sres-text h2").unwrap());
 static SRES_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".sres-desc").unwrap());
 
 static H1_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1#ftitle, h1").unwrap());
 static ORIG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".eng-rus").unwrap());
-static META_ALT_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[itemprop="alternativeHeadline"]"#).unwrap());
+static META_ALT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[itemprop="alternativeHeadline"]"#).unwrap());
 static IMDB_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".rat-imdb").unwrap());
-static POSTER_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".fposter2 img, .fposter3 img").unwrap());
-static OG_IMG_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
-static DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"[itemprop="description"]"#).unwrap());
-static META_DESC_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
+static POSTER_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".fposter2 img, .fposter3 img").unwrap());
+static OG_IMG_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[property="og:image"]"#).unwrap());
+static DESC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"[itemprop="description"]"#).unwrap());
+static META_DESC_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(r#"meta[name="description"]"#).unwrap());
 static FINFO_LI_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("#finfo li").unwrap());
 static SPAN_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("span").unwrap());
-static TAB_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".tabs-sel .tabs-link").unwrap());
-static TAB_IFRAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse(".tabs-b iframe[src], #fplayer iframe[src]").unwrap());
-static ANY_IFRAME_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("iframe[src], iframe[data-src]").unwrap());
+static TAB_LINK_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".tabs-sel .tabs-link").unwrap());
+static TAB_IFRAME_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse(".tabs-b iframe[src], #fplayer iframe[src]").unwrap());
+static ANY_IFRAME_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("iframe[src], iframe[data-src]").unwrap());
 static ALL_LINKS_SEL: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a[href]").unwrap());
 
 static EPISODE_LINK_RE: LazyLock<Regex> =
@@ -74,10 +86,9 @@ impl UafixParser {
             .map(str::trim)
             .filter(|s| !s.is_empty() && !s.contains("lazy-poster") && !s.starts_with("data:"))
             .or_else(|| {
-                img.value()
-                    .attr("src")
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && !s.contains("lazy-poster") && !s.starts_with("data:"))
+                img.value().attr("src").map(str::trim).filter(|s| {
+                    !s.is_empty() && !s.contains("lazy-poster") && !s.starts_with("data:")
+                })
             })?;
         Some(Self::normalize_url(cand, base_url))
     }
@@ -148,7 +159,13 @@ impl UafixParser {
             let raw_title = item
                 .select(&VI_TITLE_SEL)
                 .next()
-                .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+                .map(|el| {
+                    el.text()
+                        .collect::<String>()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
                 .unwrap_or_default();
 
             let img_el = item.select(&IMG_SEL).next();
@@ -204,7 +221,13 @@ impl UafixParser {
             let full_title = el
                 .select(&SRES_TITLE_SEL)
                 .next()
-                .map(|h| h.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+                .map(|h| {
+                    h.text()
+                        .collect::<String>()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
                 .unwrap_or_default();
             if full_title.is_empty() {
                 continue;
@@ -302,7 +325,10 @@ impl UafixParser {
             _ => "Фільм",
         };
         let url = Self::build_catalog_url(base, category, genre, filter, page);
-        let html = client.get_html(&url, Some(base)).await.map_err(|e| e.to_string())?;
+        let html = client
+            .get_html(&url, Some(base))
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(Self::parse_catalog_cards(&html, base, default_type))
     }
 
@@ -353,7 +379,11 @@ impl UafixParser {
         let low = t.to_lowercase();
         if low.contains("субтитр") {
             "Субтитри".to_string()
-        } else if t.is_empty() || low.contains("дивитись онлайн") || low.starts_with("плеєр 1") || low == "плеєр #1" {
+        } else if t.is_empty()
+            || low.contains("дивитись онлайн")
+            || low.starts_with("плеєр 1")
+            || low == "плеєр #1"
+        {
             if idx == 0 {
                 "Українська".to_string()
             } else {
@@ -430,7 +460,13 @@ impl UafixParser {
         let raw_title = doc
             .select(&H1_SEL)
             .next()
-            .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|el| {
+                el.text()
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
             .unwrap_or_default();
         let title = WATCH_ONLINE_RE.replace(&raw_title, "").trim().to_string();
         let title = if title.is_empty() {
@@ -488,7 +524,13 @@ impl UafixParser {
             let label = li
                 .select(&SPAN_SEL)
                 .next()
-                .map(|s| s.text().collect::<String>().trim().trim_end_matches(':').to_string())
+                .map(|s| {
+                    s.text()
+                        .collect::<String>()
+                        .trim()
+                        .trim_end_matches(':')
+                        .to_string()
+                })
                 .unwrap_or_default();
             let full = li
                 .text()
@@ -542,10 +584,8 @@ impl UafixParser {
                 }
             }
         }
-        let episode_links: Vec<(i32, i32, String)> = ep_map
-            .into_iter()
-            .map(|((s, e), u)| (s, e, u))
-            .collect();
+        let episode_links: Vec<(i32, i32, String)> =
+            ep_map.into_iter().map(|((s, e), u)| (s, e, u)).collect();
 
         let movie_iframes = Self::extract_player_iframes_from_doc(&doc, base);
         let related = Self::parse_catalog_cards(html, base, "Фільм")
@@ -572,7 +612,10 @@ impl UafixParser {
         ep_url: &str,
         tab_idx: usize,
     ) -> Result<StreamData, String> {
-        let ep_html = client.get_html(ep_url, Some(UAFIX_BASE)).await.map_err(|e| e.to_string())?;
+        let ep_html = client
+            .get_html(ep_url, Some(UAFIX_BASE))
+            .await
+            .map_err(|e| e.to_string())?;
         let iframes = {
             let doc = Html::parse_document(&ep_html);
             Self::extract_player_iframes_from_doc(&doc, UAFIX_BASE)
@@ -595,7 +638,14 @@ impl UafixParser {
     pub async fn get_details_with_streams(
         client: &HttpClient,
         item_url: &str,
-    ) -> Result<(MediaDetails, HashMap<String, StreamData>, HashMap<String, String>), String> {
+    ) -> Result<
+        (
+            MediaDetails,
+            HashMap<String, StreamData>,
+            HashMap<String, String>,
+        ),
+        String,
+    > {
         let base = UAFIX_BASE;
         let html = client
             .get_html(item_url, Some(base))
@@ -800,7 +850,10 @@ mod tests {
         assert_eq!(scards.len(), 1);
         assert_eq!(scards[0].title, "Світ Гаррі Поттера");
         assert_eq!(scards[0].misc_info, "2026 • Finding Harry");
-        assert_eq!(scards[0].poster, "https://uafix.net/uploads/posts/2026-04/hp.jpg");
+        assert_eq!(
+            scards[0].poster,
+            "https://uafix.net/uploads/posts/2026-04/hp.jpg"
+        );
     }
 
     #[test]
@@ -829,7 +882,11 @@ mod tests {
         "##;
 
         let (title, desc, poster, imdb, orig, info, iframes, eps, _) =
-            UafixParser::parse_detail_html(html, "https://uafix.net/films/pabynia-kate1/", UAFIX_BASE);
+            UafixParser::parse_detail_html(
+                html,
+                "https://uafix.net/films/pabynia-kate1/",
+                UAFIX_BASE,
+            );
 
         assert_eq!(title, "Падіння кита");
         assert_eq!(orig.as_deref(), Some("Whalefall"));
