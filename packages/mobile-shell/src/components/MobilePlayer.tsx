@@ -66,6 +66,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const volumeRef = useRef(0.75);
   const touchStartRef = useRef<{ x: number; y: number; side: "left" | "right" } | null>(null);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
+  const gestureSwipedRef = useRef(false);
 
   const streamUrl = selectedQ?.hls_url || selectedQ?.mp4_url || "";
   const bumpOsd = () => {
@@ -144,20 +145,16 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     };
   }, [native, streamUrl, initialPositionSec]);
 
-  // Back button hides OSD first, second press exits player
+  // Back button exits player immediately (unless screen is locked)
   useEffect(() => {
     return mobilePlatform.onBack(() => {
       if (locked) {
         setOsd(true);
         return;
       }
-      if (osd) {
-        setOsd(false);
-        return;
-      }
       onClose();
     });
-  }, [osd, locked, onClose]);
+  }, [locked, onClose]);
 
   const seekTo = (sec: number) => {
     const target = Math.max(0, Math.min(dur || sec, sec));
@@ -191,6 +188,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     const t = e.touches[0];
     const side = t.clientX < window.innerWidth / 2 ? "left" : "right";
     touchStartRef.current = { x: t.clientX, y: t.clientY, side };
+    gestureSwipedRef.current = false;
 
     const now = Date.now();
     if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
@@ -208,6 +206,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     if (locked || !touchStartRef.current || e.touches.length !== 1) return;
     const dy = touchStartRef.current.y - e.touches[0].clientY;
     if (Math.abs(dy) < 16) return;
+    gestureSwipedRef.current = true;
     touchStartRef.current.y = e.touches[0].clientY;
     const step = dy / 220;
     if (touchStartRef.current.side === "left") {
@@ -233,7 +232,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onClick={() => setOsd((v) => !v)}
+      onClick={() => {
+        if (gestureSwipedRef.current) {
+          gestureSwipedRef.current = false;
+          return;
+        }
+        setOsd((v) => !v);
+      }}
     >
       {!native && (
         <video
@@ -266,7 +271,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       )}
 
       {gestureLabel && (
-        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-2 rounded-full bg-black/75 border border-white/15 text-sm font-bold text-white flex items-center gap-2 z-20">
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/75 border border-white/15 text-sm font-bold text-white flex items-center gap-2 z-20">
           {gestureLabel.startsWith("Яскр") && <Sun className="w-4 h-4 text-amber-300" />}
           {gestureLabel.startsWith("Гучн") && <Volume2 className="w-4 h-4 text-rose-400" />}
           <span>{gestureLabel}</span>
