@@ -16,12 +16,15 @@ import {
   MediaCard,
   MediaDetailsModal,
   SearchModal,
+  SideNavRail,
   Swimlane,
   TopBar,
+  Tv2TopBar,
   VideoPlayer,
   platform,
   playButtonClickSound,
   useTvBack,
+  useTvLayoutMode,
   useTvNavigation,
   type NavTab,
   type PlayerMode,
@@ -31,6 +34,7 @@ import { MirrorModal } from "./components/MirrorModal";
 
 export default function App() {
   // Navigation & Settings State
+  const layoutMode = useTvLayoutMode();
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [mirrorStatus, setMirrorStatus] = useState<MirrorStatus | null>(null);
@@ -541,27 +545,8 @@ export default function App() {
     refreshContinueWatching();
   }, [refreshContinueWatching]);
 
-  return (
-    <div
-      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
-        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
-      }`}
-    >
-      {/* Top Android TV Navigation Bar */}
-      {!isBackgroundHidden && (
-        <TopBar
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
-          onOpenSettings={() => setIsMirrorModalOpen(true)}
-          mirrorStatus={mirrorStatus}
-          activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
-        />
-      )}
-
-      {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
-      <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+  const mainContent = (
+    <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
         {activeTab === "bookmarks" ? (
           <BookmarksView
             onSelectMedia={handleOpenDetails}
@@ -838,6 +823,54 @@ export default function App() {
           </div>
         )}
       </main>
+  );
+
+  return (
+    <div
+      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
+        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
+      }`}
+    >
+      {layoutMode === "tv2" ? (
+        <div className="flex-1 flex min-h-0 relative">
+          {!isBackgroundHidden && (
+            <SideNavRail
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenSearch={() => setIsSearchOpen(true)}
+              onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
+              onOpenSettings={() => setIsMirrorModalOpen(true)}
+            />
+          )}
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            {!isBackgroundHidden && (
+              <Tv2TopBar
+                activeTab={activeTab}
+                onTabChange={handleTabChange}
+                onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
+                mirrorStatus={mirrorStatus}
+                activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+              />
+            )}
+            {mainContent}
+          </div>
+        </div>
+      ) : (
+        <>
+          {!isBackgroundHidden && (
+            <TopBar
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenSearch={() => setIsSearchOpen(true)}
+              onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
+              onOpenSettings={() => setIsMirrorModalOpen(true)}
+              mirrorStatus={mirrorStatus}
+              activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+            />
+          )}
+          {mainContent}
+        </>
+      )}
 
       {/* Media Details Modal (hidden while VideoPlayer is active so it never overlaps native video or steals Back) */}
       <MediaDetailsModal

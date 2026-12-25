@@ -19,6 +19,7 @@ import {
 import type { BaseAppSettings as AppSettings, SourceStatus } from "@kfdx/tv-core";
 import {
   ACCENT_OPTIONS,
+  LayoutModeSelector,
   cn,
   focusFirstInScope,
   getAccentColor,
@@ -356,6 +357,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   Налаштування контрасту OLED-екрана та звукового супроводу пульта.
                 </p>
               </div>
+
+              <LayoutModeSelector />
 
               {/* Accent Color */}
               <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-4">

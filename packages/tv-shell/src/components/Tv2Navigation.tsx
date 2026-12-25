@@ -1,0 +1,329 @@
+import React, { useEffect, useState, useRef } from "react";
+import { Bookmark, Home, Search, Settings } from "lucide-react";
+import type { MirrorStatus } from "@kfdx/tv-core";
+import { cn } from "../lib/utils";
+import { getTvShellConfig } from "../config";
+import { playButtonClickSound } from "../services/sound";
+import { getTvApi } from "../apiClient";
+import type { NavTab } from "./TopBar";
+
+const CATALOG_TABS: { id: NavTab; label: string }[] = [
+  { id: "home", label: "Головна" },
+  { id: "films", label: "Фільми" },
+  { id: "series", label: "Серіали" },
+  { id: "cartoons", label: "Мультфільми" },
+  { id: "animation", label: "Аніме" },
+  { id: "new", label: "Новинки" },
+];
+
+interface SideNavRailProps {
+  activeTab: NavTab;
+  onTabChange: (tab: NavTab) => void;
+  onOpenSearch: () => void;
+  onOpenSettings?: () => void;
+  onOpenMirrorModal?: () => void;
+}
+
+export const SideNavRail: React.FC<SideNavRailProps> = ({
+  activeTab,
+  onTabChange,
+  onOpenSearch,
+  onOpenSettings,
+  onOpenMirrorModal,
+}) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const railRef = useRef<HTMLElement>(null);
+  const brandTitle = getTvShellConfig().brandTitle;
+  const brandMain = brandTitle.endsWith(".") ? brandTitle.slice(0, -1) : brandTitle;
+  const brandDot = brandTitle.endsWith(".") ? "." : "";
+  const brandLetter = brandMain.charAt(0) || "K";
+
+  const isCatalogActive = activeTab !== "bookmarks";
+  const isBookmarksActive = activeTab === "bookmarks";
+
+  const handleFocus = () => setIsExpanded(true);
+  const handleBlur = (e: React.FocusEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsExpanded(false);
+    }
+  };
+  const handleMouseEnter = () => setIsExpanded(true);
+  const handleMouseLeave = () => {
+    if (railRef.current && !railRef.current.contains(document.activeElement)) {
+      setIsExpanded(false);
+    }
+  };
+
+  return (
+    <div className="w-[68px] shrink-0 relative z-40 select-none">
+      {/* Subtle dark scrim while rail is expanded (no backdrop-filter for Tizen/webOS) */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "fixed inset-0 z-30 pointer-events-none transition-opacity duration-200 bg-black/55",
+          isExpanded ? "opacity-100" : "opacity-0"
+        )}
+      />
+
+      <aside
+        ref={railRef}
+        data-tv-rail
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={cn(
+          "absolute top-0 bottom-0 left-0 z-40 flex flex-col justify-between py-4 px-2.5 bg-[var(--bg-base,#000000)] border-r transition-[width,border-color,box-shadow] duration-200 ease-out overflow-hidden",
+          isExpanded
+            ? "w-[236px] px-3 border-white/15 shadow-2xl shadow-black"
+            : "w-[68px] border-white/[0.06]"
+        )}
+      >
+        {/* Top: Brand Monogram + Main Rail Destinations */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 px-1.5 h-10 overflow-hidden">
+            <div className="w-9 h-9 rounded-xl shrink-0 bg-rose-500/15 border border-rose-500/45 flex items-center justify-center font-black text-sm text-white tracking-tighter">
+              {brandLetter}
+              {brandDot && <span className="text-rose-400">{brandDot}</span>}
+            </div>
+            <span
+              className={cn(
+                "text-lg font-black tracking-tighter text-white whitespace-nowrap transition-opacity duration-150",
+                isExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}
+            >
+              {brandMain}
+              {brandDot && <span className="text-rose-500">{brandDot}</span>}
+            </span>
+          </div>
+
+          <nav className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              data-tv-focusable
+              title="Пошук"
+              onClick={() => {
+                playButtonClickSound();
+                onOpenSearch();
+              }}
+              className="relative flex items-center gap-3.5 h-11 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600/25 focus:text-white transition-[background-color,color,border-color] duration-150 cursor-pointer whitespace-nowrap overflow-hidden text-left"
+            >
+              <Search className="w-5 h-5 shrink-0" />
+              <span
+                className={cn(
+                  "text-sm font-semibold transition-opacity duration-150",
+                  isExpanded ? "opacity-100" : "opacity-0"
+                )}
+              >
+                Пошук
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-tv-focusable
+              title="Каталог"
+              onClick={() => {
+                playButtonClickSound();
+                if (activeTab === "bookmarks") {
+                  onTabChange("home");
+                }
+              }}
+              className={cn(
+                "relative flex items-center gap-3.5 h-11 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600/25 focus:text-white transition-[background-color,color,border-color] duration-150 cursor-pointer whitespace-nowrap overflow-hidden text-left",
+                isCatalogActive
+                  ? "bg-white/[0.08] text-white"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.07]"
+              )}
+            >
+              {isCatalogActive && (
+                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
+              )}
+              <Home className="w-5 h-5 shrink-0" />
+              <span
+                className={cn(
+                  "text-sm font-semibold transition-opacity duration-150",
+                  isExpanded ? "opacity-100" : "opacity-0"
+                )}
+              >
+                Каталог
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-tv-focusable
+              title="Закладки"
+              onClick={() => {
+                playButtonClickSound();
+                onTabChange("bookmarks");
+              }}
+              className={cn(
+                "relative flex items-center gap-3.5 h-11 px-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600/25 focus:text-white transition-[background-color,color,border-color] duration-150 cursor-pointer whitespace-nowrap overflow-hidden text-left",
+                isBookmarksActive
+                  ? "bg-white/[0.08] text-white"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.07]"
+              )}
+            >
+              {isBookmarksActive && (
+                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
+              )}
+              <Bookmark className="w-5 h-5 shrink-0" />
+              <span
+                className={cn(
+                  "text-sm font-semibold transition-opacity duration-150",
+                  isExpanded ? "opacity-100" : "opacity-0"
+                )}
+              >
+                Закладки
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        {/* Bottom: Settings */}
+        <div>
+          <button
+            type="button"
+            data-tv-focusable
+            title="Налаштування програми"
+            onClick={() => {
+              playButtonClickSound();
+              const handler = onOpenSettings || onOpenMirrorModal;
+              if (handler) handler();
+            }}
+            className="relative w-full flex items-center gap-3.5 h-11 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600/25 focus:text-white transition-[background-color,color,border-color] duration-150 cursor-pointer whitespace-nowrap overflow-hidden text-left"
+          >
+            <Settings className="w-5 h-5 shrink-0" />
+            <span
+              className={cn(
+                "text-sm font-semibold transition-opacity duration-150",
+                isExpanded ? "opacity-100" : "opacity-0"
+              )}
+            >
+              Налаштування
+            </span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+};
+
+interface Tv2TopBarProps {
+  activeTab: NavTab;
+  onTabChange: (tab: NavTab) => void;
+  onOpenMirrorModal?: () => void;
+  mirrorStatus?: MirrorStatus | null;
+  activeMirrorUrl?: string;
+}
+
+export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
+  activeTab,
+  onTabChange,
+  onOpenMirrorModal,
+  mirrorStatus,
+  activeMirrorUrl,
+}) => {
+  const [timeString, setTimeString] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+    const updateTime = () => {
+      getTvApi()
+        .getSystemTime()
+        .then((time) => {
+          if (isMounted && time) setTimeString(time);
+        })
+        .catch(() => {
+          const now = new Date();
+          if (isMounted) {
+            setTimeString(
+              now.toLocaleTimeString("uk-UA", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            );
+          }
+        });
+    };
+
+    updateTime();
+    const interval = setInterval(updateTime, 10000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const mirrorHost = (() => {
+    if (!activeMirrorUrl) return "";
+    try {
+      return new URL(activeMirrorUrl).hostname;
+    } catch {
+      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    }
+  })();
+
+  return (
+    <header className="relative shrink-0 z-20 w-full px-4 sm:px-6 lg:px-8 py-3 bg-[var(--bg-base,#000000)] border-b border-white/[0.05] flex items-center justify-between gap-4 select-none">
+      {/* Catalog Category Tabs */}
+      <nav
+        data-tv-row="topbar"
+        className="flex items-center gap-2 sm:gap-2.5 px-1 py-1 overflow-x-auto no-scrollbar min-w-0"
+      >
+        {CATALOG_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              data-tv-focusable
+              onClick={() => {
+                playButtonClickSound();
+                onTabChange(tab.id);
+              }}
+              className={cn(
+                "px-3.5 py-1.5 rounded-xl text-xs sm:text-sm tracking-wide transition-[transform,opacity,background-color,border-color] duration-150 whitespace-nowrap cursor-pointer border focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600 focus:border-rose-500 focus:text-white",
+                isActive
+                  ? "bg-white text-zinc-950 border-white font-bold"
+                  : "bg-white/[0.04] border-white/[0.07] text-zinc-300 font-medium hover:text-white hover:bg-white/[0.08]"
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Right: Optional Mirror Status (RDX-TV) & Clock */}
+      <div data-tv-row="topbar" className="flex items-center gap-3 sm:gap-4 shrink-0">
+        {onOpenMirrorModal && activeMirrorUrl && (
+          <button
+            type="button"
+            data-tv-focusable
+            onClick={onOpenMirrorModal}
+            title="Дзеркало HDRezka / Налаштування мережі"
+            className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-[background-color,color] cursor-pointer px-2 py-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
+          >
+            <span
+              className={cn(
+                "w-2 h-2 rounded-full shrink-0",
+                mirrorStatus?.online
+                  ? "bg-emerald-400"
+                  : mirrorStatus
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
+              )}
+            />
+            <span className="hidden xl:inline text-[13px]">{mirrorHost}</span>
+          </button>
+        )}
+
+        <span className="hidden sm:inline text-base font-semibold text-zinc-100 tracking-tight tabular-nums font-mono">
+          {timeString}
+        </span>
+      </div>
+    </header>
+  );
+};

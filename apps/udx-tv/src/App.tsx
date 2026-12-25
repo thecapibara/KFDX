@@ -14,12 +14,15 @@ import {
   MediaCard,
   MediaDetailsModal,
   SearchModal,
+  SideNavRail,
   Swimlane,
   TopBar,
+  Tv2TopBar,
   VideoPlayer,
   platform,
   playButtonClickSound,
   useTvBack,
+  useTvLayoutMode,
   useTvNavigation,
   type NavTab,
   type PlayerMode,
@@ -29,6 +32,7 @@ import { SettingsModal } from "./components/SettingsModal";
 
 export default function App() {
   // Navigation & Settings State
+  const layoutMode = useTvLayoutMode();
   const [activeTab, setActiveTab] = useState<NavTab>("home");
 
   // Catalog State
@@ -460,24 +464,8 @@ export default function App() {
     refreshContinueWatching();
   }, [refreshContinueWatching]);
 
-  return (
-    <div
-      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
-        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
-      }`}
-    >
-      {/* Top Android TV Navigation Bar */}
-      {!isBackgroundHidden && (
-        <TopBar
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-        />
-      )}
-
-      {/* Main Content Area (hidden when full-screen Details or full-screen VideoPlayer is open so WebKit skips compositing 90 background cards) */}
-      <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+  const mainContent = (
+    <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
         {activeTab === "bookmarks" ? (
           <BookmarksView
             onSelectMedia={handleOpenDetails}
@@ -754,6 +742,47 @@ export default function App() {
           </div>
         )}
       </main>
+  );
+
+  return (
+    <div
+      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
+        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
+      }`}
+    >
+      {layoutMode === "tv2" ? (
+        <div className="flex-1 flex min-h-0 relative">
+          {!isBackgroundHidden && (
+            <SideNavRail
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenSearch={() => setIsSearchOpen(true)}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+            />
+          )}
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            {!isBackgroundHidden && (
+              <Tv2TopBar
+                activeTab={activeTab}
+                onTabChange={handleTabChange}
+              />
+            )}
+            {mainContent}
+          </div>
+        </div>
+      ) : (
+        <>
+          {!isBackgroundHidden && (
+            <TopBar
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenSearch={() => setIsSearchOpen(true)}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+            />
+          )}
+          {mainContent}
+        </>
+      )}
 
       {/* Media Details Modal (hidden while VideoPlayer is active so it never overlaps native video or steals Back) */}
       <MediaDetailsModal

@@ -4,10 +4,14 @@
  * and persistent user customization.
  */
 
+import { useState, useEffect } from "react";
 import { storageKey } from "../config";
 
 export type AccentColor = "crimson" | "amethyst" | "sapphire" | "emerald" | "amber";
 export type BgTheme = "oled" | "obsidian";
+export type TvLayoutMode = "tv2" | "legacy";
+
+export const TV_LAYOUT_MODE_EVENT = "kfdx-tv-layout-mode-change";
 
 export interface AccentOption {
   id: AccentColor;
@@ -221,6 +225,44 @@ export const setOledCare = (enabled: boolean): void => {
   } catch {}
 };
 
+export const getLayoutMode = (): TvLayoutMode => {
+  if (typeof window === "undefined") return "tv2";
+  try {
+    const val = localStorage.getItem(storageKey("layout_mode"));
+    if (val === "tv2" || val === "legacy") {
+      return val;
+    }
+  } catch {}
+  return "tv2";
+};
+
+export const setLayoutMode = (mode: TvLayoutMode): void => {
+  try {
+    localStorage.setItem(storageKey("layout_mode"), mode);
+    document.documentElement.setAttribute("data-layout", mode);
+    window.dispatchEvent(new CustomEvent<TvLayoutMode>(TV_LAYOUT_MODE_EVENT, { detail: mode }));
+  } catch {}
+};
+
+export const useTvLayoutMode = (): TvLayoutMode => {
+  const [mode, setMode] = useState<TvLayoutMode>(() => getLayoutMode());
+
+  useEffect(() => {
+    const handleChange = (e: Event) => {
+      const next = (e as CustomEvent<TvLayoutMode>).detail;
+      if (next === "tv2" || next === "legacy") {
+        setMode(next);
+      } else {
+        setMode(getLayoutMode());
+      }
+    };
+    window.addEventListener(TV_LAYOUT_MODE_EVENT, handleChange);
+    return () => window.removeEventListener(TV_LAYOUT_MODE_EVENT, handleChange);
+  }, []);
+
+  return mode;
+};
+
 export const initThemes = () => {
   if (typeof window === "undefined") return;
   const accent = getAccentColor();
@@ -228,4 +270,5 @@ export const initThemes = () => {
   setAccentColor(accent);
   setBgTheme(bg);
   setOledCare(getOledCare());
+  setLayoutMode(getLayoutMode());
 };

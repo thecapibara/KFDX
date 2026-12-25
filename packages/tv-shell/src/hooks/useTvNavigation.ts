@@ -112,6 +112,7 @@ function findBestNeighbor(
   const cy = cRect.top + cRect.height / 2;
   const currentRow = current.closest("[data-tv-row]");
   const currentInHeader = Boolean(current.closest("header"));
+  const currentInRail = Boolean(current.closest("[data-tv-rail]"));
 
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
@@ -150,6 +151,15 @@ function findBestNeighbor(
     // Never jump into fixed/sticky <header> while pressing Up if any content exists above
     if (dir === "up" && !currentInHeader && el.closest("header")) {
       score += 50000;
+    }
+
+    // Keep vertical navigation inside or outside the collapsible side rail
+    if (dir === "up" || dir === "down") {
+      if (!currentInRail && el.closest("[data-tv-rail]")) {
+        score += 50000;
+      } else if (currentInRail && !el.closest("[data-tv-rail]")) {
+        score += 10000;
+      }
     }
 
     // Strongly prefer staying in the same horizontal row on Left/Right
@@ -240,8 +250,11 @@ export function useTvNavigation(disabled: boolean = false) {
         if (next) {
           next.focus({ preventScroll: true });
           const scrollBehavior: ScrollBehavior = e.repeat ? "auto" : "smooth";
-          // When focus returns to Hero actions or fixed TopBar, scroll the actual <main> container (and window) to top
-          if (next.closest('[data-tv-row="hero-actions"]') || next.closest("header")) {
+          // Keep side rail stationary without scrolling <main>
+          if (next.closest("[data-tv-rail]")) {
+            // no-op: keep current scroll offset
+          } else if (next.closest('[data-tv-row="hero-actions"]') || next.closest("header")) {
+            // When focus returns to Hero actions or fixed TopBar, scroll the actual <main> container (and window) to top
             const mainEl = document.querySelector("main");
             if (mainEl) {
               mainEl.scrollTo({ top: 0, behavior: scrollBehavior });
