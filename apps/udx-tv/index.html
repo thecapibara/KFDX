@@ -7,11 +7,87 @@
     <title>UDX-TV</title>
     <script>
       (function() {
+        // Legacy Smart TV Chromium (Tizen 4/5, webOS 4/5) ES5 runtime polyfills
+        if (typeof window.globalThis === "undefined") {
+          window.globalThis = window;
+        }
+        if (typeof window.queueMicrotask !== "function") {
+          window.queueMicrotask = function(cb) {
+            if (typeof Promise === "function") {
+              Promise.resolve().then(cb).catch(function(err) {
+                setTimeout(function() { throw err; }, 0);
+              });
+            } else {
+              setTimeout(cb, 0);
+            }
+          };
+        }
+        if (typeof Promise === "function" && typeof Promise.allSettled !== "function") {
+          Promise.allSettled = function(items) {
+            return Promise.all(
+              Array.prototype.map.call(items, function(p) {
+                return Promise.resolve(p).then(
+                  function(v) { return { status: "fulfilled", value: v }; },
+                  function(r) { return { status: "rejected", reason: r }; }
+                );
+              })
+            );
+          };
+        }
+        if (typeof Object.fromEntries !== "function") {
+          Object.fromEntries = function(entries) {
+            var obj = {};
+            if (!entries) return obj;
+            for (var i = 0; i < entries.length; i++) {
+              var pair = entries[i];
+              if (pair != null) obj[pair[0]] = pair[1];
+            }
+            return obj;
+          };
+        }
+        if (typeof String.prototype.replaceAll !== "function") {
+          String.prototype.replaceAll = function(search, replacement) {
+            if (search instanceof RegExp) {
+              if (search.flags.indexOf("g") === -1) {
+                throw new TypeError("String.prototype.replaceAll called with a non-global RegExp argument");
+              }
+              return this.replace(search, replacement);
+            }
+            return this.split(String(search)).join(String(replacement));
+          };
+        }
+        if (typeof Array.prototype.flat !== "function") {
+          Array.prototype.flat = function(depth) {
+            var d = depth === undefined ? 1 : Number(depth) || 0;
+            var res = [];
+            (function flatten(arr, cur) {
+              for (var i = 0; i < arr.length; i++) {
+                if (Array.isArray(arr[i]) && cur > 0) flatten(arr[i], cur - 1);
+                else res.push(arr[i]);
+              }
+            })(this, d);
+            return res;
+          };
+        }
+        if (typeof Array.prototype.flatMap !== "function") {
+          Array.prototype.flatMap = function(fn, thisArg) {
+            return this.map(fn, thisArg).flat(1);
+          };
+        }
+        if (typeof Array.prototype.at !== "function") {
+          Array.prototype.at = function(idx) {
+            var n = Number(idx) || 0;
+            if (n < 0) n += this.length;
+            return n >= 0 && n < this.length ? this[n] : undefined;
+          };
+        }
         try {
           var a = localStorage.getItem("udx_accent_color") || "crimson";
           var b = localStorage.getItem("udx_bg_theme") || "oled";
+          var l = localStorage.getItem("udx_layout_mode") || "tv2";
           document.documentElement.setAttribute("data-accent", a);
           document.documentElement.setAttribute("data-bg", b);
+          document.documentElement.setAttribute("data-layout", l);
           if (localStorage.getItem("udx_oled_care") === "true") {
             document.documentElement.setAttribute("data-oled-care", "on");
           }
