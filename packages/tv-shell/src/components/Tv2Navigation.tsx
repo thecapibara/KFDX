@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { Bookmark, Home, Search, Settings } from "lucide-react";
+import { Bookmark, Clock, Home, Search, Settings } from "lucide-react";
 import type { MirrorStatus } from "@kfdx/tv-core";
 import { cn } from "../lib/utils";
 import { getTvShellConfig } from "../config";
@@ -38,6 +38,7 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [timeString, setTimeString] = useState("");
+  const [dateString, setDateString] = useState("");
   const railRef = useRef<HTMLElement>(null);
   const brandTitle = getTvShellConfig().brandTitle;
   const brandMain = brandTitle.endsWith(".") ? brandTitle.slice(0, -1) : brandTitle;
@@ -55,13 +56,23 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
   useEffect(() => {
     let isMounted = true;
     const updateTime = () => {
+      const now = new Date();
+      if (isMounted) {
+        const rawDate = now
+          .toLocaleDateString("uk-UA", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          })
+          .replace(/\.$/, "");
+        setDateString(rawDate.charAt(0).toUpperCase() + rawDate.slice(1));
+      }
       getTvApi()
         .getSystemTime()
         .then((time) => {
           if (isMounted && time) setTimeString(time);
         })
         .catch(() => {
-          const now = new Date();
           if (isMounted) {
             setTimeString(
               now.toLocaleTimeString("uk-UA", {
@@ -286,13 +297,26 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
           )}
 
           {timeString && (
-            <div
-              className={cn(
-                "font-mono tabular-nums font-semibold text-zinc-300 tracking-tight pt-1 whitespace-nowrap overflow-hidden",
-                isExpanded ? "px-3 text-left text-sm" : "w-full text-center text-xs"
+            <div className="border-t border-white/[0.08] pt-2.5 mt-1">
+              {isExpanded ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.04] whitespace-nowrap overflow-hidden">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Clock className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <span className="text-base font-bold text-white tabular-nums tracking-tight font-mono">
+                      {timeString}
+                    </span>
+                  </div>
+                  {dateString && (
+                    <span className="text-xs font-medium text-zinc-400 truncate">
+                      {dateString}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="w-full text-center font-mono tabular-nums text-xs font-semibold text-zinc-300 tracking-tight py-1">
+                  {timeString}
+                </div>
               )}
-            >
-              {timeString}
             </div>
           )}
         </div>
