@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Download, Info, Play, Star } from "lucide-react";
 import type { MediaCard } from "@kfdx/tv-core";
 
@@ -17,6 +17,8 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
 }) => {
   const slides = items.slice(0, 6);
   const [index, setIndex] = useState(0);
+  const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const swipedRef = useRef(false);
 
   useEffect(() => {
     if (slides.length <= 1) return;
@@ -38,8 +40,41 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     current.entity_type?.toLowerCase().includes("серіал") ||
     Boolean(current.series_info);
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchRef.current = { x: t.clientX, y: t.clientY };
+    swipedRef.current = false;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchRef.current;
+    const t = e.changedTouches[0];
+    touchRef.current = null;
+    if (!start || !t || slides.length <= 1) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      swipedRef.current = true;
+      setIndex((i) => (dx < 0 ? (i + 1) % slides.length : (i - 1 + slides.length) % slides.length));
+    }
+  };
+
+  const handleHeroClick = () => {
+    if (swipedRef.current) {
+      swipedRef.current = false;
+      return;
+    }
+    onOpenDetails(current);
+  };
+
   return (
-    <div className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none">
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onClick={handleHeroClick}
+      className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none cursor-pointer"
+    >
       {img && (
         <img
           key={key}
@@ -79,7 +114,10 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"
-            onClick={() => onPlay(current)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(current);
+            }}
             className="flex-1 md:flex-none md:px-6 h-11 rounded-2xl bg-rose-600 active:scale-[0.98] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-950/50 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
@@ -87,7 +125,10 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onOpenDetails(current)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDetails(current);
+            }}
             aria-label="Завантажити / деталі"
             className="w-11 h-11 rounded-2xl bg-white/12 border border-white/15 text-white flex items-center justify-center active:bg-white/20 cursor-pointer"
           >
@@ -95,7 +136,10 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onOpenDetails(current)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDetails(current);
+            }}
             aria-label="Деталі"
             className="w-11 h-11 rounded-2xl bg-white/12 border border-white/15 text-white flex items-center justify-center active:bg-white/20 cursor-pointer"
           >
@@ -110,7 +154,10 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
                 key={s.id || s.url || idx}
                 type="button"
                 aria-label={`Слайд ${idx + 1}`}
-                onClick={() => setIndex(idx)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIndex(idx);
+                }}
                 className={`h-1.5 rounded-full transition-all cursor-pointer ${
                   idx === index ? "w-5 bg-rose-500" : "w-1.5 bg-white/30"
                 }`}
