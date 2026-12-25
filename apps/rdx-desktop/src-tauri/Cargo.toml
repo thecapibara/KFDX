@@ -1,6 +1,6 @@
 [package]
 name = "rdx"
-version = "1.5.5"
+version = "1.5.6"
 description = "RDX Cinema Streaming Desktop Client"
 authors = ["justgl"]
 license = "GPL-3.0-only"
