@@ -11,6 +11,7 @@ whole monorepo, and importing an app never changes its version.
 | RDX-TV | `2.0.6` | `rdx-tv-v2.0.6` |
 | UDX | `1.3.4` | `udx-v1.3.4` |
 | UDX-TV | `0.1.3` | `udx-tv-v0.1.3` |
+| UDX (Android) | `0.1.0` | `udx-mobile-v0.1.0` |
 
 ## Tag scheme
 

@@ -1,0 +1,114 @@
+name: Reusable Mobile build
+
+on:
+  workflow_call:
+    inputs:
+      app_dir:
+        description: Directory under apps/ (e.g. udx-mobile)
+        required: true
+        type: string
+      app_name:
+        description: Display name (e.g. UDX)
+        required: true
+        type: string
+      apk_prefix:
+        description: APK filename prefix (e.g. UDX)
+        required: true
+        type: string
+      tag_prefix:
+        description: Release tag prefix (e.g. udx-mobile-v)
+        required: true
+        type: string
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-mobile:
+    name: Android APKs (Phone & Tablet)
+    runs-on: ubuntu-latest
+    env:
+      APP_DIR: apps/${{ inputs.app_dir }}
+      APK_PREFIX: ${{ inputs.apk_prefix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install frontend dependencies & sync Android assets
+        run: |
+          npm ci
+          npm --workspace="$APP_DIR" run build:android-assets
+
+      - name: Prepare signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/kfdx.keystore
+            echo "KF_KS=/tmp/kfdx.keystore" >> "$GITHUB_ENV"
+            echo "KF_KS_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KF_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KF_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore /tmp/kfdx.keystore -alias kfdx \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass kfdx123 -keypass kfdx123 \
+              -dname "CN=KFDX,O=KinoForge,C=UA"
+            echo "KF_KS=/tmp/kfdx.keystore" >> "$GITHUB_ENV"
+            echo "KF_KS_PASS=kfdx123" >> "$GITHUB_ENV"
+            echo "KF_KEY_ALIAS=kfdx" >> "$GITHUB_ENV"
+            echo "KF_KEY_PASS=kfdx123" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APKs
+        run: |
+          (cd "$APP_DIR/android" && gradle assembleRelease --no-daemon)
+
+      - name: Sign & collect APKs
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          mkdir -p out
+          for f in "$APP_DIR"/android/app/build/outputs/apk/release/*.apk; do
+            base="$(basename "$f" -unsigned.apk)"
+            "$APKSIGNER" sign --ks "$KF_KS" --ks-pass "pass:$KF_KS_PASS" \
+              --ks-key-alias "$KF_KEY_ALIAS" --key-pass "pass:$KF_KEY_PASS" \
+              --out "out/${APK_PREFIX}-${base#app-}.apk" "$f"
+          done
+          ls -lh out/
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.apk_prefix }}-android-apks
+          path: out/*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          generate_release_notes: true
