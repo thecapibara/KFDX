@@ -1,7 +1,7 @@
 {
   "name": "udx-tv",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": "justgl",
   "license": "GPL-3.0-only",
   "type": "module",

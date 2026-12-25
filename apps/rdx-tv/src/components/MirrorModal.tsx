@@ -50,7 +50,7 @@ interface MirrorModalProps {
   onCheckUpdates?: () => Promise<boolean> | boolean | void;
 }
 
-const APP_VERSION = "2.0.5";
+const APP_VERSION = "2.0.6";
 
 const PRESET_MIRRORS = [
   "https://rezka-tv.org",
