@@ -140,23 +140,22 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
       >
         {/* Top: Brand Monogram + Main Rail Destinations */}
         <div className="space-y-4">
-          <div
-            className={cn(
-              "flex items-center h-10 overflow-hidden whitespace-nowrap",
-              isExpanded ? "px-3 justify-start" : "justify-center"
-            )}
-          >
-            {isExpanded ? (
-              <span className="text-xl font-black tracking-tighter text-white">
-                {brandMain}
-                {brandDot && <span className="text-rose-500">{brandDot}</span>}
-              </span>
-            ) : (
-              <span className="text-[15px] font-black tracking-tighter text-white">
-                {brandShort}
-                {brandDot && <span className="text-rose-500">{brandDot}</span>}
-              </span>
-            )}
+          <div className="flex items-center gap-3 px-1.5 h-10 overflow-hidden whitespace-nowrap">
+            <img
+              src="./logo.png"
+              alt={brandShort}
+              draggable={false}
+              className="w-9 h-9 rounded-xl shrink-0 object-contain select-none"
+            />
+            <span
+              className={cn(
+                "text-xl font-black tracking-tighter text-white transition-opacity duration-150",
+                isExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}
+            >
+              {brandMain}
+              {brandDot && <span className="text-rose-500">{brandDot}</span>}
+            </span>
           </div>
 
           <nav className="flex flex-col gap-1.5">
