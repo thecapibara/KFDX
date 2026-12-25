@@ -1,3 +1,3 @@
 @import "tailwindcss";
-@source "../../../packages/mobile-shell/src";
 @import "@kfdx/mobile-shell/styles.css";
+@source "../../../packages/mobile-shell/src";

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure monochrome silhouette for Android 13+ Material You / Monet themed icons -->
+    <group
+        android:scaleX="1.75"
+        android:scaleY="1.75"
+        android:translateX="26"
+        android:translateY="26">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M5,4h5.6v13.6c0,3.5 2.1,5.8 5.4,5.8s5.4,-2.3 5.4,-5.8V4H27v13.8C27,24.4 22.7,28.5 16,28.5S5,24.4 5,17.8V4Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M13.2,10.6c0,-0.9 1,-1.4 1.7,-0.9l6.3,4c0.7,0.4 0.7,1.4 0,1.8l-6.3,4c-0.7,0.5 -1.7,0 -1.7,-0.9v-8Z" />
+    </group>
+</vector>
