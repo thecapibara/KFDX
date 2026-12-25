@@ -546,7 +546,7 @@ export default function App() {
   }, [refreshContinueWatching]);
 
   const mainContent = (
-    <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+    <main className={isBackgroundHidden ? "hidden" : "flex-1 relative overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
       {layoutMode === "tv2" && !isBackgroundHidden && (
         <Tv2TopBar
           activeTab={activeTab}
@@ -554,6 +554,7 @@ export default function App() {
           onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
           mirrorStatus={mirrorStatus}
           activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+          overlay={activeTab === "home" && !catalogError}
         />
       )}
         {activeTab === "bookmarks" ? (

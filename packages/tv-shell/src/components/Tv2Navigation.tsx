@@ -216,6 +216,7 @@ interface Tv2TopBarProps {
   onOpenMirrorModal?: () => void;
   mirrorStatus?: MirrorStatus | null;
   activeMirrorUrl?: string;
+  overlay?: boolean;
 }
 
 export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
@@ -224,6 +225,7 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
   onOpenMirrorModal,
   mirrorStatus,
   activeMirrorUrl,
+  overlay = false,
 }) => {
   const [timeString, setTimeString] = useState("");
 
@@ -266,7 +268,14 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
   })();
 
   return (
-    <header className="relative shrink-0 z-20 w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-3 bg-transparent flex items-center justify-between gap-4 select-none">
+    <header
+      className={cn(
+        "w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-4 flex items-center justify-between gap-4 select-none",
+        overlay
+          ? "absolute top-0 left-0 right-0 z-30 bg-gradient-to-b from-black/75 via-black/30 to-transparent"
+          : "relative shrink-0 z-20 bg-transparent"
+      )}
+    >
       {/* Catalog Category Tabs */}
       <nav
         data-tv-row="topbar"
