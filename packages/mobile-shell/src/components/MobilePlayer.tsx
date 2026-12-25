@@ -316,16 +316,16 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {qualities.map((q) => (
                 <button
-                  key={q.quality}
+                  key={q.label}
                   type="button"
                   onClick={() => setSelectedQ(q)}
                   className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
-                    selectedQ?.quality === q.quality
+                    selectedQ?.label === q.label
                       ? "bg-rose-600/30 border-rose-500 text-white"
                       : "bg-white/10 border-white/15 text-zinc-200"
                   }`}
                 >
-                  {q.quality}
+                  {q.label}
                 </button>
               ))}
               <button

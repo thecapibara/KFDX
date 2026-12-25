@@ -156,7 +156,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       );
       setDlStreams(data.qualities);
       const preferred =
-        data.qualities.find((q) => q.quality.includes("720")) || data.qualities[0] || null;
+        data.qualities.find((q) => q.label.includes("720")) || data.qualities[0] || null;
       setDlSelected(preferred);
     } catch {
       setDlStreams([]);
@@ -180,7 +180,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       mediaUrl: details.url,
       streamUrl: url,
       referer: details.url,
-      quality: dlSelected.quality,
+      quality: dlSelected.label,
       translatorId: translator?.id,
       translatorName: translator?.name,
       season: isSeries ? dlEpisode.season : null,
@@ -455,10 +455,10 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {dlStreams.map((q) => {
-                      const active = dlSelected?.quality === q.quality;
+                      const active = dlSelected?.label === q.label;
                       return (
                         <button
-                          key={q.quality}
+                          key={q.label}
                           type="button"
                           onClick={() => setDlSelected(q)}
                           className={`py-2.5 px-2 rounded-xl border text-xs font-bold cursor-pointer ${
@@ -467,7 +467,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                               : "bg-black/40 border-white/10 text-zinc-300"
                           }`}
                         >
-                          {q.quality}
+                          {q.label}
                         </button>
                       );
                     })}
@@ -503,7 +503,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                   className="w-full h-12 rounded-2xl bg-rose-600 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Завантажити {dlSelected?.quality}</span>
+                  <span>Завантажити {dlSelected?.label}</span>
                 </button>
               </>
             )}

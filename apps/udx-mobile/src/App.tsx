@@ -1,0 +1,600 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, RefreshCw, Search, Settings } from "lucide-react";
+import type {
+  Bookmark,
+  MediaCard,
+  MediaDetails,
+  StreamData,
+  StreamQuality,
+  Translator,
+  WatchProgress,
+} from "@kfdx/tv-core";
+import {
+  BrandMark,
+  MobileContinueCard,
+  MobileDetailsView,
+  MobileDownloadsView,
+  MobileHero,
+  MobileNav,
+  MobilePlayer,
+  MobilePosterCard,
+  MobileSearchView,
+  MobileSettingsModal,
+  MobileSwimlane,
+  useIsTablet,
+  useOfflineDownloads,
+  type MobileDownloadRecord,
+  type MobileTab,
+} from "@kfdx/mobile-shell";
+import { mobileApi } from "./services/api";
+
+const CATEGORIES: { id: string; label: string }[] = [
+  { id: "films", label: "Фільми" },
+  { id: "series", label: "Серіали" },
+  { id: "cartoons", label: "Мультфільми" },
+  { id: "animation", label: "Аніме" },
+  { id: "new", label: "Новинки" },
+];
+
+interface ActivePlayback {
+  mediaId: string;
+  mediaUrl: string;
+  title: string;
+  subtitle?: string;
+  posterUrl: string;
+  qualities: StreamQuality[];
+  referer?: string;
+  translatorId?: string;
+  translatorName?: string;
+  season?: number | null;
+  episode?: number | null;
+  initialPosSec: number;
+}
+
+export default function App() {
+  const isTablet = useIsTablet();
+  const [activeTab, setActiveTab] = useState<MobileTab>("home");
+  const [category, setCategory] = useState("films");
+  const [page, setPage] = useState(1);
+
+  const [homeItems, setHomeItems] = useState<MediaCard[]>([]);
+  const [catItems, setCatItems] = useState<MediaCard[]>([]);
+  const [backdrops, setBackdrops] = useState<Record<string, string>>({});
+  const [loadingHome, setLoadingHome] = useState(true);
+  const [loadingCat, setLoadingCat] = useState(false);
+  const [homeError, setHomeError] = useState<string | null>(null);
+
+  const [progress, setProgress] = useState<WatchProgress[]>(() => mobileApi.getWatchProgress());
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => mobileApi.getBookmarks());
+  const [selectedMedia, setSelectedMedia] = useState<MediaCard | null>(null);
+  const [playback, setPlayback] = useState<ActivePlayback | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const downloads = useOfflineDownloads();
+  const activeDownloadsCount = downloads.filter(
+    (d) => d.status === "downloading" || d.status === "queued"
+  ).length;
+
+  const loadHome = useCallback(async () => {
+    setLoadingHome(true);
+    setHomeError(null);
+    try {
+      const items = await mobileApi.getHomeCatalog("last", undefined, 1);
+      setHomeItems(items);
+    } catch (e) {
+      setHomeError(e instanceof Error ? e.message : "Немає з'єднання з джерелами");
+    } finally {
+      setLoadingHome(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHome();
+  }, [loadHome]);
+
+  // Fetch backdrops lazily for hero items
+  useEffect(() => {
+    const hero = homeItems.slice(0, 6);
+    if (hero.length === 0) return;
+    let cancelled = false;
+    hero.forEach((item) => {
+      const key = item.id || item.url;
+      if (backdrops[key]) return;
+      const isSeries =
+        item.entity_type?.toLowerCase().includes("series") ||
+        item.entity_type?.toLowerCase().includes("серіал") ||
+        Boolean(item.series_info);
+      mobileApi
+        .getBackdrop(item.title, undefined, isSeries)
+        .then((url) => {
+          if (!cancelled && url) {
+            setBackdrops((prev) => ({ ...prev, [key]: url }));
+          }
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [homeItems, backdrops]);
+
+  const loadCategory = useCallback(async () => {
+    setLoadingCat(true);
+    try {
+      const items = await mobileApi.getCategoryCatalog(category, undefined, "last", page);
+      setCatItems(items);
+    } catch {
+      setCatItems([]);
+    } finally {
+      setLoadingCat(false);
+    }
+  }, [category, page]);
+
+  useEffect(() => {
+    if (activeTab === "catalog") {
+      loadCategory();
+    }
+  }, [activeTab, loadCategory]);
+
+  const filmsRow = useMemo(
+    () =>
+      homeItems
+        .filter(
+          (i) =>
+            !i.series_info &&
+            !i.entity_type?.toLowerCase().includes("series") &&
+            !i.entity_type?.toLowerCase().includes("аніме")
+        )
+        .slice(0, 14),
+    [homeItems]
+  );
+
+  const seriesRow = useMemo(
+    () =>
+      homeItems
+        .filter(
+          (i) =>
+            i.series_info ||
+            i.entity_type?.toLowerCase().includes("series") ||
+            i.entity_type?.toLowerCase().includes("серіал")
+        )
+        .slice(0, 14),
+    [homeItems]
+  );
+
+  const handleStartPlayback = useCallback(
+    (
+      details: MediaDetails,
+      streams: StreamData,
+      translator?: Translator,
+      season?: number,
+      episode?: number,
+      initialPosSec = 0
+    ) => {
+      if (!streams.qualities.length) return;
+      setSelectedMedia(null);
+      setPlayback({
+        mediaId: details.id,
+        mediaUrl: details.url,
+        title: details.title,
+        subtitle:
+          season && episode
+            ? `S${season}E${episode}${translator ? ` · ${translator.name}` : ""}`
+            : translator?.name,
+        posterUrl: details.poster,
+        qualities: streams.qualities,
+        referer: details.url,
+        translatorId: translator?.id,
+        translatorName: translator?.name,
+        season: season ?? null,
+        episode: episode ?? null,
+        initialPosSec,
+      });
+    },
+    []
+  );
+
+  const handlePlayOffline = useCallback((item: MobileDownloadRecord) => {
+    setPlayback({
+      mediaId: item.mediaId,
+      mediaUrl: item.mediaUrl,
+      title: item.title,
+      subtitle: `${item.quality} · Офлайн`,
+      posterUrl: item.posterUrl,
+      qualities: [
+        {
+          label: item.quality,
+          hls_url: item.streamUrl.includes(".m3u8") ? item.streamUrl : null,
+          mp4_url: item.streamUrl.includes(".m3u8") ? null : item.streamUrl,
+        },
+      ],
+      referer: item.referer,
+      translatorId: item.translatorId,
+      translatorName: item.translatorName,
+      season: item.season ?? null,
+      episode: item.episode ?? null,
+      initialPosSec: 0,
+    });
+  }, []);
+
+  const handleResumeProgress = useCallback(
+    async (item: WatchProgress) => {
+      try {
+        const d = await mobileApi.getMediaDetails(item.media_url);
+        const isSeries = d.seasons.length > 0 || d.episodes.length > 0;
+        const tr =
+          d.translators.find((t) => t.id === item.translator_id) ||
+          d.translators.find((t) => t.is_active) ||
+          d.translators[0];
+        const s = await mobileApi.getStream(
+          d.id,
+          d.url,
+          isSeries,
+          tr?.id,
+          item.season || 1,
+          item.episode || 1
+        );
+        handleStartPlayback(d, s, tr, item.season || undefined, item.episode || undefined, item.position_sec);
+      } catch {
+        setSelectedMedia({
+          id: item.media_id,
+          url: item.media_url,
+          title: item.title,
+          poster: item.poster_url,
+          entity_type: item.media_type,
+          series_info: item.season && item.episode ? `S${item.season}E${item.episode}` : null,
+          misc_info: item.translator_name || "",
+          rating: null,
+        });
+      }
+    },
+    [handleStartPlayback]
+  );
+
+  const handleToggleBookmark = useCallback((details: MediaDetails) => {
+    const isSeries = details.seasons.length > 0 || details.episodes.length > 0;
+    const next = mobileApi.toggleBookmark({
+      media_id: details.id,
+      media_type: isSeries ? "series" : "film",
+      title: details.title,
+      poster_url: details.poster,
+      media_url: details.url,
+      year_info: null,
+      rating: details.imdb_rating || null,
+      category: "watching",
+      added_at: Math.floor(Date.now() / 1000),
+    });
+    setBookmarks(next);
+  }, []);
+
+  const isSelectedBookmarked = Boolean(
+    selectedMedia && bookmarks.some((b) => b.media_id === selectedMedia.id)
+  );
+
+  return (
+    <div
+      className={`min-h-screen w-full text-white flex ${
+        playback ? "bg-transparent" : "bg-[var(--bg-base)]"
+      }`}
+    >
+      {/* Navigation: Left Rail on Tablets, Bottom Bar on Phones */}
+      {!playback && (
+        <MobileNav
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onOpenSettings={() => setSettingsOpen(true)}
+          activeDownloadsCount={activeDownloadsCount}
+          isTablet={isTablet}
+        />
+      )}
+
+      {/* Main Content */}
+      <main
+        className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden ${
+          playback ? "hidden" : isTablet ? "pb-10" : "pb-20"
+        }`}
+      >
+        {activeTab === "home" && (
+          <div className="relative space-y-5">
+            {/* Floating Header on phones */}
+            {!isTablet && (
+              <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-3 pb-6 bg-gradient-to-b from-black/75 to-transparent safe-top">
+                <div className="flex items-center gap-2 font-black text-lg tracking-tight text-white">
+                  <BrandMark brandShort="UDX" className="w-6 h-6" />
+                  <span>
+                    UDX<span className="text-rose-500">.</span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("search")}
+                    className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Пошук"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Налаштування"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                </div>
+              </header>
+            )}
+
+            {homeError ? (
+              <div className="px-6 py-28 text-center space-y-3">
+                <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+                <h2 className="text-lg font-bold text-white">Немає підключення</h2>
+                <p className="text-xs text-zinc-400 max-w-xs mx-auto">{homeError}</p>
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={loadHome}
+                    className="px-4 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Повторити
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("downloads")}
+                    className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Відкрити Офлайн
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <MobileHero
+                  items={homeItems}
+                  backdrops={backdrops}
+                  onPlay={setSelectedMedia}
+                  onOpenDetails={setSelectedMedia}
+                />
+
+                {progress.length > 0 && (
+                  <MobileSwimlane title="Продовжити перегляд">
+                    {progress.map((p) => (
+                      <MobileContinueCard
+                        key={p.media_id}
+                        item={p}
+                        onResume={handleResumeProgress}
+                        className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                      />
+                    ))}
+                  </MobileSwimlane>
+                )}
+
+                {loadingHome && homeItems.length === 0 ? (
+                  <div className="px-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="w-full h-0 pb-[150%] rounded-2xl bg-zinc-900 animate-pulse" />
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <MobileSwimlane
+                      title="Популярне сьогодні"
+                      onMore={() => setActiveTab("catalog")}
+                    >
+                      {homeItems.slice(0, 14).map((card) => (
+                        <MobilePosterCard
+                          key={card.id || card.url}
+                          card={card}
+                          onSelect={setSelectedMedia}
+                          className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                        />
+                      ))}
+                    </MobileSwimlane>
+
+                    {filmsRow.length > 0 && (
+                      <MobileSwimlane
+                        title="Фільми"
+                        onMore={() => {
+                          setCategory("films");
+                          setPage(1);
+                          setActiveTab("catalog");
+                        }}
+                      >
+                        {filmsRow.map((card) => (
+                          <MobilePosterCard
+                            key={card.id || card.url}
+                            card={card}
+                            onSelect={setSelectedMedia}
+                            className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                          />
+                        ))}
+                      </MobileSwimlane>
+                    )}
+
+                    {seriesRow.length > 0 && (
+                      <MobileSwimlane
+                        title="Серіали"
+                        onMore={() => {
+                          setCategory("series");
+                          setPage(1);
+                          setActiveTab("catalog");
+                        }}
+                      >
+                        {seriesRow.map((card) => (
+                          <MobilePosterCard
+                            key={card.id || card.url}
+                            card={card}
+                            onSelect={setSelectedMedia}
+                            className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                          />
+                        ))}
+                      </MobileSwimlane>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {activeTab === "catalog" && (
+          <div className="px-4 md:px-7 pt-3 pb-6 space-y-4 safe-top">
+            <h1 className="text-2xl font-black tracking-tight text-white">Каталог</h1>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setCategory(c.id);
+                    setPage(1);
+                  }}
+                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap border cursor-pointer ${
+                    category === c.id
+                      ? "bg-white text-zinc-950 border-white"
+                      : "bg-[var(--bg-card)] border-[var(--border-subtle)] text-zinc-200"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
+            {loadingCat && catItems.length === 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="w-full h-0 pb-[150%] rounded-2xl bg-zinc-900 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                  {catItems.map((card) => (
+                    <MobilePosterCard
+                      key={card.id || card.url}
+                      card={card}
+                      onSelect={setSelectedMedia}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center justify-center gap-3 pt-4">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-4 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    ← Назад
+                  </button>
+                  <span className="text-xs font-mono text-zinc-400">Стор. {page}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => p + 1)}
+                    className="px-4 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Далі →
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {activeTab === "search" && (
+          <MobileSearchView
+            onSearch={mobileApi.searchMedia}
+            onSelectCard={setSelectedMedia}
+          />
+        )}
+
+        {activeTab === "downloads" && (
+          <MobileDownloadsView
+            items={downloads}
+            onPlayOffline={handlePlayOffline}
+          />
+        )}
+
+        {activeTab === "bookmarks" && (
+          <div className="px-4 md:px-7 pt-3 pb-6 space-y-4 safe-top">
+            <h1 className="text-2xl font-black tracking-tight text-white">Закладки</h1>
+            {bookmarks.length === 0 ? (
+              <div className="py-16 text-center text-sm text-zinc-500">
+                Поки що немає збережених фільмів чи серіалів
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                {bookmarks.map((bm) => (
+                  <MobilePosterCard
+                    key={bm.media_id}
+                    card={{
+                      id: bm.media_id,
+                      url: bm.media_url,
+                      title: bm.title,
+                      poster: bm.poster_url,
+                      entity_type: bm.media_type,
+                      series_info: null,
+                      misc_info: bm.year_info || "",
+                      rating: bm.rating || null,
+                    }}
+                    onSelect={setSelectedMedia}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {selectedMedia && !playback && (
+        <MobileDetailsView
+          media={selectedMedia}
+          loadDetails={(c) => mobileApi.getMediaDetails(c.url, c.alt_urls)}
+          loadStream={mobileApi.getStream}
+          isBookmarked={isSelectedBookmarked}
+          onToggleBookmark={handleToggleBookmark}
+          onClose={() => setSelectedMedia(null)}
+          onPlay={(d, s, tr, se, ep) => handleStartPlayback(d, s, tr, se, ep, 0)}
+        />
+      )}
+
+      {playback && (
+        <MobilePlayer
+          title={playback.title}
+          subtitle={playback.subtitle}
+          qualities={playback.qualities}
+          referer={playback.referer}
+          initialPositionSec={playback.initialPosSec}
+          onSaveProgress={(posSec, durSec) => {
+            mobileApi.saveWatchProgress({
+              media_id: playback.mediaId,
+              media_type: playback.season ? "series" : "film",
+              title: playback.title,
+              orig_title: null,
+              poster_url: playback.posterUrl,
+              media_url: playback.mediaUrl,
+              translator_id: playback.translatorId || "",
+              translator_name: playback.translatorName || "",
+              season: playback.season ?? null,
+              episode: playback.episode ?? null,
+              position_sec: posSec,
+              duration_sec: durSec,
+              updated_at: Math.floor(Date.now() / 1000),
+            });
+            setProgress(mobileApi.getWatchProgress());
+          }}
+          onClose={() => {
+            setPlayback(null);
+            setProgress(mobileApi.getWatchProgress());
+          }}
+        />
+      )}
+
+      <MobileSettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+}

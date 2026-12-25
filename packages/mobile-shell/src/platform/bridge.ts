@@ -102,9 +102,9 @@ const httpAdapter: HttpAdapter = {
       return {
         status: parsed.status,
         ok: parsed.ok,
-        url: parsed.url || req.url,
-        headers: {},
+        finalUrl: parsed.url || req.url,
         text: parsed.body || "",
+        dohBypass: true,
       };
     }
 
@@ -123,8 +123,7 @@ const httpAdapter: HttpAdapter = {
       return {
         status: res.status,
         ok: res.ok,
-        url: req.url,
-        headers: {},
+        finalUrl: req.url,
         text,
       };
     } finally {

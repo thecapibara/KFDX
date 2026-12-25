@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="uk" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" href="./logo.png" />
+    <title>UDX</title>
+    <script>
+      (function () {
+        try {
+          var a = localStorage.getItem("udx_mobile_accent_color") || "crimson";
+          var b = localStorage.getItem("udx_mobile_bg_theme") || "oled";
+          document.documentElement.setAttribute("data-accent", a);
+          document.documentElement.setAttribute("data-bg", b);
+          document.documentElement.style.backgroundColor = b === "obsidian" ? "#14161f" : "#000000";
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body style="margin:0;background:#000000;color:#f4f4f5;">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
