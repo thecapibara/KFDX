@@ -280,19 +280,19 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
 
       {/* OSD */}
       <div
-        className={`absolute inset-0 flex flex-col justify-between p-4 bg-gradient-to-b from-black/75 via-transparent to-black/85 transition-opacity duration-200 ${
+        className={`absolute inset-0 flex flex-col justify-between px-6 py-4 bg-gradient-to-b from-black/75 via-transparent to-black/85 transition-opacity duration-200 ${
           osd ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            bumpOsd();
-          }}
-          className="flex items-center justify-between gap-3"
-        >
+        <div className="flex items-center justify-between gap-3">
           {!locked ? (
-            <div className="flex items-center gap-3 min-w-0">
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                bumpOsd();
+              }}
+              className="flex items-center gap-3 min-w-0"
+            >
               <button
                 type="button"
                 onClick={onClose}
@@ -309,7 +309,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              bumpOsd();
+            }}
+            className="flex items-center gap-2"
+          >
             {!locked && native && (
               <button
                 type="button"
@@ -337,7 +343,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
               e.stopPropagation();
               bumpOsd();
             }}
-            className="flex items-center justify-center gap-10"
+            className="flex items-center justify-center gap-10 self-center w-fit mx-auto"
           >
             <button
               type="button"

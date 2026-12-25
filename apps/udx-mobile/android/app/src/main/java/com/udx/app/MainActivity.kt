@@ -27,6 +27,8 @@ import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -209,6 +211,24 @@ class MainActivity : AppCompatActivity() {
         webView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isVideoPlaying && !isInPictureInPictureMode) {
+            setFullscreenSystemBars(true)
+        }
+    }
+
+    private fun setFullscreenSystemBars(hidden: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hidden) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     private fun enterPipMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val params = PictureInPictureParams.Builder()
@@ -226,6 +246,7 @@ class MainActivity : AppCompatActivity() {
     @OptIn(UnstableApi::class)
     private fun startPlayback(url: String, referer: String, startSec: Double) {
         mainHandler.post {
+            setFullscreenSystemBars(true)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             playerView.visibility = View.VISIBLE
 
@@ -379,6 +400,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 mainHandler.removeCallbacks(stateEmitter)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                setFullscreenSystemBars(false)
                 exoPlayer?.stop()
                 isVideoPlaying = false
                 playerView.visibility = View.GONE
