@@ -1,0 +1,24 @@
+{
+  "name": "@kfdx/mobile-shell",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/index.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kfdx/tv-core": "*",
+    "hls.js": "^1.5.20",
+    "lucide-react": "^1.16.0",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,122 @@
+import React, { useEffect, useState } from "react";
+import { Download, Info, Play, Star } from "lucide-react";
+import type { MediaCard } from "@kfdx/tv-core";
+
+interface MobileHeroProps {
+  items: MediaCard[];
+  backdrops: Record<string, string>;
+  onPlay: (card: MediaCard) => void;
+  onOpenDetails: (card: MediaCard) => void;
+}
+
+export const MobileHero: React.FC<MobileHeroProps> = ({
+  items,
+  backdrops,
+  onPlay,
+  onOpenDetails,
+}) => {
+  const slides = items.slice(0, 6);
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const t = window.setInterval(() => {
+      setIndex((i) => (i + 1) % slides.length);
+    }, 8000);
+    return () => window.clearInterval(t);
+  }, [slides.length]);
+
+  if (slides.length === 0) {
+    return <div className="w-full h-[380px] sm:h-[420px] bg-zinc-950 animate-pulse" />;
+  }
+
+  const current = slides[index] || slides[0];
+  const key = current.id || current.url;
+  const img = backdrops[key] || current.poster;
+  const isSeries =
+    current.entity_type?.toLowerCase().includes("series") ||
+    current.entity_type?.toLowerCase().includes("серіал") ||
+    Boolean(current.series_info);
+
+  return (
+    <div className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none">
+      {img && (
+        <img
+          key={key}
+          src={img}
+          alt={current.title}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/45 to-black/45" />
+      <div className="absolute inset-0 md:bg-gradient-to-r md:from-[var(--bg-base)] md:via-[var(--bg-base)]/55 md:to-transparent" />
+
+      <div className="relative z-10 h-full flex flex-col justify-end px-4 md:px-7 pb-5 space-y-2.5 max-w-xl">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold uppercase">
+            {isSeries ? "Серіал" : "Фільм"}
+          </span>
+          {current.rating && (
+            <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/35 text-amber-300 text-[10px] font-bold">
+              <Star className="w-3 h-3 fill-amber-300" />
+              {current.rating}
+            </span>
+          )}
+          {current.misc_info && (
+            <span className="px-2 py-0.5 rounded-md bg-black/55 border border-white/10 text-zinc-200 text-[10px] font-semibold">
+              {current.misc_info}
+            </span>
+          )}
+        </div>
+
+        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight line-clamp-2">
+          {current.title}
+        </h1>
+
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onPlay(current)}
+            className="flex-1 md:flex-none md:px-6 h-11 rounded-2xl bg-rose-600 active:scale-[0.98] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-950/50 cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>Дивитися</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDetails(current)}
+            aria-label="Завантажити / деталі"
+            className="w-11 h-11 rounded-2xl bg-white/12 border border-white/15 text-white flex items-center justify-center active:bg-white/20 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDetails(current)}
+            aria-label="Деталі"
+            className="w-11 h-11 rounded-2xl bg-white/12 border border-white/15 text-white flex items-center justify-center active:bg-white/20 cursor-pointer"
+          >
+            <Info className="w-4 h-4" />
+          </button>
+        </div>
+
+        {slides.length > 1 && (
+          <div className="flex items-center gap-1.5 pt-1">
+            {slides.map((s, idx) => (
+              <button
+                key={s.id || s.url || idx}
+                type="button"
+                aria-label={`Слайд ${idx + 1}`}
+                onClick={() => setIndex(idx)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  idx === index ? "w-5 bg-rose-500" : "w-1.5 bg-white/30"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,344 @@
+import React, { useEffect, useRef, useState } from "react";
+import Hls from "hls.js";
+import {
+  ArrowLeft,
+  Lock,
+  Pause,
+  PictureInPicture2,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Sun,
+  Unlock,
+  Volume2,
+} from "lucide-react";
+import type { StreamQuality } from "@kfdx/tv-core";
+import { isNativeAndroidMobile, mobilePlatform } from "../platform/bridge";
+
+interface MobilePlayerProps {
+  title: string;
+  subtitle?: string;
+  qualities: StreamQuality[];
+  referer?: string;
+  initialPositionSec?: number;
+  onSaveProgress?: (posSec: number, durSec: number) => void;
+  onClose: () => void;
+}
+
+function fmt(sec: number): string {
+  if (!sec || Number.isNaN(sec) || sec <= 0) return "0:00";
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
+    : `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export const MobilePlayer: React.FC<MobilePlayerProps> = ({
+  title,
+  subtitle,
+  qualities,
+  referer = "",
+  initialPositionSec = 0,
+  onSaveProgress,
+  onClose,
+}) => {
+  const native = isNativeAndroidMobile();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [selectedQ, setSelectedQ] = useState<StreamQuality>(qualities[0]);
+  const [playing, setPlaying] = useState(true);
+  const [pos, setPos] = useState(initialPositionSec);
+  const [dur, setDur] = useState(0);
+  const [osd, setOsd] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [gestureLabel, setGestureLabel] = useState<string | null>(null);
+  const brightnessRef = useRef(0.75);
+  const volumeRef = useRef(0.75);
+  const touchStartRef = useRef<{ x: number; y: number; side: "left" | "right" } | null>(null);
+  const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
+
+  const streamUrl = selectedQ?.hls_url || selectedQ?.mp4_url || "";
+
+  useEffect(() => {
+    mobilePlatform.player.setOrientation("landscape");
+    return () => {
+      mobilePlatform.player.stop();
+      mobilePlatform.player.setOrientation("portrait");
+    };
+  }, []);
+
+  // Native ExoPlayer playback
+  useEffect(() => {
+    if (!native || !streamUrl) return;
+    mobilePlatform.player.play(streamUrl, referer, initialPositionSec, "");
+    const off = mobilePlatform.player.onState((st) => {
+      setPlaying(st.playing);
+      setPos(st.positionSec);
+      setDur(st.durationSec);
+      if (st.durationSec > 0 && onSaveProgress) {
+        onSaveProgress(st.positionSec, st.durationSec);
+      }
+    });
+    return off;
+  }, [native, streamUrl, referer, initialPositionSec, onSaveProgress]);
+
+  // Browser fallback via hls.js
+  useEffect(() => {
+    if (native || !videoRef.current || !streamUrl) return;
+    const video = videoRef.current;
+    let hls: Hls | null = null;
+    if (streamUrl.includes(".m3u8") && Hls.isSupported()) {
+      hls = new Hls();
+      hls.loadSource(streamUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (initialPositionSec > 0) video.currentTime = initialPositionSec;
+        video.play().catch(() => {});
+      });
+    } else {
+      video.src = streamUrl;
+      if (initialPositionSec > 0) video.currentTime = initialPositionSec;
+      video.play().catch(() => {});
+    }
+    return () => {
+      hls?.destroy();
+    };
+  }, [native, streamUrl, initialPositionSec]);
+
+  // Back button hides OSD first, second press exits player
+  useEffect(() => {
+    return mobilePlatform.onBack(() => {
+      if (locked) {
+        setOsd(true);
+        return;
+      }
+      if (osd) {
+        setOsd(false);
+        return;
+      }
+      onClose();
+    });
+  }, [osd, locked, onClose]);
+
+  const seekTo = (sec: number) => {
+    const target = Math.max(0, Math.min(dur || sec, sec));
+    setPos(target);
+    if (native) mobilePlatform.player.seek(target);
+    else if (videoRef.current) videoRef.current.currentTime = target;
+  };
+
+  const togglePlay = () => {
+    if (playing) {
+      if (native) mobilePlatform.player.pause();
+      else videoRef.current?.pause();
+      setPlaying(false);
+    } else {
+      if (native) mobilePlatform.player.resume();
+      else videoRef.current?.play().catch(() => {});
+      setPlaying(true);
+    }
+  };
+
+  const cycleSpeed = () => {
+    const speeds = [1, 1.25, 1.5, 2];
+    const next = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
+    setSpeed(next);
+    if (native) mobilePlatform.player.setSpeed(next);
+    else if (videoRef.current) videoRef.current.playbackRate = next;
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (locked || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const side = t.clientX < window.innerWidth / 2 ? "left" : "right";
+    touchStartRef.current = { x: t.clientX, y: t.clientY, side };
+
+    const now = Date.now();
+    if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
+      const delta = side === "left" ? -10 : 10;
+      seekTo(pos + delta);
+      setGestureLabel(delta < 0 ? "↺ -10 с" : "↻ +10 с");
+      window.setTimeout(() => setGestureLabel(null), 650);
+      lastTapRef.current = null;
+    } else {
+      lastTapRef.current = { time: now, side };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (locked || !touchStartRef.current || e.touches.length !== 1) return;
+    const dy = touchStartRef.current.y - e.touches[0].clientY;
+    if (Math.abs(dy) < 16) return;
+    touchStartRef.current.y = e.touches[0].clientY;
+    const step = dy / 220;
+    if (touchStartRef.current.side === "left") {
+      brightnessRef.current = Math.max(0.05, Math.min(1, brightnessRef.current + step));
+      mobilePlatform.player.setBrightness(brightnessRef.current);
+      setGestureLabel(`Яскравість ${Math.round(brightnessRef.current * 100)}%`);
+    } else {
+      volumeRef.current = Math.max(0, Math.min(1, volumeRef.current + step));
+      mobilePlatform.player.setVolume(volumeRef.current);
+      if (videoRef.current) videoRef.current.volume = volumeRef.current;
+      setGestureLabel(`Гучність ${Math.round(volumeRef.current * 100)}%`);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    touchStartRef.current = null;
+    window.setTimeout(() => setGestureLabel(null), 400);
+  };
+
+  return (
+    <div
+      className={`fixed inset-0 z-[70] select-none overflow-hidden ${native ? "bg-transparent" : "bg-black"}`}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onClick={() => setOsd((v) => !v)}
+    >
+      {!native && (
+        <video
+          ref={videoRef}
+          playsInline
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget;
+            setPos(v.currentTime);
+            setDur(v.duration || 0);
+            if (v.duration > 0 && onSaveProgress) onSaveProgress(v.currentTime, v.duration);
+          }}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          className="w-full h-full object-contain"
+        />
+      )}
+
+      {gestureLabel && (
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-2 rounded-full bg-black/75 border border-white/15 text-sm font-bold text-white flex items-center gap-2 z-20">
+          {gestureLabel.startsWith("Яскр") && <Sun className="w-4 h-4 text-amber-300" />}
+          {gestureLabel.startsWith("Гучн") && <Volume2 className="w-4 h-4 text-rose-400" />}
+          <span>{gestureLabel}</span>
+        </div>
+      )}
+
+      {/* OSD */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-0 flex flex-col justify-between p-4 bg-gradient-to-b from-black/75 via-transparent to-black/85 transition-opacity duration-200 ${
+          osd ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          {!locked ? (
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-10 h-10 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white truncate">{title}</div>
+                {subtitle && <div className="text-xs text-zinc-300 truncate">{subtitle}</div>}
+              </div>
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2">
+            {!locked && native && (
+              <button
+                type="button"
+                onClick={() => mobilePlatform.player.enterPip()}
+                className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                aria-label="PiP"
+              >
+                <PictureInPicture2 className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLocked((v) => !v)}
+              className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+              aria-label="Замок"
+            >
+              {locked ? <Lock className="w-4 h-4 text-rose-400" /> : <Unlock className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {!locked && (
+          <div className="flex items-center justify-center gap-10">
+            <button
+              type="button"
+              onClick={() => seekTo(pos - 10)}
+              className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
+            >
+              <RotateCcw className="w-7 h-7" />
+              <span className="text-[10px] font-bold">-10с</span>
+            </button>
+            <button
+              type="button"
+              onClick={togglePlay}
+              className="w-16 h-16 rounded-full bg-rose-600 flex items-center justify-center text-white shadow-xl cursor-pointer"
+            >
+              {playing ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => seekTo(pos + 10)}
+              className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
+            >
+              <RotateCw className="w-7 h-7" />
+              <span className="text-[10px] font-bold">+10с</span>
+            </button>
+          </div>
+        )}
+
+        {!locked && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-3 text-xs font-mono text-zinc-200">
+              <span>{fmt(pos)}</span>
+              <input
+                type="range"
+                min={0}
+                max={dur || 100}
+                value={pos}
+                onChange={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
+                className="flex-1 accent-rose-500 h-1.5"
+              />
+              <span>{fmt(dur)}</span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              {qualities.map((q) => (
+                <button
+                  key={q.quality}
+                  type="button"
+                  onClick={() => setSelectedQ(q)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                    selectedQ?.quality === q.quality
+                      ? "bg-rose-600/30 border-rose-500 text-white"
+                      : "bg-white/10 border-white/15 text-zinc-200"
+                  }`}
+                >
+                  {q.quality}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={cycleSpeed}
+                className="px-3 py-1 rounded-lg text-xs font-bold bg-white/10 border border-white/15 text-zinc-200 cursor-pointer"
+              >
+                {speed}×
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

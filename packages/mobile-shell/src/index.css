@@ -1,0 +1,95 @@
+@theme {
+  --color-rose-200: var(--accent-200);
+  --color-rose-300: var(--accent-300);
+  --color-rose-400: var(--accent-400, #fb7185);
+  --color-rose-500: var(--accent-500, #f43f5e);
+  --color-rose-600: var(--accent-600, #e11d48);
+  --color-rose-700: var(--accent-700);
+  --color-rose-900: var(--accent-900);
+  --color-rose-950: var(--accent-950, #4c0519);
+}
+
+@layer base {
+  :root {
+    --accent-200: #fecdd3;
+    --accent-300: #fda4af;
+    --accent-400: #fb7185;
+    --accent-400-rgb: 251, 113, 133;
+    --accent-500: #f43f5e;
+    --accent-500-rgb: 244, 63, 94;
+    --accent-600: #e11d48;
+    --accent-600-rgb: 225, 29, 72;
+    --accent-700: #be123c;
+    --accent-900: #881337;
+    --accent-950: #4c0519;
+    --bg-base: #000000;
+    --bg-base-rgb: 0, 0, 0;
+    --bg-surface: #07070a;
+    --bg-elevated: #111116;
+    --bg-card: rgba(255, 255, 255, 0.045);
+    --border-subtle: rgba(255, 255, 255, 0.09);
+  }
+
+  html[data-bg="oled"],
+  [data-bg="oled"] {
+    --bg-base: #000000;
+    --bg-base-rgb: 0, 0, 0;
+    --bg-surface: #07070a;
+    --bg-elevated: #111116;
+    --bg-card: rgba(255, 255, 255, 0.045);
+    --border-subtle: rgba(255, 255, 255, 0.09);
+  }
+
+  html[data-bg="obsidian"],
+  [data-bg="obsidian"] {
+    --bg-base: #14161f;
+    --bg-base-rgb: 20, 22, 31;
+    --bg-surface: #1c1f2b;
+    --bg-elevated: #252938;
+    --bg-card: rgba(255, 255, 255, 0.06);
+    --border-subtle: rgba(255, 255, 255, 0.12);
+  }
+
+  html {
+    background-color: var(--bg-base, #000000);
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--bg-base, #000000);
+    color: #f4f4f5;
+    user-select: none;
+    -webkit-user-select: none;
+    overscroll-behavior-y: contain;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+@keyframes kfdxSheetUp {
+  from { transform: translateY(100%); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.animate-sheet-up {
+  animation: kfdxSheetUp 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
