@@ -2,6 +2,8 @@
  * Typo-tolerant search fallback — TypeScript port of
  * `UDX/src-tauri/src/parser/fuzzy.rs` (minus the Rust HTTP client).
  */
+import { getTvCoreHttp } from "./httpClient";
+
 const NOISE_WORDS = new Set([
   "фільми", "фільм", "фильмы", "фильм", "серіали", "серіал", "сериалы", "сериал",
   "дивитись", "дивитися", "смотреть", "онлайн", "актори", "хронологія", "мультфільм",
@@ -110,11 +112,23 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 2500): Promise<Resp
 }
 
 async function googleSuggest(query: string): Promise<string[]> {
+  const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=uk&q=${encodeURIComponent(query)}`;
   try {
-    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=uk&q=${encodeURIComponent(query)}`;
-    const res = await fetchJsonWithTimeout(url, 2500);
-    if (!res.ok) return [];
-    const val = (await res.json()) as unknown[];
+    let val: unknown[];
+    try {
+      const http = getTvCoreHttp();
+      const res = await http.request({ url, method: "GET", timeoutMs: 2500 });
+      if (!res.ok) return [];
+      val = JSON.parse(res.text) as unknown[];
+    } catch (adapterErr) {
+      if (adapterErr instanceof Error && adapterErr.message.includes("not initialized")) {
+        const res = await fetchJsonWithTimeout(url, 2500);
+        if (!res.ok) return [];
+        val = (await res.json()) as unknown[];
+      } else {
+        throw adapterErr;
+      }
+    }
     const list = Array.isArray(val[1]) ? (val[1] as unknown[]) : [];
     return list.filter((x): x is string => typeof x === "string").slice(0, 5);
   } catch {

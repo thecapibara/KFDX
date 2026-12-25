@@ -12,13 +12,14 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import type {
-  EpisodeTab,
-  MediaCard,
-  MediaDetails,
-  StreamData,
-  StreamQuality,
-  Translator,
+import {
+  getBackdrop,
+  type EpisodeTab,
+  type MediaCard,
+  type MediaDetails,
+  type StreamData,
+  type StreamQuality,
+  type Translator,
 } from "@kfdx/tv-core";
 import { enqueueDownload, useOfflineDownloads } from "../services/downloads";
 import { getWifiOnlyDownloads, setWifiOnlyDownloads } from "../services/theme";
@@ -26,6 +27,7 @@ import { mobilePlatform } from "../platform/bridge";
 
 interface MobileDetailsViewProps {
   media: MediaCard;
+  initialBackdrop?: string | null;
   loadDetails: (card: MediaCard) => Promise<MediaDetails>;
   loadStream: (
     mediaId: string,
@@ -49,6 +51,7 @@ interface MobileDetailsViewProps {
 
 export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
   media,
+  initialBackdrop = null,
   loadDetails,
   loadStream,
   isBookmarked,
@@ -57,6 +60,8 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
   onPlay,
 }) => {
   const [details, setDetails] = useState<MediaDetails | null>(null);
+  const [backdropUrl, setBackdropUrl] = useState<string | null>(initialBackdrop);
+  const [descExpanded, setDescExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [translator, setTranslator] = useState<Translator | undefined>();
@@ -103,6 +108,43 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       cancelled = true;
     };
   }, [media, loadDetails]);
+
+  useEffect(() => {
+    setDescExpanded(false);
+    setBackdropUrl(initialBackdrop);
+  }, [media, initialBackdrop]);
+
+  useEffect(() => {
+    if (backdropUrl) return;
+    let cancelled = false;
+    const title = details?.title || media.title;
+    const explicitOrig =
+      details?.orig_title || (media as MediaCard & { orig_title?: string }).orig_title;
+    const origTitle =
+      explicitOrig ||
+      media.misc_info
+        ?.split("•")
+        .map((p) => p.trim())
+        .find((p) => /[a-zA-Z]{2,}/.test(p) && !/^(19|20)\d\d$/.test(p));
+    const year =
+      details?.year || media.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
+    const mediaType: "movie" | "tv" =
+      (details && (details.seasons.length > 0 || details.episodes.length > 0)) ||
+      media.entity_type?.toLowerCase().includes("series") ||
+      media.entity_type?.toLowerCase().includes("серіал") ||
+      Boolean(media.series_info) ||
+      media.url.includes("/series/")
+        ? "tv"
+        : "movie";
+    getBackdrop(title, origTitle, year, mediaType)
+      .then((url) => {
+        if (!cancelled && url) setBackdropUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [media, details, backdropUrl]);
 
   useEffect(() => {
     return mobilePlatform.onBack(() => {
@@ -198,12 +240,14 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       {/* Backdrop */}
       <div className="relative w-full h-[270px] sm:h-[310px] overflow-hidden bg-zinc-950">
         <img
-          src={details?.high_res_poster || details?.poster || media.poster}
+          src={backdropUrl || details?.high_res_poster || details?.poster || media.poster}
           alt={details?.title || media.title}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-top"
+          className="absolute inset-0 w-full h-full object-cover object-[center_20%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/40 to-black/45" />
+        <div className="absolute inset-0 bg-black/15 pointer-events-none" />
+        <div className="absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-[var(--bg-base)]/90 via-[var(--bg-base)]/35 to-transparent pointer-events-none" />
+        <div className="absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/75 to-transparent pointer-events-none" />
         <div className="absolute top-0 inset-x-0 p-4 flex items-center justify-between safe-top">
           <button
             type="button"
@@ -279,10 +323,10 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openDownloadSheet(isSeries ? season : undefined, isSeries ? episode : undefined)}
-                    className="h-12 px-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    aria-label="Завантажити для офлайну"
+                    className="w-12 h-12 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-white flex items-center justify-center shrink-0 active:scale-95 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Офлайн</span>
                   </button>
                 </>
               ) : (
@@ -292,10 +336,6 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                 </div>
               )}
             </div>
-
-            {details.description && (
-              <p className="text-sm text-zinc-300 leading-relaxed">{details.description}</p>
-            )}
 
             {/* Voiceover selector */}
             {details.translators.length > 0 && (
@@ -323,6 +363,27 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {details.description && (
+              <div className="space-y-1">
+                <p
+                  className={`text-sm text-zinc-300 leading-relaxed ${
+                    descExpanded ? "" : "line-clamp-3"
+                  }`}
+                >
+                  {details.description}
+                </p>
+                {details.description.length > 150 && (
+                  <button
+                    type="button"
+                    onClick={() => setDescExpanded((v) => !v)}
+                    className="text-xs font-semibold text-rose-400 cursor-pointer"
+                  >
+                    {descExpanded ? "Згорнути" : "Читати далі"}
+                  </button>
+                )}
               </div>
             )}
 

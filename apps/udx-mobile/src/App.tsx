@@ -58,8 +58,9 @@ export default function App() {
   const [page, setPage] = useState(1);
 
   const [homeItems, setHomeItems] = useState<MediaCard[]>([]);
+  const [watchingItems, setWatchingItems] = useState<MediaCard[]>([]);
   const [catItems, setCatItems] = useState<MediaCard[]>([]);
-  const [backdrops, setBackdrops] = useState<Record<string, string>>({});
+  const [backdrops, setBackdrops] = useState<Record<string, string | null>>({});
   const [loadingHome, setLoadingHome] = useState(true);
   const [loadingCat, setLoadingCat] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -79,8 +80,12 @@ export default function App() {
     setLoadingHome(true);
     setHomeError(null);
     try {
-      const items = await mobileApi.getHomeCatalog("last", undefined, 1);
+      const [items, watching] = await Promise.all([
+        mobileApi.getHomeCatalog("last", undefined, 1),
+        mobileApi.getHomeCatalog("watching", undefined, 1).catch(() => [] as MediaCard[]),
+      ]);
       setHomeItems(items);
+      setWatchingItems(watching);
     } catch (e) {
       setHomeError(e instanceof Error ? e.message : "Немає з'єднання з джерелами");
     } finally {
@@ -92,31 +97,51 @@ export default function App() {
     loadHome();
   }, [loadHome]);
 
+  const heroItems = useMemo(
+    () => (watchingItems.length > 0 ? watchingItems : homeItems),
+    [watchingItems, homeItems]
+  );
+
   // Fetch backdrops lazily for hero items
   useEffect(() => {
-    const hero = homeItems.slice(0, 6);
+    const hero = heroItems.slice(0, 6);
     if (hero.length === 0) return;
     let cancelled = false;
     hero.forEach((item) => {
       const key = item.id || item.url;
-      if (backdrops[key]) return;
-      const isSeries =
+      if (backdrops[key] !== undefined) return;
+      const year = item.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
+      const explicitOrig = (item as MediaCard & { orig_title?: string }).orig_title;
+      const origTitle =
+        explicitOrig ||
+        item.misc_info
+          ?.split("•")
+          .map((p) => p.trim())
+          .find((p) => /[a-zA-Z]{2,}/.test(p) && !/^(19|20)\d\d$/.test(p));
+      const mediaType: "movie" | "tv" =
         item.entity_type?.toLowerCase().includes("series") ||
         item.entity_type?.toLowerCase().includes("серіал") ||
-        Boolean(item.series_info);
+        Boolean(item.series_info) ||
+        item.url.includes("/series/")
+          ? "tv"
+          : "movie";
       mobileApi
-        .getBackdrop(item.title, undefined, isSeries)
+        .getBackdrop(item.title, origTitle, year, mediaType)
         .then((url) => {
-          if (!cancelled && url) {
-            setBackdrops((prev) => ({ ...prev, [key]: url }));
+          if (!cancelled) {
+            setBackdrops((prev) => ({ ...prev, [key]: url || null }));
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) {
+            setBackdrops((prev) => ({ ...prev, [key]: null }));
+          }
+        });
     });
     return () => {
       cancelled = true;
     };
-  }, [homeItems, backdrops]);
+  }, [heroItems, backdrops]);
 
   const loadCategory = useCallback(async () => {
     setLoadingCat(true);
@@ -298,7 +323,7 @@ export default function App() {
           <div className="relative space-y-5">
             {/* Floating Header on phones */}
             {!isTablet && (
-              <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-3 pb-6 bg-gradient-to-b from-black/75 to-transparent safe-top">
+              <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-3 pb-6 safe-top">
                 <div className="flex items-center gap-2 font-black text-lg tracking-tight text-white">
                   <BrandMark brandShort="UDX" className="w-6 h-6" />
                   <span>
@@ -352,7 +377,7 @@ export default function App() {
             ) : (
               <>
                 <MobileHero
-                  items={homeItems}
+                  items={heroItems}
                   backdrops={backdrops}
                   onPlay={setSelectedMedia}
                   onOpenDetails={setSelectedMedia}
@@ -550,6 +575,7 @@ export default function App() {
       {selectedMedia && !playback && (
         <MobileDetailsView
           media={selectedMedia}
+          initialBackdrop={backdrops[selectedMedia.id || selectedMedia.url] ?? null}
           loadDetails={(c) => mobileApi.getMediaDetails(c.url, c.alt_urls)}
           loadStream={mobileApi.getStream}
           isBookmarked={isSelectedBookmarked}

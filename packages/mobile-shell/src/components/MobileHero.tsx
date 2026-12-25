@@ -4,7 +4,7 @@ import type { MediaCard } from "@kfdx/tv-core";
 
 interface MobileHeroProps {
   items: MediaCard[];
-  backdrops: Record<string, string>;
+  backdrops: Record<string, string | null>;
   onPlay: (card: MediaCard) => void;
   onOpenDetails: (card: MediaCard) => void;
 }
@@ -46,11 +46,13 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
           src={img}
           alt={current.title}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className="absolute inset-0 w-full h-full object-cover object-[center_20%]"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/45 to-black/45" />
-      <div className="absolute inset-0 md:bg-gradient-to-r md:from-[var(--bg-base)] md:via-[var(--bg-base)]/55 md:to-transparent" />
+      <div className="absolute inset-0 bg-black/15 pointer-events-none" />
+      <div className="absolute top-0 inset-x-0 h-36 bg-gradient-to-b from-[var(--bg-base)]/95 via-[var(--bg-base)]/45 to-transparent pointer-events-none" />
+      <div className="absolute bottom-0 inset-x-0 h-72 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/85 to-transparent pointer-events-none" />
+      <div className="hidden md:block absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-[var(--bg-base)]/90 via-[var(--bg-base)]/45 to-transparent pointer-events-none" />
 
       <div className="relative z-10 h-full flex flex-col justify-end px-4 md:px-7 pb-5 space-y-2.5 max-w-xl">
         <div className="flex flex-wrap items-center gap-1.5">

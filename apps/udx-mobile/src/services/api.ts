@@ -52,8 +52,12 @@ export const mobileApi = {
   ): Promise<StreamData> =>
     sources.getStream(mediaId, url, isSeries, translatorId, season, episode),
 
-  getBackdrop: (title: string, origTitle?: string, isSeries = false): Promise<string | null> =>
-    tmdbGetBackdrop(title, origTitle, isSeries ? "series" : "film"),
+  getBackdrop: (
+    title: string,
+    origTitle?: string,
+    year?: string,
+    mediaType?: "movie" | "tv"
+  ): Promise<string | null> => tmdbGetBackdrop(title, origTitle, year, mediaType),
 
   getWatchProgress: (): WatchProgress[] => readJson<WatchProgress[]>(PROGRESS_KEY, []),
 
