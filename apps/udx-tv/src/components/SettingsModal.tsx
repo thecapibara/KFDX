@@ -42,7 +42,7 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const APP_VERSION = "0.1.1";
+const APP_VERSION = "0.1.2";
 
 const SOURCES = [
   {
