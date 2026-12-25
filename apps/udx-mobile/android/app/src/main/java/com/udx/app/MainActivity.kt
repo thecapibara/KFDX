@@ -131,6 +131,12 @@ class MainActivity : AppCompatActivity() {
 
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
 
@@ -305,6 +311,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isInPictureInPictureMode) {
+            exoPlayer?.pause()
+        }
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(stateEmitter)
         OfflineDownloadService.setStateListener(null)
@@ -400,6 +413,9 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 mainHandler.removeCallbacks(stateEmitter)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                val lp = window.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = lp
                 setFullscreenSystemBars(false)
                 exoPlayer?.stop()
                 isVideoPlaying = false

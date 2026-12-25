@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import {
   ArrowLeft,
   Lock,
+  Maximize2,
   Pause,
   PictureInPicture2,
   Play,
@@ -55,6 +56,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const [osdTick, setOsdTick] = useState(0);
   const [locked, setLocked] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [aspect, setAspect] = useState<"fit" | "fill" | "zoom">("fit");
   const [gestureLabel, setGestureLabel] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const onSaveProgressRef = useRef(onSaveProgress);
@@ -62,6 +64,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const posRef = useRef(initialPositionSec);
   const durRef = useRef(0);
   const lastSaveAtRef = useRef(0);
+  const seekingRef = useRef(false);
   const brightnessRef = useRef(0.75);
   const volumeRef = useRef(0.75);
   const touchStartRef = useRef<{ x: number; y: number; side: "left" | "right" } | null>(null);
@@ -87,7 +90,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         onSaveProgressRef.current(posRef.current, durRef.current);
       }
       mobilePlatform.player.stop();
-      mobilePlatform.player.setOrientation("portrait");
+      mobilePlatform.player.setOrientation("sensor");
     };
   }, [native]);
 
@@ -104,7 +107,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     mobilePlatform.player.play(streamUrl, referer, posRef.current, "");
     const off = mobilePlatform.player.onState((st) => {
       setPlaying(st.playing);
-      setPos(st.positionSec);
+      if (!seekingRef.current) {
+        setPos(st.positionSec);
+      }
       setDur(st.durationSec);
       posRef.current = st.positionSec;
       durRef.current = st.durationSec;
@@ -183,8 +188,23 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     else if (videoRef.current) videoRef.current.playbackRate = next;
   };
 
+  const ASPECT_LABELS: Record<"fit" | "zoom" | "fill", string> = {
+    fit: "Вписати",
+    zoom: "Зум",
+    fill: "Розтягти",
+  };
+
+  const cycleAspect = () => {
+    const modes: Array<"fit" | "zoom" | "fill"> = ["fit", "zoom", "fill"];
+    const next = modes[(modes.indexOf(aspect) + 1) % modes.length];
+    setAspect(next);
+    if (native) mobilePlatform.player.setAspect(next);
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     if (locked || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, input")) return;
     const t = e.touches[0];
     const side = t.clientX < window.innerWidth / 2 ? "left" : "right";
     touchStartRef.current = { x: t.clientX, y: t.clientY, side };
@@ -192,6 +212,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
 
     const now = Date.now();
     if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
+      gestureSwipedRef.current = true;
       const delta = side === "left" ? -10 : 10;
       seekTo(pos + delta);
       setGestureLabel(delta < 0 ? "↺ -10 с" : "↻ +10 с");
@@ -260,7 +281,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          className="w-full h-full object-contain"
+          className={`w-full h-full ${
+            aspect === "zoom" ? "object-cover" : aspect === "fill" ? "object-fill" : "object-contain"
+          }`}
         />
       )}
 
@@ -386,6 +409,18 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                 min={0}
                 max={dur || 100}
                 value={pos}
+                onTouchStart={() => {
+                  seekingRef.current = true;
+                }}
+                onTouchEnd={() => {
+                  seekingRef.current = false;
+                }}
+                onMouseDown={() => {
+                  seekingRef.current = true;
+                }}
+                onMouseUp={() => {
+                  seekingRef.current = false;
+                }}
                 onChange={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
                 className="flex-1 accent-rose-500 h-1.5"
               />
@@ -412,6 +447,14 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                 className="px-3 py-1 rounded-lg text-xs font-bold bg-white/10 border border-white/15 text-zinc-200 cursor-pointer"
               >
                 {speed}×
+              </button>
+              <button
+                type="button"
+                onClick={cycleAspect}
+                className="px-3 py-1 rounded-lg text-xs font-bold bg-white/10 border border-white/15 text-zinc-200 flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>{ASPECT_LABELS[aspect]}</span>
               </button>
             </div>
           </div>
