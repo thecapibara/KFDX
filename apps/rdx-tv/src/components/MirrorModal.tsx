@@ -830,9 +830,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                         : "bg-zinc-900/50 border-white/10 text-zinc-300"
                     )}
                   >
-                    <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-white/30 shrink-0" />
+                    <div className="w-9 h-9 rounded-lg bg-[#14161f] border border-white/30 shrink-0" />
                     <div>
-                      <div className="text-sm font-bold">Obsidian (#09090b)</div>
+                      <div className="text-sm font-bold">Obsidian (#14161f)</div>
                       <div className="text-xs text-zinc-400">М'який глибокий темний фон</div>
                     </div>
                   </button>

@@ -131,14 +131,14 @@
 
   html[data-bg="obsidian"],
   [data-bg="obsidian"] {
-    --bg-base: #09090b;
-    --bg-base-rgb: 9, 9, 11;
-    --bg-surface: #111217;
-    --bg-surface-rgb: 17, 18, 23;
-    --bg-elevated: #181920;
-    --bg-elevated-rgb: 24, 25, 32;
-    --bg-card: rgba(255, 255, 255, 0.05);
-    --border-subtle: rgba(255, 255, 255, 0.10);
+    --bg-base: #14161f;
+    --bg-base-rgb: 20, 22, 31;
+    --bg-surface: #1c1f2b;
+    --bg-surface-rgb: 28, 31, 43;
+    --bg-elevated: #252938;
+    --bg-elevated-rgb: 37, 41, 56;
+    --bg-card: rgba(255, 255, 255, 0.06);
+    --border-subtle: rgba(255, 255, 255, 0.12);
   }
 
   html {
