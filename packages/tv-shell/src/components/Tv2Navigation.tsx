@@ -151,7 +151,7 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
   };
 
   return (
-    <div className="w-[68px] shrink-0 relative z-40 select-none">
+    <div className="w-[4.25rem] shrink-0 relative z-40 select-none">
       {/* Subtle dark scrim while rail is expanded (no backdrop-filter for Tizen/webOS) */}
       <div
         aria-hidden="true"
@@ -171,8 +171,8 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
         className={cn(
           "absolute top-0 bottom-0 left-0 z-40 flex flex-col justify-between py-4 px-2.5 bg-[var(--bg-base,#000000)] border-r transition-[width,border-color,box-shadow] duration-200 ease-out overflow-hidden",
           isExpanded
-            ? "w-[236px] px-3 border-white/15 shadow-2xl shadow-black"
-            : "w-[68px] border-white/[0.06]"
+            ? "w-[14.75rem] px-3 border-white/15 shadow-2xl shadow-black"
+            : "w-[4.25rem] border-white/[0.06]"
         )}
       >
         {/* Top: Brand Monogram + Main Rail Destinations */}

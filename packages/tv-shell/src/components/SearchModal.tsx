@@ -194,18 +194,37 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           className="flex items-center gap-4 flex-1 min-w-0"
         >
           <Search className="w-6 h-6 text-rose-500 flex-shrink-0" />
-          <input
-            ref={inputRef}
-            type="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
+          {/* Focus wrapper instead of <input> on open so Tizen/webOS IME does not pop up and hijack ArrowDown to history */}
+          <div
+            role="button"
+            tabIndex={0}
             data-tv-focusable
             data-tv-autofocus
-            placeholder="Введіть назву фільму або серіалу..."
-            className="w-full bg-transparent text-xl sm:text-2xl font-bold text-white placeholder-zinc-500 rounded-xl px-2 py-1 focus:outline-none focus:ring-4 focus:ring-rose-500"
-          />
+            onClick={() => inputRef.current?.focus()}
+            onKeyDown={(e) => {
+              if (e.target === inputRef.current) return;
+              if (e.key === "Enter" || e.key === "NumpadEnter" || e.key === " ") {
+                e.preventDefault();
+                inputRef.current?.focus();
+              } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                e.preventDefault();
+                setQuery((prev) => prev + e.key);
+                inputRef.current?.focus();
+              }
+            }}
+            className="w-full rounded-xl px-2 py-1 focus:outline-none focus:ring-4 focus:ring-rose-500 cursor-text"
+          >
+            <input
+              ref={inputRef}
+              type="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Введіть назву фільму або серіалу..."
+              className="w-full bg-transparent text-xl sm:text-2xl font-bold text-white placeholder-zinc-500 rounded-xl focus:outline-none"
+            />
+          </div>
         </form>
 
         <div className="flex items-center gap-3 flex-shrink-0">

@@ -88,6 +88,16 @@
           document.documentElement.setAttribute("data-accent", a);
           document.documentElement.setAttribute("data-bg", b);
           document.documentElement.setAttribute("data-layout", l);
+          var sc = localStorage.getItem("rdx_ui_scale") || "auto";
+          var fontPx = 16;
+          if (sc === "125") fontPx = 20;
+          else if (sc === "150") fontPx = 24;
+          else if (sc === "auto") {
+            var vw = window.innerWidth || 0;
+            var tvUa = /Tizen|SMART-TV|Web0S|webOS|NetCast/i.test(navigator.userAgent) || Boolean(window.RDXAndroid);
+            if (tvUa && vw >= 1400) fontPx = Math.round(Math.min(24, Math.max(19, (vw / 1380) * 16)) * 10) / 10;
+          }
+          document.documentElement.style.fontSize = fontPx + "px";
           if (localStorage.getItem("rdx_oled_care") === "true") {
             document.documentElement.setAttribute("data-oled-care", "on");
           }

@@ -20,7 +20,7 @@ export { CategoryFilterBar } from "./components/CategoryFilterBar";
 export { ContinueWatchingCard } from "./components/ContinueWatchingCard";
 export { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane";
 export { HeroBanner } from "./components/HeroBanner";
-export { LayoutModeSelector } from "./components/LayoutModeSelector";
+export { LayoutModeSelector, UiScaleSelector } from "./components/LayoutModeSelector";
 export { MediaCard } from "./components/MediaCard";
 export { MediaDetailsModal } from "./components/MediaDetailsModal";
 export { SearchModal } from "./components/SearchModal";

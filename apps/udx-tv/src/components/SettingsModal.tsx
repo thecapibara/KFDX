@@ -20,6 +20,7 @@ import type { BaseAppSettings as AppSettings, SourceStatus } from "@kfdx/tv-core
 import {
   ACCENT_OPTIONS,
   LayoutModeSelector,
+  UiScaleSelector,
   cn,
   focusFirstInScope,
   getAccentColor,
@@ -359,6 +360,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               </div>
 
               <LayoutModeSelector />
+              <UiScaleSelector />
 
               {/* Accent Color */}
               <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-4">

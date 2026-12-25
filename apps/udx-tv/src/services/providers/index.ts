@@ -132,8 +132,9 @@ const isSeoBoilerplate = (s: string): boolean => {
 
 /** Merge a secondary provider's details/streams into the primary result. */
 function mergeAltProviderDetails(primary: ProviderDetailsResult, alt: ProviderDetailsResult) {
+  const primaryHadTranslators = primary.details.translators.length > 0;
   for (const tr of alt.details.translators) {
-    tr.is_active = false;
+    tr.is_active = primaryHadTranslators ? false : primary.details.translators.length === 0;
     if (!primary.details.translators.some((t) => t.id === tr.id)) {
       primary.details.translators.push(tr);
     }
@@ -143,6 +144,9 @@ function mergeAltProviderDetails(primary: ProviderDetailsResult, alt: ProviderDe
   }
   if (primary.details.episodes.length === 0 && alt.details.episodes.length) {
     primary.details.episodes = alt.details.episodes;
+  }
+  if (!primary.details.related?.length && alt.details.related?.length) {
+    primary.details.related = alt.details.related;
   }
 
   const weakPoster =
@@ -361,10 +365,19 @@ export const sources = {
       result = await fetchDetails(itemUrl);
       if (alts.length > 0) {
         const altResults = await Promise.all(
-          alts.map((u) => withTimeout(fetchDetails(u), 4000, null))
+          alts.map((u) => withTimeout(fetchDetails(u), 7000, null))
         );
+        let anyAltMissed = false;
         for (const alt of altResults) {
           if (alt) mergeAltProviderDetails(result, alt);
+          else anyAltMissed = true;
+        }
+        if (
+          anyAltMissed &&
+          result.details.translators.length === 0 &&
+          !result.details.initial_streams
+        ) {
+          detailsCache.delete(cacheKey(itemUrl));
         }
       }
     }

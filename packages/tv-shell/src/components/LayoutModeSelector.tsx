@@ -1,7 +1,13 @@
 import React from "react";
-import { LayoutGrid } from "lucide-react";
+import { LayoutGrid, Maximize2 } from "lucide-react";
 import { cn } from "../lib/utils";
-import { setLayoutMode, useTvLayoutMode } from "../services/theme";
+import {
+  setLayoutMode,
+  setUiScale,
+  useTvLayoutMode,
+  useUiScale,
+  type UiScale,
+} from "../services/theme";
 import { playButtonClickSound } from "../services/sound";
 
 export const LayoutModeSelector: React.FC = () => {
@@ -86,6 +92,59 @@ export const LayoutModeSelector: React.FC = () => {
             </div>
           </div>
         </button>
+      </div>
+    </div>
+  );
+};
+
+const SCALE_OPTIONS: { id: UiScale; label: string; hint: string }[] = [
+  { id: "auto", label: "Авто", hint: "Для ТВ 1080p" },
+  { id: "100", label: "100%", hint: "Стандарт" },
+  { id: "125", label: "125%", hint: "Середній" },
+  { id: "150", label: "150%", hint: "Великий" },
+];
+
+export const UiScaleSelector: React.FC = () => {
+  const uiScale = useUiScale();
+
+  return (
+    <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Maximize2 className="w-5 h-5 text-rose-400 shrink-0" />
+          <div>
+            <div className="text-base font-bold text-white">Масштаб інтерфейсу</div>
+            <div className="text-xs text-zinc-400 mt-0.5">
+              Автоматично збільшує інтерфейс на великих ТВ (Tizen / webOS 1080p)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {SCALE_OPTIONS.map((opt) => {
+          const active = uiScale === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              data-tv-focusable
+              onClick={() => {
+                playButtonClickSound();
+                setUiScale(opt.id);
+              }}
+              className={cn(
+                "p-3 rounded-xl border text-center transition-[transform,opacity,background-color,border-color] cursor-pointer focus:outline-none focus:ring-4 focus:ring-rose-500",
+                active
+                  ? "bg-rose-600/20 border-rose-500 text-white"
+                  : "bg-black/40 border-white/10 text-zinc-300 hover:bg-white/[0.06]"
+              )}
+            >
+              <div className="text-sm font-bold">{opt.label}</div>
+              <div className="text-[11px] text-zinc-400 mt-0.5">{opt.hint}</div>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -552,9 +552,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setNextCountdown(null);
       return;
     }
+    if (osdVisible && !errorMsg) {
+      if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
+      osdVisibleRef.current = false;
+      setOsdVisible(false);
+      return;
+    }
     saveProgressRef.current();
     onClose();
-  }, [drawer, nextCountdown, onClose]);
+  }, [drawer, nextCountdown, osdVisible, errorMsg, onClose]);
 
   useTvBack(true, handlePlayerBack);
 

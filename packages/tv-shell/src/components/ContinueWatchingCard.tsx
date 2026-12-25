@@ -68,7 +68,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       className="group relative flex-shrink-0 w-40 sm:w-44 md:w-48 cursor-pointer select-none rounded-2xl focus:outline-none transition-transform duration-150 focus:scale-[1.04] focus:z-10 [contain:layout_style]"
     >
       <div
-        className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-zinc-900 border border-white/10 shadow-md transition-[transform,opacity,background-color,border-color] duration-200 ease-out transform-gpu group-hover:scale-[1.025] group-hover:border-rose-500/50 group-focus:border-rose-500 group-focus:ring-4 group-focus:ring-rose-500/70"
+        className="relative w-full h-0 pb-[150%] overflow-hidden rounded-2xl bg-zinc-900 border border-white/10 shadow-md transition-[transform,opacity,background-color,border-color] duration-200 ease-out transform-gpu group-hover:scale-[1.025] group-hover:border-rose-500/50 group-focus:border-rose-500 group-focus:ring-4 group-focus:ring-rose-500/70"
       >
         <img
           src={item.poster_url || getPosterPlaceholder()}
@@ -76,7 +76,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           draggable={false}
           loading="lazy"
           decoding="async"
-          className="h-full w-full object-cover pointer-events-none select-none"
+          className="absolute inset-0 h-full w-full object-cover pointer-events-none select-none"
           onError={(e) => {
             e.currentTarget.onerror = null;
             e.currentTarget.alt = "";

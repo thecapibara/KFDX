@@ -10,8 +10,10 @@ import { storageKey } from "../config";
 export type AccentColor = "crimson" | "amethyst" | "sapphire" | "emerald" | "amber";
 export type BgTheme = "oled" | "obsidian";
 export type TvLayoutMode = "tv2" | "legacy";
+export type UiScale = "auto" | "100" | "125" | "150";
 
 export const TV_LAYOUT_MODE_EVENT = "kfdx-tv-layout-mode-change";
+export const TV_UI_SCALE_EVENT = "kfdx-tv-ui-scale-change";
 
 export interface AccentOption {
   id: AccentColor;
@@ -263,6 +265,68 @@ export const useTvLayoutMode = (): TvLayoutMode => {
   return mode;
 };
 
+let uiScaleResizeBound = false;
+
+export const getUiScale = (): UiScale => {
+  if (typeof window === "undefined") return "auto";
+  try {
+    const val = localStorage.getItem(storageKey("ui_scale"));
+    if (val === "auto" || val === "100" || val === "125" || val === "150") {
+      return val;
+    }
+  } catch {}
+  return "auto";
+};
+
+export const applyUiScale = (scale?: UiScale): void => {
+  if (typeof window === "undefined") return;
+  const effective = scale ?? getUiScale();
+  let fontPx = 16;
+
+  if (effective === "125") {
+    fontPx = 20;
+  } else if (effective === "150") {
+    fontPx = 24;
+  } else if (effective === "auto") {
+    const w = window.innerWidth || 0;
+    const isTv =
+      /Tizen|SMART-TV|Web0S|webOS|NetCast/i.test(navigator.userAgent) ||
+      Boolean((window as { RDXAndroid?: unknown }).RDXAndroid);
+    if (isTv && w >= 1400) {
+      fontPx = Math.round(Math.min(24, Math.max(19, (w / 1380) * 16)) * 10) / 10;
+    }
+  }
+
+  document.documentElement.style.fontSize = `${fontPx}px`;
+};
+
+export const setUiScale = (scale: UiScale): void => {
+  try {
+    localStorage.setItem(storageKey("ui_scale"), scale);
+    applyUiScale(scale);
+    window.dispatchEvent(new CustomEvent<UiScale>(TV_UI_SCALE_EVENT, { detail: scale }));
+  } catch {}
+};
+
+export const useUiScale = (): UiScale => {
+  const [scale, setScale] = useState<UiScale>(() => getUiScale());
+
+  useEffect(() => {
+    const handleChange = (e: Event) => {
+      const next = (e as CustomEvent<UiScale>).detail;
+      if (next === "auto" || next === "100" || next === "125" || next === "150") {
+        setScale(next);
+      } else {
+        setScale(getUiScale());
+      }
+    };
+    window.addEventListener(TV_UI_SCALE_EVENT, handleChange);
+    return () => window.removeEventListener(TV_UI_SCALE_EVENT, handleChange);
+  }, []);
+
+  return scale;
+};
+
 export const initThemes = () => {
   if (typeof window === "undefined") return;
   const accent = getAccentColor();
@@ -271,4 +335,14 @@ export const initThemes = () => {
   setBgTheme(bg);
   setOledCare(getOledCare());
   setLayoutMode(getLayoutMode());
+  applyUiScale(getUiScale());
+
+  if (!uiScaleResizeBound) {
+    uiScaleResizeBound = true;
+    let resizeTimer: number | undefined;
+    window.addEventListener("resize", () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => applyUiScale(), 120);
+    });
+  }
 };
