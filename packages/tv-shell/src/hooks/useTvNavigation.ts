@@ -153,12 +153,13 @@ function findBestNeighbor(
       score += 50000;
     }
 
-    // Keep vertical navigation inside or outside the collapsible side rail
+    // Keep vertical navigation strictly isolated inside or outside the collapsible side rail
     if (dir === "up" || dir === "down") {
       if (!currentInRail && el.closest("[data-tv-rail]")) {
-        score += 50000;
-      } else if (currentInRail && !el.closest("[data-tv-rail]")) {
-        score += 10000;
+        continue;
+      }
+      if (currentInRail && !el.closest("[data-tv-rail]")) {
+        continue;
       }
     }
 

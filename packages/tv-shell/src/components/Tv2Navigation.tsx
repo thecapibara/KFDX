@@ -22,6 +22,8 @@ interface SideNavRailProps {
   onOpenSearch: () => void;
   onOpenSettings?: () => void;
   onOpenMirrorModal?: () => void;
+  mirrorStatus?: MirrorStatus | null;
+  activeMirrorUrl?: string;
 }
 
 export const SideNavRail: React.FC<SideNavRailProps> = ({
@@ -30,8 +32,11 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
   onOpenSearch,
   onOpenSettings,
   onOpenMirrorModal,
+  mirrorStatus,
+  activeMirrorUrl,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [timeString, setTimeString] = useState("");
   const railRef = useRef<HTMLElement>(null);
   const brandTitle = getTvShellConfig().brandTitle;
   const brandMain = brandTitle.endsWith(".") ? brandTitle.slice(0, -1) : brandTitle;
@@ -40,6 +45,44 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
 
   const isCatalogActive = activeTab !== "bookmarks";
   const isBookmarksActive = activeTab === "bookmarks";
+
+  useEffect(() => {
+    let isMounted = true;
+    const updateTime = () => {
+      getTvApi()
+        .getSystemTime()
+        .then((time) => {
+          if (isMounted && time) setTimeString(time);
+        })
+        .catch(() => {
+          const now = new Date();
+          if (isMounted) {
+            setTimeString(
+              now.toLocaleTimeString("uk-UA", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            );
+          }
+        });
+    };
+
+    updateTime();
+    const interval = setInterval(updateTime, 10000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const mirrorHost = (() => {
+    if (!activeMirrorUrl) return "";
+    try {
+      return new URL(activeMirrorUrl).hostname;
+    } catch {
+      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    }
+  })();
 
   const handleFocus = () => setIsExpanded(true);
   const handleBlur = (e: React.FocusEvent<HTMLElement>) => {
@@ -181,8 +224,8 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
           </nav>
         </div>
 
-        {/* Bottom: Settings */}
-        <div>
+        {/* Bottom: Settings, Optional Mirror Status (RDX-TV), and Always-Visible Clock */}
+        <div className="space-y-2">
           <button
             type="button"
             data-tv-focusable
@@ -204,6 +247,48 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
               Налаштування
             </span>
           </button>
+
+          {activeMirrorUrl && (
+            <button
+              type="button"
+              data-tv-focusable
+              title="Дзеркало HDRezka / Налаштування мережі"
+              onClick={() => {
+                playButtonClickSound();
+                const handler = onOpenMirrorModal || onOpenSettings;
+                if (handler) handler();
+              }}
+              className={cn(
+                "w-full flex items-center h-8 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white transition-[background-color,color] cursor-pointer overflow-hidden whitespace-nowrap",
+                isExpanded ? "px-3 gap-2.5 justify-start" : "justify-center"
+              )}
+            >
+              <span
+                className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  mirrorStatus?.online
+                    ? "bg-emerald-400"
+                    : mirrorStatus
+                    ? "bg-amber-400"
+                    : "bg-emerald-400"
+                )}
+              />
+              {isExpanded && (
+                <span className="text-xs font-mono truncate">{mirrorHost}</span>
+              )}
+            </button>
+          )}
+
+          {timeString && (
+            <div
+              className={cn(
+                "font-mono tabular-nums font-semibold text-zinc-300 tracking-tight pt-1 whitespace-nowrap overflow-hidden",
+                isExpanded ? "px-3 text-left text-sm" : "w-full text-center text-xs"
+              )}
+            >
+              {timeString}
+            </div>
+          )}
         </div>
       </aside>
     </div>
@@ -213,70 +298,23 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
 interface Tv2TopBarProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
-  onOpenMirrorModal?: () => void;
-  mirrorStatus?: MirrorStatus | null;
-  activeMirrorUrl?: string;
   overlay?: boolean;
 }
 
 export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
   activeTab,
   onTabChange,
-  onOpenMirrorModal,
-  mirrorStatus,
-  activeMirrorUrl,
   overlay = false,
 }) => {
-  const [timeString, setTimeString] = useState("");
-
-  useEffect(() => {
-    let isMounted = true;
-    const updateTime = () => {
-      getTvApi()
-        .getSystemTime()
-        .then((time) => {
-          if (isMounted && time) setTimeString(time);
-        })
-        .catch(() => {
-          const now = new Date();
-          if (isMounted) {
-            setTimeString(
-              now.toLocaleTimeString("uk-UA", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            );
-          }
-        });
-    };
-
-    updateTime();
-    const interval = setInterval(updateTime, 10000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, []);
-
-  const mirrorHost = (() => {
-    if (!activeMirrorUrl) return "";
-    try {
-      return new URL(activeMirrorUrl).hostname;
-    } catch {
-      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-    }
-  })();
-
   return (
     <header
       className={cn(
-        "w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-4 flex items-center justify-between gap-4 select-none",
+        "w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-4 flex items-center gap-4 select-none",
         overlay
           ? "absolute top-0 left-0 right-0 z-30 bg-gradient-to-b from-black/75 via-black/30 to-transparent"
           : "relative shrink-0 z-20 bg-transparent"
       )}
     >
-      {/* Catalog Category Tabs */}
       <nav
         data-tv-row="topbar"
         className="flex items-center gap-2 sm:gap-2.5 px-1 py-1 overflow-x-auto no-scrollbar min-w-0"
@@ -304,35 +342,6 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
           );
         })}
       </nav>
-
-      {/* Right: Optional Mirror Status (RDX-TV) & Clock */}
-      <div data-tv-row="topbar" className="flex items-center gap-3 sm:gap-4 shrink-0">
-        {onOpenMirrorModal && activeMirrorUrl && (
-          <button
-            type="button"
-            data-tv-focusable
-            onClick={onOpenMirrorModal}
-            title="Дзеркало HDRezka / Налаштування мережі"
-            className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-[background-color,color] cursor-pointer px-2 py-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
-          >
-            <span
-              className={cn(
-                "w-2 h-2 rounded-full shrink-0",
-                mirrorStatus?.online
-                  ? "bg-emerald-400"
-                  : mirrorStatus
-                  ? "bg-amber-400"
-                  : "bg-emerald-400"
-              )}
-            />
-            <span className="hidden xl:inline text-[13px]">{mirrorHost}</span>
-          </button>
-        )}
-
-        <span className="hidden sm:inline text-base font-semibold text-zinc-100 tracking-tight tabular-nums font-mono">
-          {timeString}
-        </span>
-      </div>
     </header>
   );
 };

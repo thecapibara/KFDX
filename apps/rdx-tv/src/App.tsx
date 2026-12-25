@@ -551,9 +551,6 @@ export default function App() {
         <Tv2TopBar
           activeTab={activeTab}
           onTabChange={handleTabChange}
-          onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
-          mirrorStatus={mirrorStatus}
-          activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
           overlay={activeTab === "home" && !catalogError}
         />
       )}
@@ -850,6 +847,8 @@ export default function App() {
               onOpenSearch={() => setIsSearchOpen(true)}
               onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
               onOpenSettings={() => setIsMirrorModalOpen(true)}
+              mirrorStatus={mirrorStatus}
+              activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
             />
           )}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
