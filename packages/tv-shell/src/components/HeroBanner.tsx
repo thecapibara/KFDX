@@ -183,7 +183,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       <div className="absolute inset-x-0 -bottom-px h-[3px] bg-[var(--bg-base,#000000)] pointer-events-none z-[6]" />
 
       {/* Content Container (Left-aligned text & actions) */}
-      <div className="relative z-10 h-full flex flex-col justify-end px-[clamp(1.5rem,5vw,5rem)] pb-12 max-w-5xl space-y-4">
+      <div className="relative z-10 h-full flex flex-col justify-end px-[var(--tv-hero-px)] pb-12 max-w-5xl space-y-4">
         {/* Badges Row */}
         <div
           key={`meta-${currentMedia.id || currentMedia.url}`}

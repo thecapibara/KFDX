@@ -40,10 +40,9 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
   const [timeString, setTimeString] = useState("");
   const [dateString, setDateString] = useState("");
   const railRef = useRef<HTMLElement>(null);
-  const brandTitle = getTvShellConfig().brandTitle;
+  const { brandTitle, brandShort } = getTvShellConfig();
   const brandMain = brandTitle.endsWith(".") ? brandTitle.slice(0, -1) : brandTitle;
   const brandDot = brandTitle.endsWith(".") ? "." : "";
-  const brandLetter = brandMain.charAt(0) || "K";
 
   const isCatalogActive = activeTab !== "bookmarks";
   const isBookmarksActive = activeTab === "bookmarks";
@@ -141,20 +140,23 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
       >
         {/* Top: Brand Monogram + Main Rail Destinations */}
         <div className="space-y-4">
-          <div className="flex items-center gap-3 px-1.5 h-10 overflow-hidden">
-            <div className="w-9 h-9 rounded-xl shrink-0 bg-rose-500/15 border border-rose-500/45 flex items-center justify-center font-black text-sm text-white tracking-tighter">
-              {brandLetter}
-              {brandDot && <span className="text-rose-400">{brandDot}</span>}
-            </div>
-            <span
-              className={cn(
-                "text-lg font-black tracking-tighter text-white whitespace-nowrap transition-opacity duration-150",
-                isExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
-              )}
-            >
-              {brandMain}
-              {brandDot && <span className="text-rose-500">{brandDot}</span>}
-            </span>
+          <div
+            className={cn(
+              "flex items-center h-10 overflow-hidden whitespace-nowrap",
+              isExpanded ? "px-3 justify-start" : "justify-center"
+            )}
+          >
+            {isExpanded ? (
+              <span className="text-xl font-black tracking-tighter text-white">
+                {brandMain}
+                {brandDot && <span className="text-rose-500">{brandDot}</span>}
+              </span>
+            ) : (
+              <span className="text-[15px] font-black tracking-tighter text-white">
+                {brandShort}
+                {brandDot && <span className="text-rose-500">{brandDot}</span>}
+              </span>
+            )}
           </div>
 
           <nav className="flex flex-col gap-1.5">
@@ -339,7 +341,7 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
   return (
     <header
       className={cn(
-        "w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-4 flex items-center gap-4 select-none",
+        "w-full px-[var(--tv-px)] pt-5 pb-4 flex items-center gap-4 select-none",
         overlay
           ? "absolute top-0 left-0 right-0 z-30 bg-gradient-to-b from-black/75 via-black/30 to-transparent"
           : "relative shrink-0 z-20 bg-transparent"

@@ -77,7 +77,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
         className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}
       >
         {/* Swimlane Header */}
-        <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+        <div className="flex items-center justify-between px-[var(--tv-px)]">
           <div className="flex items-center gap-3">
             {title ? (
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
@@ -101,7 +101,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
 
         {/* 7 skeleton cards */}
         <div
-          className="flex overflow-x-hidden px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1"
+          className="flex overflow-x-hidden px-[var(--tv-px)] pb-4 pt-1"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
           {Array.from({ length: 7 }).map((_, idx) => (
@@ -123,7 +123,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
   return (
     <div className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}>
       {/* Swimlane Header */}
-      <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+      <div className="flex items-center justify-between px-[var(--tv-px)]">
         <div className="flex items-center gap-3">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             {title}
@@ -172,7 +172,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
           ref={scrollRef}
           data-tv-row={title}
           onWheel={handleWheel}
-          className="flex overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
+          className="flex overflow-x-auto px-[var(--tv-px)] pb-4 pt-2 no-scrollbar scroll-smooth"
           style={{
             scrollbarWidth: "none",
             msOverflowStyle: "none",

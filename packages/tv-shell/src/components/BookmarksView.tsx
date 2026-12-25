@@ -44,7 +44,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
   ];
 
   return (
-    <div className="w-full px-[clamp(1.25rem,4vw,4rem)] py-6 space-y-6">
+    <div className="w-full px-[var(--tv-px)] py-6 space-y-6">
       {/* Title & Category Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">

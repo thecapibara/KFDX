@@ -592,7 +592,7 @@ export default function App() {
               {/* Hero Banner Skeleton */}
               <div
                 data-testid="hero-skeleton"
-                className="w-full h-[52vh] min-h-[380px] max-h-[560px] bg-zinc-950 relative overflow-hidden flex items-end pb-12 px-[clamp(1.25rem,4vw,4rem)]"
+                className="w-full h-[52vh] min-h-[380px] max-h-[560px] bg-zinc-950 relative overflow-hidden flex items-end pb-12 px-[var(--tv-px)]"
               >
                 <div className="absolute inset-0 bg-gradient-to-tr from-zinc-950 via-zinc-900/40 to-zinc-950" />
                 <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent" />
@@ -702,7 +702,7 @@ export default function App() {
           )
         ) : (
           /* Category Grid View (Films / Series / Cartoons / Anime / New) */
-          <div className="w-full px-[clamp(1.25rem,4vw,4rem)] py-6 space-y-6">
+          <div className="w-full px-[var(--tv-px)] py-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight capitalize">
                 {activeTab === "films"

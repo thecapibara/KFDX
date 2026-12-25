@@ -68,7 +68,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
   return (
     <div className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}>
       {/* Header */}
-      <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+      <div className="flex items-center justify-between px-[var(--tv-px)]">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center text-white shadow-sm">
             <History className="w-4 h-4" />
@@ -99,7 +99,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
           ref={scrollRef}
           data-tv-row="continue-watching"
           onWheel={handleWheel}
-          className="flex overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
+          className="flex overflow-x-auto px-[var(--tv-px)] pb-4 pt-2 no-scrollbar scroll-smooth"
           style={{
             scrollbarWidth: "none",
             msOverflowStyle: "none",

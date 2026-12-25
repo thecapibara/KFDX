@@ -31,6 +31,14 @@
     --bg-elevated-rgb: 15, 15, 19;
     --bg-card: rgba(255, 255, 255, 0.03);
     --border-subtle: rgba(255, 255, 255, 0.08);
+    --tv-px: clamp(1.25rem, 4vw, 4rem);
+    --tv-hero-px: clamp(1.5rem, 5vw, 5rem);
+  }
+
+  html[data-layout="tv2"],
+  [data-layout="tv2"] {
+    --tv-px: clamp(1rem, 1.8vw, 1.75rem);
+    --tv-hero-px: clamp(1rem, 1.8vw, 1.75rem);
   }
 
   [data-accent="crimson"] {
