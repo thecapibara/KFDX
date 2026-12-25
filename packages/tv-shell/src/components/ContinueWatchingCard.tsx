@@ -76,6 +76,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           draggable={false}
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover pointer-events-none select-none"
           onError={(e) => {
             e.currentTarget.onerror = null;

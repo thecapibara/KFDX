@@ -119,9 +119,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       ref={bannerRef}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setIsHovered(true)}
-      onBlur={() => setIsHovered(false)}
-      className="relative w-full h-[58vh] min-h-[440px] max-h-[640px] overflow-hidden select-none group [contain:layout_paint]"
+      className="relative w-full h-[54vh] min-h-[24rem] max-h-[38rem] overflow-hidden select-none group [contain:layout_paint]"
     >
       {/* 1. Backdrop Layer (Crisp w1280 TMDB Backdrop or Pure CSS Aurora Fallback — zero stretched low-res poster) */}
       {currentBackdrop ? (
@@ -183,7 +181,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       <div className="absolute inset-x-0 -bottom-px h-[3px] bg-[var(--bg-base,#000000)] pointer-events-none z-[6]" />
 
       {/* Content Container (Left-aligned text & actions) */}
-      <div className="relative z-10 h-full flex flex-col justify-end px-[var(--tv-hero-px)] pb-12 max-w-5xl space-y-4">
+      <div className="relative z-10 h-full flex flex-col justify-end px-[var(--tv-hero-px)] pt-16 pb-10 max-w-5xl space-y-4">
         {/* Badges Row */}
         <div
           key={`meta-${currentMedia.id || currentMedia.url}`}
@@ -273,7 +271,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 className={cn(
                   "h-2 rounded-full transition-[transform,opacity,background-color,border-color] duration-300 block",
                   isActive
-                    ? "w-8 bg-gradient-to-r from-rose-600 to-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.7)]"
+                    ? "w-8 bg-rose-500 bg-gradient-to-r from-rose-600 to-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.7)]"
                     : "w-2 bg-white/25"
                 )}
               />
