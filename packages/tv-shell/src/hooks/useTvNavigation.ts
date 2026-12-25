@@ -95,8 +95,16 @@ export function focusFirstInScope(scope?: ParentNode) {
   }
   const list = getFocusableCandidates(targetScope);
   if (list.length > 0) {
-    list[0].el.focus({ preventScroll: true });
-    list[0].el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
+    const nonRail = list.filter((item) => !item.el.closest("[data-tv-rail]"));
+    const pool = nonRail.length > 0 ? nonRail : list;
+    const inMainContent = pool.find(
+      (item) => Boolean(item.el.closest("main")) && !item.el.closest("header")
+    );
+    const chosen = inMainContent || pool[0];
+    chosen.el.focus({ preventScroll: true });
+    if (!chosen.el.closest("[data-tv-rail]")) {
+      chosen.el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
+    }
   }
 }
 

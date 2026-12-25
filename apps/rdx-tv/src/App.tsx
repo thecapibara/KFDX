@@ -803,6 +803,7 @@ export default function App() {
                       playButtonClickSound();
                       setCategoryItems([]);
                       setCategoryPage((p) => Math.max(1, p - 1));
+                      document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" });
                       window.scrollTo({ top: 0, behavior: "auto" });
                     }}
                     className="px-6 py-3 rounded-2xl bg-zinc-900 border border-white/10 text-sm font-bold text-zinc-200 disabled:opacity-40 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
@@ -818,6 +819,7 @@ export default function App() {
                       playButtonClickSound();
                       setCategoryItems([]);
                       setCategoryPage((p) => p + 1);
+                      document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" });
                       window.scrollTo({ top: 0, behavior: "auto" });
                     }}
                     className="px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white shadow-lg transition-colors cursor-pointer"

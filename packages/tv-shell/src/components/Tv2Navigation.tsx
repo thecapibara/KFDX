@@ -5,6 +5,7 @@ import { cn } from "../lib/utils";
 import { getTvShellConfig } from "../config";
 import { playButtonClickSound } from "../services/sound";
 import { getTvApi } from "../apiClient";
+import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
 import type { NavTab } from "./TopBar";
 
 const CATALOG_TABS: { id: NavTab; label: string }[] = [
@@ -45,6 +46,11 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
 
   const isCatalogActive = activeTab !== "bookmarks";
   const isBookmarksActive = activeTab === "bookmarks";
+
+  useTvBack(isExpanded, () => {
+    setIsExpanded(false);
+    focusFirstInScope();
+  });
 
   useEffect(() => {
     let isMounted = true;
