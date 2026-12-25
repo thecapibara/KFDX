@@ -52,6 +52,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const [pos, setPos] = useState(initialPositionSec);
   const [dur, setDur] = useState(0);
   const [osd, setOsd] = useState(true);
+  const [osdTick, setOsdTick] = useState(0);
   const [locked, setLocked] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [gestureLabel, setGestureLabel] = useState<string | null>(null);
@@ -67,17 +68,33 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
 
   const streamUrl = selectedQ?.hls_url || selectedQ?.mp4_url || "";
+  const bumpOsd = () => {
+    setOsd(true);
+    setOsdTick((t) => t + 1);
+  };
 
   useEffect(() => {
+    if (native) {
+      document.documentElement.classList.add("kfdx-external-video");
+    }
     mobilePlatform.player.setOrientation("landscape");
     return () => {
+      if (native) {
+        document.documentElement.classList.remove("kfdx-external-video");
+      }
       if (durRef.current > 0 && onSaveProgressRef.current) {
         onSaveProgressRef.current(posRef.current, durRef.current);
       }
       mobilePlatform.player.stop();
       mobilePlatform.player.setOrientation("portrait");
     };
-  }, []);
+  }, [native]);
+
+  useEffect(() => {
+    if (!osd || !playing || locked) return;
+    const timer = window.setTimeout(() => setOsd(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [osd, playing, locked, osdTick]);
 
   // Native ExoPlayer playback
   useEffect(() => {
@@ -258,12 +275,17 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
 
       {/* OSD */}
       <div
-        onClick={(e) => e.stopPropagation()}
         className={`absolute inset-0 flex flex-col justify-between p-4 bg-gradient-to-b from-black/75 via-transparent to-black/85 transition-opacity duration-200 ${
           osd ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            bumpOsd();
+          }}
+          className="flex items-center justify-between gap-3"
+        >
           {!locked ? (
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -305,7 +327,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         </div>
 
         {!locked && (
-          <div className="flex items-center justify-center gap-10">
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              bumpOsd();
+            }}
+            className="flex items-center justify-center gap-10"
+          >
             <button
               type="button"
               onClick={() => seekTo(pos - 10)}
@@ -333,7 +361,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         )}
 
         {!locked && (
-          <div className="space-y-2">
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              bumpOsd();
+            }}
+            className="space-y-2"
+          >
             <div className="flex items-center gap-3 text-xs font-mono text-zinc-200">
               <span>{fmt(pos)}</span>
               <input

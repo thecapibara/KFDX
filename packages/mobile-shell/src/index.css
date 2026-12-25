@@ -93,3 +93,11 @@
 .animate-sheet-up {
   animation: kfdxSheetUp 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* Transparent WebView surface when native Android ExoPlayer renders video underneath */
+html.kfdx-external-video,
+html.kfdx-external-video body,
+html.kfdx-external-video #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}

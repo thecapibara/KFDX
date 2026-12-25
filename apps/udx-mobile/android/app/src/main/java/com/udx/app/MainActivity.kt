@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -138,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         playerView = PlayerView(this).apply {
             useController = false
             visibility = View.GONE
-            setBackgroundColor(Color.BLACK)
+            setShutterBackgroundColor(Color.BLACK)
         }
         root.addView(
             playerView,
@@ -198,6 +199,14 @@ class MainActivity : AppCompatActivity() {
         if (isVideoPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             enterPipMode()
         }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        webView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
     }
 
     private fun enterPipMode() {
