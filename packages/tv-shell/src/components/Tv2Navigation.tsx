@@ -266,7 +266,7 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
   })();
 
   return (
-    <header className="relative shrink-0 z-20 w-full px-4 sm:px-6 lg:px-8 py-3 bg-[var(--bg-base,#000000)] border-b border-white/[0.05] flex items-center justify-between gap-4 select-none">
+    <header className="relative shrink-0 z-20 w-full px-[clamp(1.25rem,4vw,4rem)] pt-5 pb-3 bg-transparent flex items-center justify-between gap-4 select-none">
       {/* Catalog Category Tabs */}
       <nav
         data-tv-row="topbar"
@@ -284,10 +284,10 @@ export const Tv2TopBar: React.FC<Tv2TopBarProps> = ({
                 onTabChange(tab.id);
               }}
               className={cn(
-                "px-3.5 py-1.5 rounded-xl text-xs sm:text-sm tracking-wide transition-[transform,opacity,background-color,border-color] duration-150 whitespace-nowrap cursor-pointer border focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600 focus:border-rose-500 focus:text-white",
+                "px-4 py-1.5 rounded-full text-xs sm:text-sm tracking-wide transition-[transform,opacity,background-color,border-color] duration-150 whitespace-nowrap cursor-pointer border focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-rose-600 focus:border-rose-400 focus:text-white",
                 isActive
-                  ? "bg-white text-zinc-950 border-white font-bold"
-                  : "bg-white/[0.04] border-white/[0.07] text-zinc-300 font-medium hover:text-white hover:bg-white/[0.08]"
+                  ? "bg-white text-zinc-950 border-white font-bold shadow-sm"
+                  : "bg-white/[0.07] border-white/20 text-zinc-200 font-medium hover:text-white hover:bg-white/[0.12]"
               )}
             >
               {tab.label}

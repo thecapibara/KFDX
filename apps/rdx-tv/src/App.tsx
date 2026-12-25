@@ -547,6 +547,15 @@ export default function App() {
 
   const mainContent = (
     <main className={isBackgroundHidden ? "hidden" : "flex-1 overflow-y-auto overflow-x-hidden flex flex-col pb-24"}>
+      {layoutMode === "tv2" && !isBackgroundHidden && (
+        <Tv2TopBar
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
+          mirrorStatus={mirrorStatus}
+          activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+        />
+      )}
         {activeTab === "bookmarks" ? (
           <BookmarksView
             onSelectMedia={handleOpenDetails}
@@ -843,15 +852,6 @@ export default function App() {
             />
           )}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            {!isBackgroundHidden && (
-              <Tv2TopBar
-                activeTab={activeTab}
-                onTabChange={handleTabChange}
-                onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
-                mirrorStatus={mirrorStatus}
-                activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
-              />
-            )}
             {mainContent}
           </div>
         </div>
