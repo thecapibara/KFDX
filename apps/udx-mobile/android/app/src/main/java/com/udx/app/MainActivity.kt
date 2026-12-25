@@ -220,18 +220,21 @@ class MainActivity : AppCompatActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             playerView.visibility = View.VISIBLE
 
-            val upstreamFactory = OkHttpDataSource.Factory(okHttpClient).apply {
-                if (referer.isNotBlank()) {
-                    setDefaultRequestProperties(mapOf("Referer" to referer))
+            val upstreamFactory = OkHttpDataSource.Factory(okHttpClient)
+                .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
+                .apply {
+                    if (referer.isNotBlank()) {
+                        setDefaultRequestProperties(mapOf("Referer" to referer))
+                    }
                 }
-            }
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(OfflineDownloadService.getCache(this))
                 .setUpstreamDataSourceFactory(upstreamFactory)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            val mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
 
             val player = exoPlayer ?: ExoPlayer.Builder(this)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+                .setMediaSourceFactory(mediaSourceFactory)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA)
@@ -262,7 +265,8 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
 
-            player.setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+            val mediaSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(Uri.parse(url)))
+            player.setMediaSource(mediaSource)
             player.prepare()
             if (startSec > 0) player.seekTo((startSec * 1000).toLong())
             player.playWhenReady = true

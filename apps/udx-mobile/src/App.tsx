@@ -608,7 +608,6 @@ export default function App() {
               duration_sec: durSec,
               updated_at: Math.floor(Date.now() / 1000),
             });
-            setProgress(mobileApi.getWatchProgress());
           }}
           onClose={() => {
             setPlayback(null);

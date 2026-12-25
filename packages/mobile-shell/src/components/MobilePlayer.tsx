@@ -55,6 +55,12 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const [locked, setLocked] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [gestureLabel, setGestureLabel] = useState<string | null>(null);
+  const [playerError, setPlayerError] = useState<string | null>(null);
+  const onSaveProgressRef = useRef(onSaveProgress);
+  onSaveProgressRef.current = onSaveProgress;
+  const posRef = useRef(initialPositionSec);
+  const durRef = useRef(0);
+  const lastSaveAtRef = useRef(0);
   const brightnessRef = useRef(0.75);
   const volumeRef = useRef(0.75);
   const touchStartRef = useRef<{ x: number; y: number; side: "left" | "right" } | null>(null);
@@ -65,6 +71,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   useEffect(() => {
     mobilePlatform.player.setOrientation("landscape");
     return () => {
+      if (durRef.current > 0 && onSaveProgressRef.current) {
+        onSaveProgressRef.current(posRef.current, durRef.current);
+      }
       mobilePlatform.player.stop();
       mobilePlatform.player.setOrientation("portrait");
     };
@@ -73,17 +82,27 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   // Native ExoPlayer playback
   useEffect(() => {
     if (!native || !streamUrl) return;
-    mobilePlatform.player.play(streamUrl, referer, initialPositionSec, "");
+    setPlayerError(null);
+    mobilePlatform.player.play(streamUrl, referer, posRef.current, "");
     const off = mobilePlatform.player.onState((st) => {
       setPlaying(st.playing);
       setPos(st.positionSec);
       setDur(st.durationSec);
-      if (st.durationSec > 0 && onSaveProgress) {
-        onSaveProgress(st.positionSec, st.durationSec);
+      posRef.current = st.positionSec;
+      durRef.current = st.durationSec;
+      if (st.error) {
+        setPlayerError(st.error);
+      }
+      if (st.durationSec > 0 && onSaveProgressRef.current) {
+        const now = Date.now();
+        if (now - lastSaveAtRef.current >= 5000) {
+          lastSaveAtRef.current = now;
+          onSaveProgressRef.current(st.positionSec, st.durationSec);
+        }
       }
     });
     return off;
-  }, [native, streamUrl, referer, initialPositionSec, onSaveProgress]);
+  }, [native, streamUrl, referer]);
 
   // Browser fallback via hls.js
   useEffect(() => {
@@ -207,12 +226,26 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
             const v = e.currentTarget;
             setPos(v.currentTime);
             setDur(v.duration || 0);
-            if (v.duration > 0 && onSaveProgress) onSaveProgress(v.currentTime, v.duration);
+            posRef.current = v.currentTime;
+            durRef.current = v.duration || 0;
+            if (v.duration > 0 && onSaveProgressRef.current) {
+              const now = Date.now();
+              if (now - lastSaveAtRef.current >= 5000) {
+                lastSaveAtRef.current = now;
+                onSaveProgressRef.current(v.currentTime, v.duration);
+              }
+            }
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           className="w-full h-full object-contain"
         />
+      )}
+
+      {playerError && (
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-5 py-3 rounded-2xl bg-rose-950/90 border border-rose-500/40 text-xs font-semibold text-rose-100 max-w-xs text-center z-20">
+          {playerError}
+        </div>
       )}
 
       {gestureLabel && (
