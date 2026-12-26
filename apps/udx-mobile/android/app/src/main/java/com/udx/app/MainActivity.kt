@@ -98,6 +98,7 @@ open class MainActivity : AppCompatActivity() {
     private var currentSubtitleUrl = ""
     private var currentDownloadId = ""
     private var pendingBoostPercent = 100
+    private var pendingEffectsJson = ""
     private var selectedMaxHeight = 0
     private var lastSafeCss = ""
 
@@ -559,6 +560,11 @@ open class MainActivity : AppCompatActivity() {
             if (startSec > 0) player.seekTo((startSec * 1000).toLong())
             player.playWhenReady = true
             applyAudioBoost(pendingBoostPercent)
+            if (pendingEffectsJson.isNotBlank()) {
+                try {
+                    player.setVideoEffects(VideoEffectsHelper.buildEffects(pendingEffectsJson))
+                } catch (_: Exception) {}
+            }
             if (selectedMaxHeight > 0) {
                 applyVideoQuality(selectedMaxHeight)
             }
@@ -688,8 +694,14 @@ open class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun setVideoEffects(@Suppress("UNUSED_PARAMETER") configJson: String) {
-            // Connected in Labs Lite milestone
+        fun setVideoEffects(configJson: String) {
+            pendingEffectsJson = configJson
+            mainHandler.post {
+                val p = exoPlayer ?: return@post
+                try {
+                    p.setVideoEffects(VideoEffectsHelper.buildEffects(configJson))
+                } catch (_: Exception) {}
+            }
         }
 
         @JavascriptInterface
