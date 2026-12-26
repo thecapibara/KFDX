@@ -3,12 +3,19 @@
     <tizen:application id="udxTV00001.UDXTV" package="udxTV00001" required_version="5.5"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <feature name="http://tizen.org/feature/web.service"/>
     <icon src="icon-tv.png"/>
     <name>UDX-TV</name>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/network.public"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
     <tizen:privilege name="http://developer.samsung.com/privilege/avplay"/>
+    <tizen:service id="udxTV00001.Proxy" auto-restart="false" on-boot="false">
+        <tizen:content src="service/index.js"/>
+        <tizen:name>UDXProxy</tizen:name>
+        <tizen:description>Local HTTP proxy</tizen:description>
+    </tizen:service>
     <tizen:profile name="tv-samsung"/>
     <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
     <access origin="*" subdomains="true"/>

@@ -9,7 +9,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc && vite build",
-    "build:tizen": "RDX_CLASSIC_IIFE=1 npm run build && rm -rf dist-tizen && cp -r dist dist-tizen && cp tizen/config.xml dist-tizen/config.xml",
+    "build:tizen": "RDX_CLASSIC_IIFE=1 npm run build && rm -rf dist-tizen && cp -r dist dist-tizen && cp tizen/config.xml dist-tizen/config.xml && cp -r ../../packages/tv-shell/tizen-service dist-tizen/service && node -e \"const fs=require('fs');const p='dist-tizen/index.html';const h=fs.readFileSync(p,'utf8');if(!h.includes('webapis.js'))fs.writeFileSync(p,h.replace('</head>','  <script type=\\\"text/javascript\\\" src=\\\"'+String.fromCharCode(36)+'WEBAPIS/webapis/webapis.js\\\"></script>\\n  </head>'));\"",
     "build:webos": "RDX_CLASSIC_IIFE=1 npm run build && rm -rf dist-webos && cp -r dist dist-webos && cp webos/appinfo.json webos/icon80.png webos/icon130.png dist-webos/",
     "build:android-assets": "npm run build && rm -rf android-tv/app/src/main/assets/www && mkdir -p android-tv/app/src/main/assets/www && cp -r dist/* android-tv/app/src/main/assets/www/",
     "preview": "vite preview"

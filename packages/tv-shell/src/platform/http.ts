@@ -262,12 +262,115 @@ function createDevBrowserHttpAdapter(): HttpAdapter {
   };
 }
 
+const TIZEN_PROXY_BASE = "http://127.0.0.1:18421";
+let tizenProxyReady: Promise<boolean> | null = null;
+
+function pingTizenHealth(timeoutMs = 800): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => done(false), timeoutMs);
+    fetch(`${TIZEN_PROXY_BASE}/__health`, { method: "GET" })
+      .then((res) => {
+        clearTimeout(timer);
+        done(res.ok);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        done(false);
+      });
+  });
+}
+
+function ensureTizenProxy(): Promise<boolean> {
+  if (tizenProxyReady) return tizenProxyReady;
+  tizenProxyReady = (async () => {
+    if (await pingTizenHealth(600)) return true;
+    try {
+      const app = window.tizen?.application;
+      const AppControl = window.tizen?.ApplicationControl;
+      const pkgId = app?.getCurrentApplication?.()?.appInfo?.packageId;
+      if (app?.launchAppControl && AppControl && pkgId) {
+        const control = new AppControl("http://tizen.org/appcontrol/operation/service");
+        app.launchAppControl(control, `${pkgId}.Proxy`, undefined, () => {});
+      }
+    } catch {}
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => window.setTimeout(r, 200));
+      if (await pingTizenHealth(500)) return true;
+    }
+    tizenProxyReady = null;
+    return false;
+  })();
+  return tizenProxyReady;
+}
+
+function createTizenHttpAdapter(): HttpAdapter {
+  const fallback = createDirectHttpAdapter();
+  return {
+    supportsCustomHeaders: true,
+    supportsDoh: false,
+    async request(req: HttpRequest): Promise<HttpResponse> {
+      if (getUserProxyUrl()) {
+        return fallback.request(req);
+      }
+      const ready = await ensureTizenProxy();
+      if (!ready) {
+        return fallback.request(req);
+      }
+      const method = req.method || "GET";
+      const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      const headers: Record<string, string> = { ...(req.headers || {}) };
+      if (headers["X-RDX-Referer"] && !headers.Referer) {
+        headers.Referer = headers["X-RDX-Referer"];
+      }
+      delete headers["X-RDX-Referer"];
+
+      const proxyUrl = `${TIZEN_PROXY_BASE}/__proxy?url=${encodeURIComponent(req.url)}`;
+      const init: RequestInit = {
+        method,
+        headers: {
+          "X-KFDX-Headers": JSON.stringify(headers),
+          ...(method === "POST" && headers["Content-Type"]
+            ? { "Content-Type": headers["Content-Type"] }
+            : {}),
+        },
+        ...(req.body !== undefined ? { body: req.body } : {}),
+      };
+
+      const res = await Promise.race([
+        fetch(proxyUrl, init),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(
+            () => reject(new Error(`Timeout (${Math.round(timeoutMs / 1000)}s)`)),
+            timeoutMs
+          )
+        ),
+      ]);
+      const text = await res.text();
+      return {
+        status: res.status,
+        ok: res.ok,
+        text,
+        finalUrl: res.headers.get("X-KFDX-Final-Url") || req.url,
+      };
+    },
+  };
+}
+
 export function createHttpAdapter(kind: PlatformKind): HttpAdapter {
   if (kind === "android-tv" && typeof window !== "undefined" && window.RDXAndroid?.httpRequestAsync) {
     return createAndroidHttpAdapter();
   }
   if (kind === "webos" && typeof window !== "undefined" && window.webOS?.service) {
     return createWebOsHttpAdapter();
+  }
+  if (kind === "tizen") {
+    return createTizenHttpAdapter();
   }
   const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
   if (kind === "web" && isDev) {

@@ -114,7 +114,16 @@ declare global {
     webapis?: { avplay?: TizenAvPlay };
     tizen?: {
       tvinputdevice?: { registerKey(key: string): void; registerKeyBatch?(keys: string[]): void };
-      application?: { getCurrentApplication(): { exit(): void } };
+      ApplicationControl?: new (operation: string) => unknown;
+      application?: {
+        getCurrentApplication(): { exit(): void; appInfo?: { packageId?: string } };
+        launchAppControl?(
+          appControl: unknown,
+          id: string | null,
+          onSuccess?: () => void,
+          onError?: (err: unknown) => void
+        ): void;
+      };
     };
     webOS?: WebOSGlobal;
   }
