@@ -86,6 +86,8 @@ KFDX/
     desktop-core/    # shared desktop WebGL shaders, LUT engine, episode tracker, random picker, formatting, ukrainize
     mobile-android/  # shared Android Kotlin library (KfdxMobileActivity, Media3 ExoPlayer, Effects, OfflineDownloadService)
     mobile-shell/    # shared touch-first Preact UI, offline download service & bridge for Android phones/tablets
+    sync-core/       # shared zero-knowledge E2E sync engine (ChaCha20+HMAC-SHA256, LWW merge, QR/PIN pairing)
+    sync-worker/     # free Cloudflare Worker + KV backend for KFDX Sync + Vite dev middleware
     tv-shell/        # shared Preact UI, hooks, platform adapters, theme/sound, Vite config helper
     tv-core/         # shared TV types, HTTP, Anubis PoW, playerjs, dedup, fuzzy, tmdb, crypto, ukrainize
     tv-relay/        # shared hardened Cloudflare Worker relay for Smart TV
@@ -95,6 +97,13 @@ KFDX/
 ```
 
 Provider parsers remain per app because their HTML/JSON structures differ.
+
+## KFDX Sync (E2E)
+
+All 6 apps (`RDX`, `UDX`, `RDX-TV`, `UDX-TV`, `RDX Android`, `UDX Android`) support **zero-knowledge, end-to-end encrypted two-way sync** for bookmarks, watch progress, and episode progress using QR codes or a 6-character PIN.
+
+- Client encryption: **ChaCha20 + HMAC-SHA256** (pure TypeScript in `packages/sync-core`, works on Tizen/webOS/Android/Desktop). The server never sees titles, URLs, or history.
+- Backend deployment (2 commands on Cloudflare Workers free tier): see [packages/sync-worker/README.md](packages/sync-worker/README.md).
 
 ## Development
 
