@@ -5,14 +5,18 @@ import type { MediaCard } from "@kfdx/tv-core";
 interface MobileHeroProps {
   items: MediaCard[];
   backdrops: Record<string, string | null>;
+  paused?: boolean;
   onPlay: (card: MediaCard) => void;
+  onDownload?: (card: MediaCard) => void;
   onOpenDetails: (card: MediaCard) => void;
 }
 
 export const MobileHero: React.FC<MobileHeroProps> = ({
   items,
   backdrops,
+  paused = false,
   onPlay,
+  onDownload,
   onOpenDetails,
 }) => {
   const slides = items.slice(0, 6);
@@ -21,12 +25,12 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   const swipedRef = useRef(false);
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || paused) return;
     const t = window.setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, 8000);
     return () => window.clearInterval(t);
-  }, [slides.length]);
+  }, [slides.length, paused]);
 
   if (slides.length === 0) {
     return <div className="w-full h-[380px] sm:h-[420px] bg-zinc-950 animate-pulse" />;
@@ -127,7 +131,8 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onOpenDetails(current);
+              if (onDownload) onDownload(current);
+              else onOpenDetails(current);
             }}
             aria-label="Завантажити / деталі"
             className="w-11 h-11 rounded-2xl bg-white/12 border border-white/15 text-white flex items-center justify-center active:bg-white/20 cursor-pointer"

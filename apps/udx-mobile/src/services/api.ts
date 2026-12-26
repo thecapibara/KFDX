@@ -1,5 +1,6 @@
 import {
   getBackdrop as tmdbGetBackdrop,
+  getTvCoreHttp,
   type Bookmark,
   type EpisodeProgress,
   type EpisodesData,
@@ -145,7 +146,6 @@ export const mobileApi = {
   },
 
   checkSourcesHealth: async (): Promise<SourceStatus[]> => {
-    const { getTvCoreHttp } = await import("@kfdx/tv-core");
     const http = getTvCoreHttp();
     return Promise.all(
       SOURCE_ENDPOINTS.map(async (src) => {

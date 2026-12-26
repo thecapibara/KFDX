@@ -14,7 +14,7 @@ export const MobileSwimlane: React.FC<MobileSwimlaneProps> = ({
 }) => {
   return (
     <section className="space-y-2.5">
-      <div className="flex items-center justify-between px-4">
+      <div className="flex items-center justify-between px-4 md:px-7">
         <h2 className="text-base font-extrabold text-white tracking-tight">{title}</h2>
         {onMore && (
           <button
@@ -27,7 +27,7 @@ export const MobileSwimlane: React.FC<MobileSwimlaneProps> = ({
           </button>
         )}
       </div>
-      <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 pb-1 snap-x snap-mandatory">
+      <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 md:px-7 pb-1 snap-x snap-mandatory">
         {children}
       </div>
     </section>

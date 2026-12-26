@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, RefreshCw, Search, Settings } from "lucide-react";
+import { AlertCircle, RefreshCw, Search, Settings, Shuffle } from "lucide-react";
 import type {
   Bookmark,
   EpisodeTab,
@@ -40,6 +40,35 @@ const CATEGORIES: { id: string; label: string }[] = [
   { id: "new", label: "Новинки" },
 ];
 
+const GENRES: string[] = [
+  "",
+  "Бойовики",
+  "Комедії",
+  "Фантастика",
+  "Трилери",
+  "Драми",
+  "Жахи",
+  "Пригоди",
+  "Фентезі",
+  "Детективи",
+  "Мелодрами",
+];
+
+const SORTS: { id: string; label: string }[] = [
+  { id: "last", label: "Останні" },
+  { id: "popular", label: "Популярні" },
+  { id: "watching", label: "Дивляться" },
+  { id: "soon", label: "Очікуються" },
+];
+
+const BOOKMARK_TABS: { id: string; label: string }[] = [
+  { id: "all", label: "Усі" },
+  { id: "watching", label: "Дивлюсь" },
+  { id: "planned", label: "Заплановано" },
+  { id: "completed", label: "Переглянуто" },
+  { id: "awaiting_release", label: "В очікуванні" },
+];
+
 interface ActivePlayback {
   mediaId: string;
   mediaUrl: string;
@@ -63,7 +92,13 @@ export default function App() {
   const isTablet = useIsTablet();
   const [activeTab, setActiveTab] = useState<MobileTab>("home");
   const [category, setCategory] = useState("films");
+  const [genre, setGenre] = useState("");
+  const [sort, setSort] = useState("last");
   const [page, setPage] = useState(1);
+  const [hasMoreCat, setHasMoreCat] = useState(true);
+  const [bookmarkTab, setBookmarkTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const catCacheRef = useRef<Map<string, MediaCard[]>>(new Map());
 
   const [homeItems, setHomeItems] = useState<MediaCard[]>([]);
   const [watchingItems, setWatchingItems] = useState<MediaCard[]>([]);
@@ -171,33 +206,59 @@ export default function App() {
     });
   }, [selectedMedia, playback, settingsOpen, activeTab]);
 
-  const loadCategory = useCallback(async () => {
-    setLoadingCat(true);
-    try {
-      const items = await mobileApi.getCategoryCatalog(category, undefined, "last", page);
-      setCatItems(items);
-    } catch {
-      setCatItems([]);
-    } finally {
-      setLoadingCat(false);
-    }
-  }, [category, page]);
+  const loadCategory = useCallback(
+    async (targetPage = page, append = false) => {
+      const key = `${category}|${genre}|${sort}`;
+      if (!append && targetPage === 1 && catCacheRef.current.has(key)) {
+        setCatItems(catCacheRef.current.get(key) || []);
+        return;
+      }
+      setLoadingCat(true);
+      try {
+        const items = await mobileApi.getCategoryCatalog(
+          category,
+          genre || undefined,
+          sort,
+          targetPage
+        );
+        setHasMoreCat(items.length >= 8);
+        setCatItems((prev) => {
+          const next = append ? [...prev, ...items.filter((i) => !prev.some((p) => p.url === i.url))] : items;
+          catCacheRef.current.set(key, next);
+          return next;
+        });
+      } catch {
+        if (!append) setCatItems([]);
+        setHasMoreCat(false);
+      } finally {
+        setLoadingCat(false);
+      }
+    },
+    [category, genre, sort, page]
+  );
 
   useEffect(() => {
     if (activeTab === "catalog") {
-      loadCategory();
+      loadCategory(page, page > 1);
     }
-  }, [activeTab, loadCategory]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, category, genre, sort, page]);
 
   const filmsRow = useMemo(
     () =>
       homeItems
-        .filter(
-          (i) =>
+        .filter((i) => {
+          const et = (i.entity_type || "").toLowerCase();
+          return (
             !i.series_info &&
-            !i.entity_type?.toLowerCase().includes("series") &&
-            !i.entity_type?.toLowerCase().includes("аніме")
-        )
+            !et.includes("series") &&
+            !et.includes("серіал") &&
+            !et.includes("аніме") &&
+            !et.includes("anime") &&
+            !et.includes("мульт") &&
+            !et.includes("cartoon")
+          );
+        })
         .slice(0, 14),
     [homeItems]
   );
@@ -205,15 +266,43 @@ export default function App() {
   const seriesRow = useMemo(
     () =>
       homeItems
-        .filter(
-          (i) =>
-            i.series_info ||
-            i.entity_type?.toLowerCase().includes("series") ||
-            i.entity_type?.toLowerCase().includes("серіал")
-        )
+        .filter((i) => {
+          const et = (i.entity_type || "").toLowerCase();
+          return (i.series_info || et.includes("series") || et.includes("серіал")) && !et.includes("аніме") && !et.includes("anime");
+        })
         .slice(0, 14),
     [homeItems]
   );
+
+  const cartoonsRow = useMemo(
+    () =>
+      homeItems
+        .filter((i) => {
+          const et = (i.entity_type || "").toLowerCase();
+          return et.includes("мульт") || et.includes("cartoon");
+        })
+        .slice(0, 14),
+    [homeItems]
+  );
+
+  const animeRow = useMemo(
+    () =>
+      homeItems
+        .filter((i) => {
+          const et = (i.entity_type || "").toLowerCase();
+          return et.includes("аніме") || et.includes("anime");
+        })
+        .slice(0, 14),
+    [homeItems]
+  );
+
+  const handleRandomPick = useCallback(() => {
+    const pool = [...heroItems, ...homeItems];
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    setAutoOpenDownload(false);
+    setSelectedMedia(pick);
+  }, [heroItems, homeItems]);
 
   const handleStartPlayback = useCallback(
     (
@@ -252,6 +341,20 @@ export default function App() {
   );
 
   const handlePlayOffline = useCallback((item: MobileDownloadRecord) => {
+    let resumeSec = 0;
+    if (item.season && item.episode) {
+      const ep = mobileApi
+        .getEpisodeProgress(item.mediaId)
+        .find((e) => e.season === item.season && e.episode === item.episode);
+      if (ep && ep.duration_sec > 0 && ep.position_sec / ep.duration_sec < 0.9) {
+        resumeSec = ep.position_sec;
+      }
+    } else {
+      const wp = mobileApi.getWatchProgress().find((p) => p.media_id === item.mediaId);
+      if (wp && wp.duration_sec > 0 && wp.position_sec / wp.duration_sec < 0.9) {
+        resumeSec = wp.position_sec;
+      }
+    }
     setPlayback({
       mediaId: item.mediaId,
       mediaUrl: item.mediaUrl,
@@ -274,9 +377,27 @@ export default function App() {
       translatorName: item.translatorName,
       season: item.season ?? null,
       episode: item.episode ?? null,
-      initialPosSec: 0,
+      initialPosSec: resumeSec,
     });
   }, []);
+
+  const handleHeroDirectPlay = useCallback(
+    async (card: MediaCard) => {
+      try {
+        const d = await mobileApi.getMediaDetails(card.url, card.alt_urls);
+        const isSeries = d.seasons.length > 0 || d.episodes.length > 0;
+        const tr = d.translators.find((t) => t.is_active) || d.translators[0];
+        const s = await mobileApi.getStream(d.id, d.url, isSeries, tr?.id, 1, 1);
+        if (s.qualities.length > 0) {
+          handleStartPlayback(d, s, tr, isSeries ? 1 : undefined, isSeries ? 1 : undefined, 0);
+          return;
+        }
+      } catch {}
+      setAutoOpenDownload(false);
+      setSelectedMedia(card);
+    },
+    [handleStartPlayback]
+  );
 
   const handleResumeProgress = useCallback(
     async (item: WatchProgress) => {
@@ -369,6 +490,22 @@ export default function App() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    onClick={handleRandomPick}
+                    className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Що подивитись?"
+                  >
+                    <Shuffle className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={loadHome}
+                    className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Оновити"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${loadingHome ? "animate-spin" : ""}`} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveTab("search")}
                     className="w-9 h-9 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white cursor-pointer"
                     aria-label="Пошук"
@@ -415,8 +552,16 @@ export default function App() {
                 <MobileHero
                   items={heroItems}
                   backdrops={backdrops}
-                  onPlay={setSelectedMedia}
-                  onOpenDetails={setSelectedMedia}
+                  paused={activeTab !== "home" || Boolean(playback)}
+                  onPlay={handleHeroDirectPlay}
+                  onDownload={(card) => {
+                    setAutoOpenDownload(true);
+                    setSelectedMedia(card);
+                  }}
+                  onOpenDetails={(card) => {
+                    setAutoOpenDownload(false);
+                    setSelectedMedia(card);
+                  }}
                 />
 
                 {progress.length > 0 && (
@@ -426,6 +571,21 @@ export default function App() {
                         key={p.media_id}
                         item={p}
                         onResume={handleResumeProgress}
+                        onRemove={(id) => setProgress(mobileApi.deleteWatchProgress(id))}
+                        onOpenDetails={(item) => {
+                          setAutoOpenDownload(false);
+                          setSelectedMedia({
+                            id: item.media_id,
+                            url: item.media_url,
+                            title: item.title,
+                            poster: item.poster_url,
+                            entity_type: item.media_type,
+                            series_info:
+                              item.season && item.episode ? `S${item.season}E${item.episode}` : null,
+                            misc_info: item.translator_name || "",
+                            rating: null,
+                          });
+                        }}
                         className="w-[126px] md:w-[148px] shrink-0 snap-start"
                       />
                     ))}
@@ -442,7 +602,13 @@ export default function App() {
                   <>
                     <MobileSwimlane
                       title="Популярне сьогодні"
-                      onMore={() => setActiveTab("catalog")}
+                      onMore={() => {
+                        setCategory("new");
+                        setGenre("");
+                        setSort("popular");
+                        setPage(1);
+                        setActiveTab("catalog");
+                      }}
                     >
                       {homeItems.slice(0, 14).map((card) => (
                         <MobilePosterCard
@@ -459,6 +625,7 @@ export default function App() {
                         title="Фільми"
                         onMore={() => {
                           setCategory("films");
+                          setGenre("");
                           setPage(1);
                           setActiveTab("catalog");
                         }}
@@ -479,11 +646,54 @@ export default function App() {
                         title="Серіали"
                         onMore={() => {
                           setCategory("series");
+                          setGenre("");
                           setPage(1);
                           setActiveTab("catalog");
                         }}
                       >
                         {seriesRow.map((card) => (
+                          <MobilePosterCard
+                            key={card.id || card.url}
+                            card={card}
+                            onSelect={setSelectedMedia}
+                            className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                          />
+                        ))}
+                      </MobileSwimlane>
+                    )}
+
+                    {cartoonsRow.length > 0 && (
+                      <MobileSwimlane
+                        title="Мультфільми"
+                        onMore={() => {
+                          setCategory("cartoons");
+                          setGenre("");
+                          setPage(1);
+                          setActiveTab("catalog");
+                        }}
+                      >
+                        {cartoonsRow.map((card) => (
+                          <MobilePosterCard
+                            key={card.id || card.url}
+                            card={card}
+                            onSelect={setSelectedMedia}
+                            className="w-[126px] md:w-[148px] shrink-0 snap-start"
+                          />
+                        ))}
+                      </MobileSwimlane>
+                    )}
+
+                    {animeRow.length > 0 && (
+                      <MobileSwimlane
+                        title="Аніме"
+                        onMore={() => {
+                          setCategory("animation");
+                          setGenre("");
+                          setPage(1);
+                          setActiveTab("catalog");
+                        }}
+                      >
+                        {animeRow.map((card) => (
                           <MobilePosterCard
                             key={card.id || card.url}
                             card={card}
@@ -501,9 +711,9 @@ export default function App() {
         )}
 
         {activeTab === "catalog" && (
-          <div className="px-4 md:px-7 pt-3 pb-6 space-y-4 safe-top">
+          <div className="px-4 md:px-7 pt-3 pb-6 space-y-3 safe-top">
             <h1 className="text-2xl font-black tracking-tight text-white">Каталог</h1>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
               {CATEGORIES.map((c) => (
                 <button
                   key={c.id}
@@ -523,11 +733,62 @@ export default function App() {
               ))}
             </div>
 
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {SORTS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setSort(s.id);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border cursor-pointer ${
+                    sort === s.id
+                      ? "bg-rose-600/20 border-rose-500 text-white"
+                      : "bg-white/[0.03] border-white/10 text-zinc-400"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {GENRES.map((g) => (
+                <button
+                  key={g || "all"}
+                  type="button"
+                  onClick={() => {
+                    setGenre(g);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border cursor-pointer ${
+                    genre === g
+                      ? "bg-white/15 border-white/40 text-white"
+                      : "bg-transparent border-white/10 text-zinc-400"
+                  }`}
+                >
+                  {g || "Усі жанри"}
+                </button>
+              ))}
+            </div>
+
             {loadingCat && catItems.length === 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div key={i} className="w-full h-0 pb-[150%] rounded-2xl bg-zinc-900 animate-pulse" />
                 ))}
+              </div>
+            ) : catItems.length === 0 ? (
+              <div className="py-16 text-center space-y-3">
+                <p className="text-sm text-zinc-400">Нічого не знайдено</p>
+                <button
+                  type="button"
+                  onClick={() => loadCategory(1, false)}
+                  className="px-4 py-2 rounded-xl bg-rose-600 text-xs font-bold text-white cursor-pointer"
+                >
+                  Повторити
+                </button>
               </div>
             ) : (
               <>
@@ -540,24 +801,18 @@ export default function App() {
                     />
                   ))}
                 </div>
-                <div className="flex items-center justify-center gap-3 pt-4">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-4 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
-                  >
-                    ← Назад
-                  </button>
-                  <span className="text-xs font-mono text-zinc-400">Стор. {page}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => p + 1)}
-                    className="px-4 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white cursor-pointer"
-                  >
-                    Далі →
-                  </button>
-                </div>
+                {hasMoreCat && (
+                  <div className="flex justify-center pt-4">
+                    <button
+                      type="button"
+                      disabled={loadingCat}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="px-6 py-2.5 rounded-2xl bg-rose-600 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                    >
+                      {loadingCat ? "Завантаження..." : "Завантажити ще"}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -565,7 +820,10 @@ export default function App() {
 
         {activeTab === "search" && (
           <MobileSearchView
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
             onSearch={mobileApi.searchMedia}
+            onAutocomplete={mobileApi.searchAutocomplete}
             onSelectCard={setSelectedMedia}
           />
         )}
@@ -580,28 +838,50 @@ export default function App() {
         {activeTab === "bookmarks" && (
           <div className="px-4 md:px-7 pt-3 pb-6 space-y-4 safe-top">
             <h1 className="text-2xl font-black tracking-tight text-white">Закладки</h1>
-            {bookmarks.length === 0 ? (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+              {BOOKMARK_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setBookmarkTab(t.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border cursor-pointer ${
+                    bookmarkTab === t.id
+                      ? "bg-white text-zinc-950 border-white"
+                      : "bg-[var(--bg-card)] border-[var(--border-subtle)] text-zinc-300"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {bookmarks.filter((b) => bookmarkTab === "all" || b.category === bookmarkTab).length === 0 ? (
               <div className="py-16 text-center text-sm text-zinc-500">
                 Поки що немає збережених фільмів чи серіалів
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-                {bookmarks.map((bm) => (
-                  <MobilePosterCard
-                    key={bm.media_id}
-                    card={{
-                      id: bm.media_id,
-                      url: bm.media_url,
-                      title: bm.title,
-                      poster: bm.poster_url,
-                      entity_type: bm.media_type,
-                      series_info: null,
-                      misc_info: bm.year_info || "",
-                      rating: bm.rating || null,
-                    }}
-                    onSelect={setSelectedMedia}
-                  />
-                ))}
+                {bookmarks
+                  .filter((b) => bookmarkTab === "all" || b.category === bookmarkTab)
+                  .map((bm) => (
+                    <MobilePosterCard
+                      key={bm.media_id}
+                      card={{
+                        id: bm.media_id,
+                        url: bm.media_url,
+                        title: bm.title,
+                        poster: bm.poster_url,
+                        entity_type: bm.media_type,
+                        series_info: null,
+                        misc_info: bm.year_info || "",
+                        rating: bm.rating || null,
+                      }}
+                      onSelect={setSelectedMedia}
+                      onRemove={(id) => {
+                        const target = bookmarks.find((b) => b.media_id === id);
+                        if (target) setBookmarks(mobileApi.setBookmarkCategory(target, null));
+                      }}
+                    />
+                  ))}
               </div>
             )}
           </div>
