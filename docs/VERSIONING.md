@@ -8,10 +8,11 @@ whole monorepo, and importing an app never changes its version.
 | App | Version | Tag |
 | :--- | :--- | :--- |
 | RDX | `1.5.6` | `rdx-v1.5.6` |
-| RDX-TV | `2.0.6` | `rdx-tv-v2.0.6` |
+| RDX-TV | `2.0.7` | `rdx-tv-v2.0.7` |
+| RDX (Android) | `0.1.0` | `rdx-mobile-v0.1.0` |
 | UDX | `1.3.4` | `udx-v1.3.4` |
-| UDX-TV | `0.1.3` | `udx-tv-v0.1.3` |
-| UDX (Android) | `0.1.0` | `udx-mobile-v0.1.0` |
+| UDX-TV | `0.1.4` | `udx-tv-v0.1.4` |
+| UDX (Android) | `0.1.4` | `udx-mobile-v0.1.4` |
 
 ## Tag scheme
 

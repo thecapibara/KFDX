@@ -1,0 +1,24 @@
+name: RDX Mobile
+
+on:
+  push:
+    tags:
+      - 'rdx-mobile-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/mobile-build.yml
+    with:
+      app_dir: rdx-mobile
+      app_name: RDX
+      apk_prefix: RDX
+      tag_prefix: rdx-mobile-v
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.RDX_TV_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RDX_TV_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.RDX_TV_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.RDX_TV_KEY_PASSWORD }}

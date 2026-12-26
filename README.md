@@ -16,6 +16,9 @@
   <a href="https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Fudx-tv%2Fpackage.json&query=%24.version&label=UDX-TV&style=flat-square&color=e11d48" alt="UDX-TV latest version" />
   </a>
+  <a href="https://github.com/thecapibara/KFDX/releases?q=rdx-mobile&expanded=true">
+    <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Frdx-mobile%2Fpackage.json&query=%24.version&label=RDX%20Android&style=flat-square&color=e11d48" alt="RDX Android latest version" />
+  </a>
   <a href="https://github.com/thecapibara/KFDX/releases?q=udx-mobile&expanded=true">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthecapibara%2FKFDX%2Fmain%2Fapps%2Fudx-mobile%2Fpackage.json&query=%24.version&label=UDX%20Android&style=flat-square&color=e11d48" alt="UDX Android latest version" />
   </a>
@@ -50,18 +53,19 @@ The name continues the original **RDX = Rezka Desktop Xperience**; now that the 
 | **RDX-TV** | Android TV · Tizen · webOS | HDRezka | [![RDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=RDX-TV&expanded=true) |
 | **UDX** | Linux · Windows · macOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=UDX&expanded=true) |
 | **UDX-TV** | Android TV · Tizen · webOS | Eneyida · UASerials · UAFLIX · AniTube | [![UDX-TV Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-tv-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true) |
+| **RDX (Android)** | Android (Phones &amp; Tablets) | HDRezka | [![RDX Android Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-mobile-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=rdx-mobile&expanded=true) |
 | **UDX (Android)** | Android (Phones &amp; Tablets) | Eneyida · UASerials · UAFLIX · AniTube | [![UDX Android Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-mobile-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=udx-mobile&expanded=true) |
 
 ## ⬇️ Download & Installation
 
-Prebuilt binaries for all 5 apps are published on **[GitHub Releases](https://github.com/thecapibara/KFDX/releases)**:
+Prebuilt binaries for all 6 apps are published on **[GitHub Releases](https://github.com/thecapibara/KFDX/releases)**:
 
 - **Desktop (`RDX`, `UDX` — with OTA auto-updates):**
   - **Linux**: `.AppImage` (`chmod +x *.AppImage && ./*.AppImage`), `.deb`, or `.rpm`.
   - **Windows**: `.exe` or `.msi` installer.
   - **macOS**: `.dmg` (if Gatekeeper blocks an unsigned build, run `xattr -cr /Applications/RDX.app` or `UDX.app`).
-- **Android (`UDX` — Phones & Tablets):**
-  - **APK**: `UDX-*.apk` (touch-first UI, ExoPlayer, offline downloads, PiP, Material You themed icon).
+- **Android (`RDX`, `UDX` — Phones & Tablets):**
+  - **APK**: `RDX-*.apk`, `UDX-*.apk` (touch-first UI, ExoPlayer, Media3 Labs Lite, offline downloads, PiP, Material You themed icon).
 - **Smart TV (`RDX-TV`, `UDX-TV`):**
   - **Android TV**: `*-armv7.apk` (32-bit) or `*-arm64.apk` (64-bit).
   - **Samsung Tizen**: `*-tizen.wgt`.
@@ -73,12 +77,14 @@ Prebuilt binaries for all 5 apps are published on **[GitHub Releases](https://gi
 KFDX/
   apps/
     rdx-desktop/     # Tauri + React desktop client (HDRezka)
+    rdx-mobile/      # Android phone/tablet client (HDRezka, Kotlin + Media3 + Preact)
     rdx-tv/          # Preact Smart TV client (HDRezka)
     udx-desktop/     # Tauri + React desktop client (4 Ukrainian providers)
-    udx-mobile/      # Android phone/tablet client (Kotlin + ExoPlayer + Preact)
+    udx-mobile/      # Android phone/tablet client (4 providers, Kotlin + Media3 + Preact)
     udx-tv/          # Preact Smart TV client (4 Ukrainian providers)
   packages/
     desktop-core/    # shared desktop WebGL shaders, LUT engine, episode tracker, random picker, formatting, ukrainize
+    mobile-android/  # shared Android Kotlin library (KfdxMobileActivity, Media3 ExoPlayer, Effects, OfflineDownloadService)
     mobile-shell/    # shared touch-first Preact UI, offline download service & bridge for Android phones/tablets
     tv-shell/        # shared Preact UI, hooks, platform adapters, theme/sound, Vite config helper
     tv-core/         # shared TV types, HTTP, Anubis PoW, playerjs, dedup, fuzzy, tmdb, crypto, ukrainize
@@ -102,7 +108,7 @@ cargo test --workspace --lib
 
 ## Versioning & OTA
 
-- Versions are **independent per app** using [Changesets](https://github.com/changesets/changesets) (`npm run changeset`) and app-prefixed tags (`rdx-v*`, `rdx-tv-v*`, `udx-v*`, `udx-tv-v*`, `udx-mobile-v*`).
+- Versions are **independent per app** using [Changesets](https://github.com/changesets/changesets) (`npm run changeset`) and app-prefixed tags (`rdx-v*`, `rdx-tv-v*`, `rdx-mobile-v*`, `udx-v*`, `udx-tv-v*`, `udx-mobile-v*`).
 - Desktop Tauri auto-updates read per-app manifests from the dedicated `updater` branch (`rdx-latest.json`, `udx-latest.json`); in-app update checks filter [KFDX Releases](https://github.com/thecapibara/KFDX/releases) by each app's tag prefix.
 
 ## Docs
