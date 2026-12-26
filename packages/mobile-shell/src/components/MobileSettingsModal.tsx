@@ -138,6 +138,18 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
   }, [isOpen, onClose]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     return mobilePlatform.app.onOtaProgress((p) => {
       setOtaProgress(p);
       if (p.status === "error") {
@@ -212,7 +224,7 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 flex items-end md:items-center justify-center"
+      className="fixed inset-0 z-50 bg-black/75 flex items-end md:items-center justify-center overscroll-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -256,7 +268,7 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 safe-bottom no-scrollbar">
+        <div className="p-5 overflow-y-auto overscroll-contain space-y-4 safe-bottom no-scrollbar">
           {toast && (
             <div className="p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-semibold text-emerald-200 text-center">
               {toast}
