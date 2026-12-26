@@ -26,7 +26,12 @@ function writeLocal(items: MobileDownloadRecord[]): void {
   } catch {}
 }
 
-export function enqueueDownload(record: Omit<MobileDownloadRecord, "status" | "progress" | "bytesDownloaded" | "totalBytes" | "addedAt">): void {
+type NewDownloadInput = Omit<
+  MobileDownloadRecord,
+  "status" | "progress" | "bytesDownloaded" | "totalBytes" | "addedAt"
+>;
+
+export function enqueueDownload(record: NewDownloadInput): void {
   const full: MobileDownloadRecord = {
     ...record,
     status: isNativeAndroidMobile() ? "queued" : "completed",
@@ -39,6 +44,27 @@ export function enqueueDownload(record: Omit<MobileDownloadRecord, "status" | "p
   writeLocal([full, ...existing]);
   if (isNativeAndroidMobile()) {
     mobilePlatform.downloads.start(full);
+  }
+}
+
+export function enqueueBatchDownloads(records: NewDownloadInput[]): void {
+  if (!records.length) return;
+  const now = Math.floor(Date.now() / 1000);
+  const fullList: MobileDownloadRecord[] = records.map((record, idx) => ({
+    ...record,
+    status: isNativeAndroidMobile() ? "queued" : "completed",
+    progress: isNativeAndroidMobile() ? 0 : 100,
+    bytesDownloaded: 0,
+    totalBytes: 0,
+    addedAt: now - idx,
+  }));
+  const ids = new Set(fullList.map((i) => i.id));
+  const existing = readLocal().filter((i) => !ids.has(i.id));
+  writeLocal([...fullList, ...existing]);
+  if (isNativeAndroidMobile()) {
+    for (const full of fullList) {
+      mobilePlatform.downloads.start(full);
+    }
   }
 }
 
@@ -63,11 +89,15 @@ export function removeDownload(id: string): void {
   mobilePlatform.downloads.remove(id);
 }
 
+export function clearAllDownloads(): void {
+  writeLocal([]);
+  mobilePlatform.downloads.clearCache();
+}
+
 export function useOfflineDownloads(): MobileDownloadRecord[] {
-  const [items, setItems] = useState<MobileDownloadRecord[]>(() => {
-    const native = mobilePlatform.downloads.getAll();
-    return native.length > 0 ? native : readLocal();
-  });
+  const [items, setItems] = useState<MobileDownloadRecord[]>(() =>
+    isNativeAndroidMobile() ? mobilePlatform.downloads.getAll() : readLocal()
+  );
 
   useEffect(() => {
     const offNative = mobilePlatform.downloads.onUpdate((next) => {

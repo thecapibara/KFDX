@@ -156,7 +156,7 @@ function udxMobileDevProxyPlugin(): Plugin {
     name: "udx-mobile-dev-proxy",
     apply: "serve",
     configureServer(server) {
-      server.middlewares.use("/__udx_proxy", (req, res) => {
+      const handleProxy = (req: http.IncomingMessage, res: http.ServerResponse) => {
         const parsed = new URL(req.url || "/", "http://localhost");
         const targetUrl = parsed.searchParams.get("url");
         if (!targetUrl) {
@@ -192,7 +192,9 @@ function udxMobileDevProxyPlugin(): Plugin {
             res.end(err instanceof Error ? err.message : String(err));
           }
         });
-      });
+      };
+      server.middlewares.use("/__kfdx_proxy", handleProxy);
+      server.middlewares.use("/__udx_proxy", handleProxy);
     },
   };
 }

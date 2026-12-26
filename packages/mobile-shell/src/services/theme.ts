@@ -1,8 +1,41 @@
 import { useEffect, useState } from "react";
 import { mobileStorageKey } from "../config";
+import { mobilePlatform } from "../platform/bridge";
 
 export type MobileAccent = "crimson" | "amethyst" | "sapphire" | "emerald" | "amber";
 export type MobileBgTheme = "oled" | "obsidian";
+export type MobilePreferredQuality = "auto" | "1080p" | "720p" | "480p";
+export type MobileAudioBoost = 100 | 150 | 200;
+export type MobileSeekStep = 5 | 10 | 15 | 30;
+
+export interface MobileLabsConfig {
+  enabled: boolean;
+  lutPreset: string;
+  lutIntensity: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+}
+
+export const MOBILE_LUT_PRESETS: { id: string; name: string; subtitle: string }[] = [
+  { id: "none", name: "Без LUT", subtitle: "Оригінал" },
+  { id: "kodak_2383", name: "Kodak 2383", subtitle: "Кіноплівка" },
+  { id: "teal_orange", name: "Teal & Orange", subtitle: "Блокбастер" },
+  { id: "fuji_eterna", name: "Fuji Eterna", subtitle: "М'яка плівка" },
+  { id: "warm_vintage", name: "Warm Vintage", subtitle: "Теплий 70-х" },
+  { id: "anime_vivid", name: "Anime Vivid", subtitle: "Соковитий" },
+  { id: "neo_noir", name: "Neo Noir", subtitle: "Кіношне Ч/Б" },
+  { id: "oled_cinema", name: "OLED Cinema", subtitle: "Глибокий чорний" },
+];
+
+export const DEFAULT_LABS_CONFIG: MobileLabsConfig = {
+  enabled: false,
+  lutPreset: "none",
+  lutIntensity: 70,
+  contrast: 0,
+  saturation: 0,
+  warmth: 0,
+};
 
 export const MOBILE_ACCENTS: { id: MobileAccent; label: string; hex: string }[] = [
   { id: "crimson", label: "Crimson", hex: "#f43f5e" },
@@ -87,6 +120,21 @@ export function setMobileBgTheme(bg: MobileBgTheme): void {
   } catch {}
 }
 
+export function getOledCare(): boolean {
+  try {
+    return localStorage.getItem(mobileStorageKey("oled_care")) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setOledCare(enabled: boolean): void {
+  try {
+    localStorage.setItem(mobileStorageKey("oled_care"), String(enabled));
+    document.documentElement.setAttribute("data-oled-care", enabled ? "on" : "off");
+  } catch {}
+}
+
 export function getWifiOnlyDownloads(): boolean {
   try {
     const v = localStorage.getItem(mobileStorageKey("wifi_only_dl"));
@@ -103,18 +151,159 @@ export function setWifiOnlyDownloads(enabled: boolean): void {
   } catch {}
 }
 
+export function getPreferredQuality(): MobilePreferredQuality {
+  try {
+    const v = localStorage.getItem(mobileStorageKey("pref_quality"));
+    if (v === "auto" || v === "1080p" || v === "720p" || v === "480p") return v;
+  } catch {}
+  return "auto";
+}
+
+export function setPreferredQuality(q: MobilePreferredQuality): void {
+  try {
+    localStorage.setItem(mobileStorageKey("pref_quality"), q);
+  } catch {}
+}
+
+export function getPreferredTranslator(): string {
+  try {
+    return localStorage.getItem(mobileStorageKey("pref_translator")) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPreferredTranslator(name: string): void {
+  try {
+    localStorage.setItem(mobileStorageKey("pref_translator"), name.trim());
+  } catch {}
+}
+
+export function getAutoplayNext(): boolean {
+  try {
+    const v = localStorage.getItem(mobileStorageKey("autoplay_next"));
+    return v === null ? true : v === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function setAutoplayNext(enabled: boolean): void {
+  try {
+    localStorage.setItem(mobileStorageKey("autoplay_next"), String(enabled));
+  } catch {}
+}
+
+export function getSeekStepSec(): MobileSeekStep {
+  try {
+    const n = Number(localStorage.getItem(mobileStorageKey("seek_step")));
+    if (n === 5 || n === 10 || n === 15 || n === 30) return n;
+  } catch {}
+  return 10;
+}
+
+export function setSeekStepSec(sec: MobileSeekStep): void {
+  try {
+    localStorage.setItem(mobileStorageKey("seek_step"), String(sec));
+  } catch {}
+}
+
+export function getGesturesEnabled(): boolean {
+  try {
+    const v = localStorage.getItem(mobileStorageKey("gestures_enabled"));
+    return v === null ? true : v === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function setGesturesEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(mobileStorageKey("gestures_enabled"), String(enabled));
+  } catch {}
+}
+
+export function getAudioBoost(): MobileAudioBoost {
+  try {
+    const n = Number(localStorage.getItem(mobileStorageKey("audio_boost")));
+    if (n === 100 || n === 150 || n === 200) return n;
+  } catch {}
+  return 100;
+}
+
+export function setAudioBoost(percent: MobileAudioBoost): void {
+  try {
+    localStorage.setItem(mobileStorageKey("audio_boost"), String(percent));
+    mobilePlatform.player.setAudioBoost(percent);
+  } catch {}
+}
+
+export function getDohEnabled(): boolean {
+  try {
+    const v = localStorage.getItem(mobileStorageKey("doh_enabled"));
+    return v === null ? true : v === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function setDohEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(mobileStorageKey("doh_enabled"), String(enabled));
+    mobilePlatform.app.setNetworkConfig(enabled, getProxyUrl());
+  } catch {}
+}
+
+export function getProxyUrl(): string {
+  try {
+    return localStorage.getItem(mobileStorageKey("proxy_url")) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setProxyUrl(url: string): void {
+  try {
+    const clean = url.trim();
+    localStorage.setItem(mobileStorageKey("proxy_url"), clean);
+    mobilePlatform.app.setNetworkConfig(getDohEnabled(), clean);
+  } catch {}
+}
+
+export function getLabsConfig(): MobileLabsConfig {
+  try {
+    const raw = localStorage.getItem(mobileStorageKey("labs_config"));
+    if (raw) {
+      return { ...DEFAULT_LABS_CONFIG, ...(JSON.parse(raw) as Partial<MobileLabsConfig>) };
+    }
+  } catch {}
+  return { ...DEFAULT_LABS_CONFIG };
+}
+
+export function setLabsConfig(cfg: MobileLabsConfig): void {
+  try {
+    localStorage.setItem(mobileStorageKey("labs_config"), JSON.stringify(cfg));
+    mobilePlatform.player.setVideoEffects(JSON.stringify(cfg));
+  } catch {}
+}
+
 export function initMobileTheme(): void {
   if (typeof window === "undefined") return;
   setMobileAccent(getMobileAccent());
   setMobileBgTheme(getMobileBgTheme());
+  setOledCare(getOledCare());
+  mobilePlatform.app.setNetworkConfig(getDohEnabled(), getProxyUrl());
+  mobilePlatform.player.setVideoEffects(JSON.stringify(getLabsConfig()));
 }
 
 export function useIsTablet(): boolean {
-  const [tablet, setTablet] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 768 : false
-  );
+  const check = () =>
+    typeof window !== "undefined"
+      ? Math.min(window.innerWidth, window.innerHeight) >= 600
+      : false;
+  const [tablet, setTablet] = useState(check);
   useEffect(() => {
-    const onResize = () => setTablet(window.innerWidth >= 768);
+    const onResize = () => setTablet(check());
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, Search, Settings } from "lucide-react";
 import type {
   Bookmark,
@@ -21,6 +21,7 @@ import {
   MobileSearchView,
   MobileSettingsModal,
   MobileSwimlane,
+  mobilePlatform,
   useIsTablet,
   useOfflineDownloads,
   type MobileDownloadRecord,
@@ -70,6 +71,9 @@ export default function App() {
   const [selectedMedia, setSelectedMedia] = useState<MediaCard | null>(null);
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exitToast, setExitToast] = useState(false);
+  const lastBackAtRef = useRef(0);
+  const fetchedBackdropsRef = useRef<Set<string>>(new Set());
 
   const downloads = useOfflineDownloads();
   const activeDownloadsCount = downloads.filter(
@@ -102,14 +106,14 @@ export default function App() {
     [watchingItems, homeItems]
   );
 
-  // Fetch backdrops lazily for hero items
+  // Fetch backdrops lazily for hero items without cancelling in-flight requests
   useEffect(() => {
     const hero = heroItems.slice(0, 6);
     if (hero.length === 0) return;
-    let cancelled = false;
     hero.forEach((item) => {
       const key = item.id || item.url;
-      if (backdrops[key] !== undefined) return;
+      if (fetchedBackdropsRef.current.has(key)) return;
+      fetchedBackdropsRef.current.add(key);
       const year = item.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
       const explicitOrig = (item as MediaCard & { orig_title?: string }).orig_title;
       const origTitle =
@@ -128,20 +132,36 @@ export default function App() {
       mobileApi
         .getBackdrop(item.title, origTitle, year, mediaType)
         .then((url) => {
-          if (!cancelled) {
-            setBackdrops((prev) => ({ ...prev, [key]: url || null }));
-          }
+          setBackdrops((prev) => ({ ...prev, [key]: url || null }));
         })
         .catch(() => {
-          if (!cancelled) {
-            setBackdrops((prev) => ({ ...prev, [key]: null }));
-          }
+          setBackdrops((prev) => ({ ...prev, [key]: null }));
         });
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [heroItems, backdrops]);
+  }, [heroItems]);
+
+  // Android Back stack: Settings -> Details/Player (handled locally) -> Home -> double-Back to exit
+  useEffect(() => {
+    if (selectedMedia || playback) return;
+    return mobilePlatform.onBack(() => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (activeTab !== "home") {
+        setActiveTab("home");
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackAtRef.current < 2000) {
+        mobilePlatform.app.exit();
+      } else {
+        lastBackAtRef.current = now;
+        setExitToast(true);
+        window.setTimeout(() => setExitToast(false), 2000);
+      }
+    });
+  }, [selectedMedia, playback, settingsOpen, activeTab]);
 
   const loadCategory = useCallback(async () => {
     setLoadingCat(true);
@@ -620,6 +640,12 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
+
+      {exitToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-zinc-900/95 border border-white/15 text-xs font-semibold text-white shadow-xl pointer-events-none">
+          Натисніть «Назад» ще раз для виходу
+        </div>
+      )}
     </div>
   );
 }

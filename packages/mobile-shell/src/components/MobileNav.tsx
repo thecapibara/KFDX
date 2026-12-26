@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Bookmark, Download, Home, LayoutGrid, Search, Settings } from "lucide-react";
 import { getMobileShellConfig } from "../config";
 import { BrandMark } from "./BrandMark";
@@ -29,10 +29,22 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   isTablet,
 }) => {
   const { brandShort } = getMobileShellConfig();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.visualViewport) return;
+    const baseHeight = window.innerHeight;
+    const onResize = () => {
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      setKeyboardOpen(baseHeight - vh > 150);
+    };
+    window.visualViewport.addEventListener("resize", onResize);
+    return () => window.visualViewport?.removeEventListener("resize", onResize);
+  }, []);
 
   if (isTablet) {
     return (
-      <aside className="w-[72px] shrink-0 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)] flex flex-col items-center justify-between py-5 safe-top safe-bottom select-none z-30">
+      <aside className="sticky top-0 h-screen w-[72px] shrink-0 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)] flex flex-col items-center justify-between py-5 safe-top safe-bottom select-none z-30">
         <div className="flex flex-col items-center gap-5 w-full">
           <button
             type="button"
@@ -81,6 +93,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
       </aside>
     );
   }
+
+  if (keyboardOpen) return null;
 
   return (
     <nav className="fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-surface)]/95 border-t border-[var(--border-subtle)] safe-bottom select-none">

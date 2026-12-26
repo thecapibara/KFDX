@@ -1,4 +1,5 @@
 import type { HttpAdapter, HttpRequest, HttpResponse } from "@kfdx/tv-core";
+import { getMobileShellConfig } from "../config";
 
 export interface MobilePlayerState {
   playing: boolean;
@@ -8,6 +9,18 @@ export interface MobilePlayerState {
   bufferedSec: number;
   error?: string;
   ended?: boolean;
+}
+
+export interface MobilePlayerTracks {
+  heights: number[];
+  selectedHeight: number;
+  activeHeight: number;
+}
+
+export interface MobileOtaProgress {
+  status: "downloading" | "installing" | "error";
+  progress: number;
+  error?: string;
 }
 
 export interface MobileDownloadRecord {
@@ -38,6 +51,8 @@ export interface StorageInfo {
 
 interface NativeMobileBridge {
   httpRequest(payloadJson: string): string;
+  httpRequestAsync?(requestId: string, payloadJson: string): void;
+  setNetworkConfig?(dohEnabled: boolean, proxyUrl: string): void;
   notifyAppReady(): void;
   play(url: string, referer: string, startSec: number, subtitleUrl: string): void;
   pause(): void;
@@ -45,6 +60,10 @@ interface NativeMobileBridge {
   seek(sec: number): void;
   setSpeed(speed: number): void;
   setAspect(mode: string): void;
+  setVideoQuality?(maxHeight: number): void;
+  setSubtitle?(url: string): void;
+  setAudioBoost?(percent: number): void;
+  setVideoEffects?(configJson: string): void;
   stop(): void;
   enterPip(): void;
   setBrightness(value: number): void;
@@ -54,14 +73,19 @@ interface NativeMobileBridge {
   pauseDownload(id: string): void;
   resumeDownload(id: string): void;
   removeDownload(id: string): void;
+  clearDownloadCache?(): void;
   getDownloads(): string;
   setWifiOnlyDownloads(enabled: boolean): void;
   getStorageInfo(): string;
+  openUrl?(url: string): void;
+  exitApp?(): void;
+  installUpdateApk?(url: string): void;
 }
 
 declare global {
   interface Window {
     KFDXMobile?: NativeMobileBridge;
+    __kfdxMobileHttpCallback?: (requestId: string, responseJson: string) => void;
   }
 }
 
@@ -69,6 +93,45 @@ const getBridge = (): NativeMobileBridge | undefined =>
   typeof window !== "undefined" ? window.KFDXMobile : undefined;
 
 export const isNativeAndroidMobile = (): boolean => Boolean(getBridge());
+
+const pendingHttp = new Map<
+  string,
+  { resolve: (res: HttpResponse) => void; reject: (err: Error) => void; timer: number }
+>();
+let httpSeq = 0;
+
+function ensureHttpCallback(): void {
+  if (typeof window === "undefined" || window.__kfdxMobileHttpCallback) return;
+  window.__kfdxMobileHttpCallback = (requestId: string, responseJson: string) => {
+    const entry = pendingHttp.get(requestId);
+    if (!entry) return;
+    pendingHttp.delete(requestId);
+    window.clearTimeout(entry.timer);
+    try {
+      const parsed = JSON.parse(responseJson) as {
+        status: number;
+        ok: boolean;
+        url: string;
+        body: string;
+        dohBypass?: boolean;
+        error?: string;
+      };
+      if (parsed.error && parsed.status === 0) {
+        entry.reject(new Error(parsed.error));
+      } else {
+        entry.resolve({
+          status: parsed.status,
+          ok: parsed.ok,
+          finalUrl: parsed.url || "",
+          text: parsed.body || "",
+          dohBypass: Boolean(parsed.dohBypass),
+        });
+      }
+    } catch (err) {
+      entry.reject(err instanceof Error ? err : new Error("Invalid bridge JSON"));
+    }
+  };
+}
 
 const httpAdapter: HttpAdapter = {
   get supportsCustomHeaders(): boolean {
@@ -80,20 +143,41 @@ const httpAdapter: HttpAdapter = {
   async request(req: HttpRequest): Promise<HttpResponse> {
     const bridge = getBridge();
     if (bridge) {
-      const raw = bridge.httpRequest(
-        JSON.stringify({
-          url: req.url,
-          method: req.method || "GET",
-          headers: req.headers || {},
-          body: req.body || null,
-          timeoutMs: req.timeoutMs || 12000,
-        })
-      );
+      const timeoutMs = req.timeoutMs || 12000;
+      const payload = JSON.stringify({
+        url: req.url,
+        method: req.method || "GET",
+        headers: req.headers || {},
+        body: req.body || null,
+        timeoutMs,
+      });
+
+      if (bridge.httpRequestAsync) {
+        ensureHttpCallback();
+        const reqId = `m_${Date.now()}_${++httpSeq}`;
+        return new Promise<HttpResponse>((resolve, reject) => {
+          const timer = window.setTimeout(() => {
+            pendingHttp.delete(reqId);
+            reject(new Error(`Timeout (${Math.round(timeoutMs / 1000)}s)`));
+          }, timeoutMs + 1000);
+          pendingHttp.set(reqId, { resolve, reject, timer });
+          try {
+            bridge.httpRequestAsync!(reqId, payload);
+          } catch (err) {
+            pendingHttp.delete(reqId);
+            window.clearTimeout(timer);
+            reject(err instanceof Error ? err : new Error(String(err)));
+          }
+        });
+      }
+
+      const raw = bridge.httpRequest(payload);
       const parsed = JSON.parse(raw) as {
         status: number;
         ok: boolean;
         url: string;
         body: string;
+        dohBypass?: boolean;
         error?: string;
       };
       if (parsed.error && parsed.status === 0) {
@@ -104,12 +188,13 @@ const httpAdapter: HttpAdapter = {
         ok: parsed.ok,
         finalUrl: parsed.url || req.url,
         text: parsed.body || "",
-        dohBypass: true,
+        dohBypass: Boolean(parsed.dohBypass),
       };
     }
 
     // Browser dev fallback through Vite proxy
-    const targetUrl = `/__udx_proxy?url=${encodeURIComponent(req.url)}`;
+    const proxyPath = getMobileShellConfig().devProxyPath || "/__kfdx_proxy";
+    const targetUrl = `${proxyPath}?url=${encodeURIComponent(req.url)}`;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), req.timeoutMs || 12000);
     try {
@@ -141,6 +226,43 @@ export const mobilePlatform = {
     } catch {}
   },
 
+  app: {
+    exit(): void {
+      try {
+        getBridge()?.exitApp?.();
+      } catch {}
+    },
+    openUrl(url: string): void {
+      const bridge = getBridge();
+      if (bridge?.openUrl) {
+        bridge.openUrl(url);
+      } else if (typeof window !== "undefined") {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    },
+    installUpdateApk(url: string): void {
+      const bridge = getBridge();
+      if (bridge?.installUpdateApk) {
+        bridge.installUpdateApk(url);
+      } else {
+        this.openUrl(url);
+      }
+    },
+    onOtaProgress(handler: (p: MobileOtaProgress) => void): () => void {
+      const listener = (e: Event) => {
+        const detail = (e as CustomEvent<MobileOtaProgress>).detail;
+        if (detail) handler(detail);
+      };
+      window.addEventListener("kfdx-mobile-ota-progress", listener);
+      return () => window.removeEventListener("kfdx-mobile-ota-progress", listener);
+    },
+    setNetworkConfig(dohEnabled: boolean, proxyUrl: string): void {
+      try {
+        getBridge()?.setNetworkConfig?.(dohEnabled, proxyUrl);
+      } catch {}
+    },
+  },
+
   player: {
     play(url: string, referer = "", startSec = 0, subtitleUrl = ""): void {
       getBridge()?.play(url, referer, startSec, subtitleUrl);
@@ -159,6 +281,18 @@ export const mobilePlatform = {
     },
     setAspect(mode: "fit" | "fill" | "zoom"): void {
       getBridge()?.setAspect(mode);
+    },
+    setVideoQuality(maxHeight: number): void {
+      getBridge()?.setVideoQuality?.(maxHeight);
+    },
+    setSubtitle(url: string): void {
+      getBridge()?.setSubtitle?.(url);
+    },
+    setAudioBoost(percent: number): void {
+      getBridge()?.setAudioBoost?.(percent);
+    },
+    setVideoEffects(configJson: string): void {
+      getBridge()?.setVideoEffects?.(configJson);
     },
     stop(): void {
       getBridge()?.stop();
@@ -183,6 +317,14 @@ export const mobilePlatform = {
       window.addEventListener("kfdx-mobile-player-state", listener);
       return () => window.removeEventListener("kfdx-mobile-player-state", listener);
     },
+    onTracks(handler: (tracks: MobilePlayerTracks) => void): () => void {
+      const listener = (e: Event) => {
+        const detail = (e as CustomEvent<MobilePlayerTracks>).detail;
+        if (detail) handler(detail);
+      };
+      window.addEventListener("kfdx-mobile-player-tracks", listener);
+      return () => window.removeEventListener("kfdx-mobile-player-tracks", listener);
+    },
   },
 
   downloads: {
@@ -197,6 +339,9 @@ export const mobilePlatform = {
     },
     remove(id: string): void {
       getBridge()?.removeDownload(id);
+    },
+    clearCache(): void {
+      getBridge()?.clearDownloadCache?.();
     },
     getAll(): MobileDownloadRecord[] {
       const bridge = getBridge();

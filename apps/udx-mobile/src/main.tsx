@@ -1,32 +1,36 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
+import { render } from "preact";
 import { configureTvCoreHttp } from "@kfdx/tv-core";
 import {
+  MobileErrorBoundary,
   configureMobileShell,
   initMobileTheme,
   mobilePlatform,
 } from "@kfdx/mobile-shell";
+import pkg from "../package.json";
 import App from "./App";
 import "./index.css";
 
-configureTvCoreHttp(mobilePlatform.http);
 configureMobileShell({
   storagePrefix: "udx_mobile",
   brandShort: "UDX",
   brandTitle: "UDX.",
-  appVersion: "0.1.0",
+  appVersion: pkg.version,
+  devProxyPath: "/__kfdx_proxy",
+  githubRepo: "thecapibara/KFDX",
+  releaseTagPrefix: "udx-mobile-v",
+  author: "justgl",
 });
+
+configureTvCoreHttp(mobilePlatform.http);
 initMobileTheme();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
-
-// Release native Android SplashScreen after first React frame
-requestAnimationFrame(() => {
-  requestAnimationFrame(() => {
-    mobilePlatform.notifyAppReady();
-  });
-});
+const root = document.getElementById("root");
+if (root) {
+  render(
+    <MobileErrorBoundary>
+      <App />
+    </MobileErrorBoundary>,
+    root
+  );
+}
+mobilePlatform.notifyAppReady();
