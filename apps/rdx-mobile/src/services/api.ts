@@ -12,8 +12,67 @@ import {
   type StreamData,
   type WatchProgress,
 } from "@kfdx/tv-core";
-import { mobileStorageKey } from "@kfdx/mobile-shell";
+import { createMobileSyncController, mobileStorageKey } from "@kfdx/mobile-shell";
+import type { SyncSnapshot } from "@kfdx/sync-core";
 import { tizenRezka } from "@rdx-providers/tizenRezka";
+
+const syncTombstonesKey = () => mobileStorageKey("sync_tombstones");
+interface Tombstones {
+  deleted_bookmarks: Record<string, number>;
+  deleted_progress: Record<string, number>;
+}
+const getTombstones = (): Tombstones =>
+  readJson<Tombstones>(syncTombstonesKey(), { deleted_bookmarks: {}, deleted_progress: {} });
+const setTombstone = (kind: "bookmark" | "progress", mediaId: string, deleted: boolean): void => {
+  const t = getTombstones();
+  const map = kind === "bookmark" ? t.deleted_bookmarks : t.deleted_progress;
+  if (deleted) map[mediaId] = Math.floor(Date.now() / 1000);
+  else delete map[mediaId];
+  writeJson(syncTombstonesKey(), t);
+};
+
+let onSyncDataMerged: (() => void) | null = null;
+export function setOnSyncDataMerged(fn: (() => void) | null): void {
+  onSyncDataMerged = fn;
+}
+
+export const syncController = createMobileSyncController("rdx", {
+  readLocal: (): SyncSnapshot => {
+    const epsList = readJson<EpisodeProgress[]>(episodeProgressKey(), []);
+    const episodes: SyncSnapshot["episodes"] = {};
+    for (const ep of epsList) {
+      if (!ep || !ep.media_id) continue;
+      if (!episodes[ep.media_id]) episodes[ep.media_id] = [];
+      episodes[ep.media_id].push(ep);
+    }
+    const tombstones = getTombstones();
+    return {
+      v: 1,
+      updated_at: Math.floor(Date.now() / 1000),
+      bookmarks: readJson<Bookmark[]>(bookmarksKey(), []),
+      progress: readJson<WatchProgress[]>(progressKey(), []),
+      episodes,
+      deleted_bookmarks: tombstones.deleted_bookmarks,
+      deleted_progress: tombstones.deleted_progress,
+    };
+  },
+  writeLocal: (merged: SyncSnapshot): void => {
+    writeJson(bookmarksKey(), merged.bookmarks);
+    writeJson(progressKey(), merged.progress);
+    const flatEps: EpisodeProgress[] = [];
+    for (const mediaId of Object.keys(merged.episodes || {})) {
+      for (const ep of merged.episodes[mediaId] || []) {
+        flatEps.push(ep);
+      }
+    }
+    writeJson(episodeProgressKey(), flatEps.slice(0, 500));
+    writeJson(syncTombstonesKey(), {
+      deleted_bookmarks: merged.deleted_bookmarks || {},
+      deleted_progress: merged.deleted_progress || {},
+    });
+    if (onSyncDataMerged) onSyncDataMerged();
+  },
+});
 
 export const PRESET_MIRRORS = [
   "https://rezka-tv.org",
@@ -182,6 +241,7 @@ export const mobileApi = {
   getWatchProgress: (): WatchProgress[] => readJson<WatchProgress[]>(progressKey(), []),
 
   saveWatchProgress: (item: WatchProgress): void => {
+    setTombstone("progress", item.media_id, false);
     const prev = readJson<WatchProgress[]>(progressKey(), []).filter(
       (p) => p.media_id !== item.media_id
     );
@@ -197,19 +257,32 @@ export const mobileApi = {
         updated_at: item.updated_at,
       });
     }
+    syncController.schedulePush();
   },
 
   deleteWatchProgress: (mediaId: string): WatchProgress[] => {
+    setTombstone("progress", mediaId, true);
     const next = readJson<WatchProgress[]>(progressKey(), []).filter(
       (p) => p.media_id !== mediaId
     );
     writeJson(progressKey(), next);
+    writeJson(
+      episodeProgressKey(),
+      readJson<EpisodeProgress[]>(episodeProgressKey(), []).filter((e) => e.media_id !== mediaId)
+    );
+    syncController.schedulePush();
     return next;
   },
 
   clearWatchProgress: (): void => {
+    const prev = readJson<WatchProgress[]>(progressKey(), []);
+    const t = getTombstones();
+    const now = Math.floor(Date.now() / 1000);
+    for (const p of prev) t.deleted_progress[p.media_id] = now;
+    writeJson(syncTombstonesKey(), t);
     writeJson(progressKey(), []);
     writeJson(episodeProgressKey(), []);
+    syncController.schedulePush();
   },
 
   getEpisodeProgress: (mediaId: string): EpisodeProgress[] =>
@@ -225,58 +298,35 @@ export const mobileApi = {
   getBookmarks: (): Bookmark[] => readJson<Bookmark[]>(bookmarksKey(), []),
 
   setBookmarkCategory: (bookmark: Bookmark, category: string | null): Bookmark[] => {
+    setTombstone("bookmark", bookmark.media_id, !category);
     const prev = readJson<Bookmark[]>(bookmarksKey(), []).filter(
       (b) => b.media_id !== bookmark.media_id
     );
     const next = category
-      ? [{ ...bookmark, category, awaiting_release: category === "awaiting_release" }, ...prev]
+      ? [
+          {
+            ...bookmark,
+            category,
+            awaiting_release: category === "awaiting_release",
+            added_at: Math.floor(Date.now() / 1000),
+          },
+          ...prev,
+        ]
       : prev;
     writeJson(bookmarksKey(), next);
+    syncController.schedulePush();
     return next;
   },
 
   toggleBookmark: (bookmark: Bookmark): Bookmark[] => {
     const prev = readJson<Bookmark[]>(bookmarksKey(), []);
     const exists = prev.some((b) => b.media_id === bookmark.media_id);
+    setTombstone("bookmark", bookmark.media_id, exists);
     const next = exists
       ? prev.filter((b) => b.media_id !== bookmark.media_id)
-      : [bookmark, ...prev];
+      : [{ ...bookmark, added_at: Math.floor(Date.now() / 1000) }, ...prev];
     writeJson(bookmarksKey(), next);
+    syncController.schedulePush();
     return next;
-  },
-
-  exportUserDataJson: (): string =>
-    JSON.stringify(
-      {
-        app: "rdx-mobile",
-        exportedAt: new Date().toISOString(),
-        activeMirror: mobileApi.getActiveMirror(),
-        customMirrors: mobileApi.getCustomMirrors(),
-        bookmarks: readJson<Bookmark[]>(bookmarksKey(), []),
-        watchProgress: readJson<WatchProgress[]>(progressKey(), []),
-        episodeProgress: readJson<EpisodeProgress[]>(episodeProgressKey(), []),
-      },
-      null,
-      2
-    ),
-
-  importUserDataJson: (raw: string): boolean => {
-    try {
-      const parsed = JSON.parse(raw) as {
-        bookmarks?: Bookmark[];
-        watchProgress?: WatchProgress[];
-        episodeProgress?: EpisodeProgress[];
-        customMirrors?: string[];
-      };
-      if (Array.isArray(parsed.bookmarks)) writeJson(bookmarksKey(), parsed.bookmarks);
-      if (Array.isArray(parsed.watchProgress)) writeJson(progressKey(), parsed.watchProgress);
-      if (Array.isArray(parsed.episodeProgress))
-        writeJson(episodeProgressKey(), parsed.episodeProgress);
-      if (Array.isArray(parsed.customMirrors))
-        writeJson(customMirrorsKey(), parsed.customMirrors);
-      return true;
-    } catch {
-      return false;
-    }
   },
 };

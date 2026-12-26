@@ -14,11 +14,12 @@ import {
   Shield,
   Sparkles,
   Trash2,
-  Upload,
   Wifi,
   X,
 } from "lucide-react";
 import type { SourceStatus } from "@kfdx/tv-core";
+import type { SyncEngine } from "@kfdx/sync-core";
+import { MobileSyncSection } from "./MobileSyncSection";
 import { getMobileShellConfig, mobileStorageKey } from "../config";
 import {
   MOBILE_ACCENTS,
@@ -66,8 +67,7 @@ interface MobileSettingsModalProps {
   onClose: () => void;
   onCheckSources?: () => Promise<SourceStatus[]>;
   onClearHistory?: () => void;
-  onExportBackup?: () => string;
-  onImportBackup?: (json: string) => boolean;
+  syncController?: SyncEngine;
   extraSections?: React.ReactNode;
 }
 
@@ -102,8 +102,7 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
   onClose,
   onCheckSources,
   onClearHistory,
-  onExportBackup,
-  onImportBackup,
+  syncController,
   extraSections,
 }) => {
   const cfg = getMobileShellConfig();
@@ -641,6 +640,10 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
 
           {tab === "data" && (
             <div className="space-y-2.5">
+              {syncController && (
+                <MobileSyncSection syncController={syncController} onFlash={flash} />
+              )}
+
               {onClearHistory && (
                 <ActionRow
                   icon={<Trash2 className="w-4 h-4 text-rose-400" />}
@@ -674,45 +677,6 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
                   flash("Офлайн-кеш очищено");
                 }}
               />
-
-              {onExportBackup && (
-                <ActionRow
-                  icon={<Download className="w-4 h-4 text-emerald-400" />}
-                  title="Експорт резервної копії (JSON)"
-                  subtitle="Скопіювати закладки та прогрес у буфер обміну"
-                  onClick={() => {
-                    const data = onExportBackup();
-                    if (navigator.clipboard?.writeText) {
-                      navigator.clipboard.writeText(data).then(
-                        () => flash("Копію скопійовано в буфер обміну"),
-                        () => flash("Помилка доступу до буфера")
-                      );
-                    } else {
-                      flash("Буфер обміну недоступний");
-                    }
-                  }}
-                />
-              )}
-
-              {onImportBackup && (
-                <ActionRow
-                  icon={<Upload className="w-4 h-4 text-sky-400" />}
-                  title="Імпорт резервної копії (JSON)"
-                  subtitle="Відновити дані з JSON у буфері обміну"
-                  onClick={async () => {
-                    try {
-                      const raw = await navigator.clipboard.readText();
-                      if (raw && onImportBackup(raw)) {
-                        flash("Дані успішно відновлено");
-                      } else {
-                        flash("Невірний формат JSON");
-                      }
-                    } catch {
-                      flash("Не вдалося прочитати буфер");
-                    }
-                  }}
-                />
-              )}
             </div>
           )}
 

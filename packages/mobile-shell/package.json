@@ -11,8 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kfdx/sync-core": "*",
     "@kfdx/tv-core": "*",
     "hls.js": "^1.5.20",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.16.0",
     "preact": "^11.2.0"
   },

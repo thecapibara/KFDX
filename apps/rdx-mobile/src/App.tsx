@@ -30,7 +30,7 @@ import {
   type MobileDownloadRecord,
   type MobileTab,
 } from "@kfdx/mobile-shell";
-import { mobileApi } from "./services/api";
+import { mobileApi, setOnSyncDataMerged, syncController } from "./services/api";
 import { RdxMirrorsSection } from "./components/RdxMirrorsSection";
 
 const CATEGORIES: { id: string; label: string }[] = [
@@ -112,6 +112,24 @@ export default function App() {
 
   const [progress, setProgress] = useState<WatchProgress[]>(() => mobileApi.getWatchProgress());
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => mobileApi.getBookmarks());
+
+  useEffect(() => {
+    setOnSyncDataMerged(() => {
+      setProgress(mobileApi.getWatchProgress());
+      setBookmarks(mobileApi.getBookmarks());
+    });
+    syncController.syncNow().catch(() => {});
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        syncController.syncNow().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      setOnSyncDataMerged(null);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
   const [selectedMedia, setSelectedMedia] = useState<MediaCard | null>(null);
   const [autoOpenDownload, setAutoOpenDownload] = useState(false);
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
@@ -1006,15 +1024,7 @@ export default function App() {
           mobileApi.clearWatchProgress();
           setProgress([]);
         }}
-        onExportBackup={mobileApi.exportUserDataJson}
-        onImportBackup={(raw) => {
-          const ok = mobileApi.importUserDataJson(raw);
-          if (ok) {
-            setProgress(mobileApi.getWatchProgress());
-            setBookmarks(mobileApi.getBookmarks());
-          }
-          return ok;
-        }}
+        syncController={syncController}
         extraSections={
           <RdxMirrorsSection
             activeMirror={activeMirror}

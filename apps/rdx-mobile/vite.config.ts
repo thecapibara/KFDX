@@ -4,6 +4,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { createKfdxSyncDevMiddleware } from "../../packages/sync-worker/dev-middleware.mjs";
 
 const resolveAlias = (p: string) => path.resolve(__dirname, p);
 
@@ -169,6 +170,7 @@ function rdxMobileDevProxyPlugin(): Plugin {
     name: "rdx-mobile-dev-proxy",
     apply: "serve",
     configureServer(server) {
+      server.middlewares.use("/__kfdx_sync", createKfdxSyncDevMiddleware());
       server.middlewares.use("/__kfdx_proxy", (req, res) => {
         const parsed = new URL(req.url || "/", "http://localhost");
         const targetUrl = parsed.searchParams.get("url");

@@ -25,6 +25,8 @@ import android.util.Rational
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -32,6 +34,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -101,6 +104,17 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private var pendingEffectsJson = ""
     private var selectedMaxHeight = 0
     private var lastSafeCss = ""
+    private var pendingCameraPermissionRequest: PermissionRequest? = null
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val req = pendingCameraPermissionRequest
+        pendingCameraPermissionRequest = null
+        if (req != null) {
+            if (granted) req.grant(req.resources) else req.deny()
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newFixedThreadPool(4)
@@ -195,6 +209,27 @@ open class KfdxMobileActivity : AppCompatActivity() {
                     super.onPageFinished(view, url)
                     if (lastSafeCss.isNotEmpty()) {
                         view?.evaluateJavascript(lastSafeCss, null)
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    mainHandler.post {
+                        if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                            if (ContextCompat.checkSelfPermission(
+                                    this@KfdxMobileActivity,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                request.grant(request.resources)
+                            } else {
+                                pendingCameraPermissionRequest?.deny()
+                                pendingCameraPermissionRequest = request
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        } else {
+                            request.deny()
+                        }
                     }
                 }
             }
@@ -588,6 +623,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingCameraPermissionRequest?.deny()
+        pendingCameraPermissionRequest = null
         mainHandler.removeCallbacks(stateEmitter)
         try {
             unregisterReceiver(pipReceiver)

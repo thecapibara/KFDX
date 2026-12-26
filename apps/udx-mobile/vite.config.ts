@@ -4,6 +4,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { createKfdxSyncDevMiddleware } from "../../packages/sync-worker/dev-middleware.mjs";
 
 const resolveAlias = (p: string) => path.resolve(__dirname, p);
 
@@ -213,6 +214,7 @@ function udxMobileDevProxyPlugin(): Plugin {
       };
       server.middlewares.use("/__kfdx_proxy", handleProxy);
       server.middlewares.use("/__udx_proxy", handleProxy);
+      server.middlewares.use("/__kfdx_sync", createKfdxSyncDevMiddleware());
     },
   };
 }
