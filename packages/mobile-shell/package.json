@@ -12,13 +12,13 @@
   },
   "dependencies": {
     "@kfdx/tv-core": "*",
-    "hls.js": "^1.5.20",
-    "lucide-react": "^1.16.0",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^1.96.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {
-    "@types/react": "^19.0.10",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.4",
-    "typescript": "^5.7.3"
+    "typescript": "^7.1.2"
   }
 }
