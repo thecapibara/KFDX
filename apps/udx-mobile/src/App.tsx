@@ -721,6 +721,20 @@ export default function App() {
       <MobileSettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onCheckSources={mobileApi.checkSourcesHealth}
+        onClearHistory={() => {
+          mobileApi.clearWatchProgress();
+          setProgress([]);
+        }}
+        onExportBackup={mobileApi.exportUserDataJson}
+        onImportBackup={(raw) => {
+          const ok = mobileApi.importUserDataJson(raw);
+          if (ok) {
+            setProgress(mobileApi.getWatchProgress());
+            setBookmarks(mobileApi.getBookmarks());
+          }
+          return ok;
+        }}
       />
 
       {exitToast && (
