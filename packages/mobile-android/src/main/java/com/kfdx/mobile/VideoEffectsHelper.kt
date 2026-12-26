@@ -1,4 +1,4 @@
-package com.udx.app
+package com.kfdx.mobile
 
 import android.graphics.Color
 import androidx.annotation.OptIn

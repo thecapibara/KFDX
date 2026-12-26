@@ -1,4 +1,4 @@
-package com.udx.app
+package com.kfdx.mobile
 
 import android.app.Notification
 import android.content.Context
@@ -33,14 +33,14 @@ class OfflineDownloadService : DownloadService(
     FOREGROUND_NOTIFICATION_ID,
     DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
     CHANNEL_ID,
-    R.string.download_channel_name,
-    R.string.download_channel_desc
+    R.string.kfdx_download_channel_name,
+    R.string.kfdx_download_channel_desc
 ) {
     companion object {
-        const val CHANNEL_ID = "udx_offline_downloads"
+        const val CHANNEL_ID = "kfdx_offline_downloads"
         const val FOREGROUND_NOTIFICATION_ID = 4201
         private const val JOB_ID = 4202
-        private const val PREFS_NAME = "udx_offline_meta"
+        private const val PREFS_NAME = "kfdx_offline_meta"
         private const val KEY_ITEMS = "items_json"
         private const val KEY_WIFI_ONLY = "wifi_only"
 
@@ -114,7 +114,7 @@ class OfflineDownloadService : DownloadService(
 
         private fun getPersistedWifiOnly(context: Context): Boolean {
             return try {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                context.getSharedPreferences("${context.packageName}.offline_meta", Context.MODE_PRIVATE)
                     .getBoolean(KEY_WIFI_ONLY, true)
             } catch (_: Exception) {
                 true
@@ -172,7 +172,7 @@ class OfflineDownloadService : DownloadService(
         private fun loadMeta(context: Context) {
             if (metaMap.isNotEmpty()) return
             try {
-                val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = context.getSharedPreferences("${context.packageName}.offline_meta", Context.MODE_PRIVATE)
                     .getString(KEY_ITEMS, "[]") ?: "[]"
                 val arr = JSONArray(raw)
                 for (i in 0 until arr.length()) {
@@ -194,7 +194,7 @@ class OfflineDownloadService : DownloadService(
             try {
                 val arr = JSONArray()
                 for (obj in metaMap.values) arr.put(obj)
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                context.getSharedPreferences("${context.packageName}.offline_meta", Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_ITEMS, arr.toString())
                     .apply()
@@ -244,7 +244,7 @@ class OfflineDownloadService : DownloadService(
 
         fun setWifiOnly(context: Context, okHttpClient: OkHttpClient, wifiOnly: Boolean) {
             try {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                context.getSharedPreferences("${context.packageName}.offline_meta", Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_WIFI_ONLY, wifiOnly)
                     .apply()

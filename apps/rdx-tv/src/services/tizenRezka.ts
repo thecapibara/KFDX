@@ -9,6 +9,7 @@ import {
   cleanTag,
   fetchTmdbRecommendationCandidates,
   getTmdbBackdrop,
+  getTvCoreHttp,
   isAnubisHtml,
   isCloudflareChallenge,
   resolveUrl,
@@ -25,7 +26,6 @@ import {
   type SubtitleTrack,
   type Translator,
 } from "@kfdx/tv-core";
-import { platform } from "@kfdx/tv-shell";
 
 const GENRE_PATH_MAP: Record<string, string> = {
   "Бойовики": "action",
@@ -191,15 +191,17 @@ function originReferer(targetUrl: string): string {
 }
 
 async function fetchHtml(url: string): Promise<{ text: string; dohBypass?: boolean }> {
+  const http = getTvCoreHttp();
   for (let attempt = 0; attempt < 2; attempt++) {
     const headers: Record<string, string> = {
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     };
-    if (platform.http.supportsCustomHeaders) {
-      const ref = originReferer(url);
-      if (ref) headers.Referer = ref;
+    const ref = originReferer(url);
+    if (ref) {
+      if (http.supportsCustomHeaders) headers.Referer = ref;
+      else headers["X-RDX-Referer"] = ref;
     }
-    const res = await platform.http.request({
+    const res = await http.request({
       url,
       method: "GET",
       headers,
@@ -221,16 +223,18 @@ async function fetchHtml(url: string): Promise<{ text: string; dohBypass?: boole
 }
 
 async function postForm(url: string, body: string): Promise<string> {
+  const http = getTvCoreHttp();
   for (let attempt = 0; attempt < 2; attempt++) {
     const headers: Record<string, string> = {
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
       "X-Requested-With": "XMLHttpRequest",
     };
-    if (platform.http.supportsCustomHeaders) {
-      const ref = originReferer(url);
-      if (ref) headers.Referer = ref;
+    const ref = originReferer(url);
+    if (ref) {
+      if (http.supportsCustomHeaders) headers.Referer = ref;
+      else headers["X-RDX-Referer"] = ref;
     }
-    const res = await platform.http.request({
+    const res = await http.request({
       url,
       method: "POST",
       headers,
@@ -267,7 +271,7 @@ export const tizenRezka = {
       const { text: html, dohBypass } = await fetchHtml(clean);
       const latency_ms = Math.round(performance.now() - start);
       const hasCatalog = html.includes("b-content__inline_item");
-      const usedDoh = Boolean(dohBypass || platform.http.supportsDoh);
+      const usedDoh = Boolean(dohBypass || getTvCoreHttp().supportsDoh);
       return {
         mirror_url: clean,
         online: true,
@@ -288,7 +292,7 @@ export const tizenRezka = {
         online: false,
         latency_ms,
         status_message: formatMirrorError(err),
-        doh_bypass: platform.http.supportsDoh,
+        doh_bypass: getTvCoreHttp().supportsDoh,
         catalog_available: false,
         stream_available: false,
       };
@@ -414,18 +418,17 @@ export const tizenRezka = {
 
     const translators: Translator[] = Array.from(
       doc.querySelectorAll("#translators-list .b-translator__item")
-    )
-      .filter((el) => !el.classList.contains("b-prem_translator"))
-      .map((el) => {
-        const name = el.getAttribute("title") || el.textContent?.trim() || "Озвучка";
-        const flag = el.querySelector("img")?.getAttribute("alt") || "";
-        return {
-          id: el.getAttribute("data-translator_id") || "0",
-          name,
-          language: flag || (/укр/i.test(name) ? "Українська" : ""),
-          is_active: el.classList.contains("active"),
-        };
-      });
+    ).map((el) => {
+      const name = el.getAttribute("title") || el.textContent?.trim() || "Озвучка";
+      const flag = el.querySelector("img")?.getAttribute("alt") || "";
+      return {
+        id: el.getAttribute("data-translator_id") || "0",
+        name,
+        language: flag || (/укр/i.test(name) ? "Українська" : ""),
+        is_active: el.classList.contains("active"),
+        is_premium: el.classList.contains("b-prem_translator"),
+      };
+    });
 
     // Single-dub movie/series fallback: extract translator_id from sof.tv.initCDN*Events(id, translator_id, ...)
     if (translators.length === 0) {

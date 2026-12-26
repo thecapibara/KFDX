@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { configureTvApi, configureTvShell, initThemes } from "@kfdx/tv-shell";
+import { configureTvCoreHttp } from "@kfdx/tv-core";
+import { configureTvApi, configureTvShell, initThemes, platform } from "@kfdx/tv-shell";
 import App from "./App";
 import { api } from "./services/api";
 import "./index.css";
@@ -11,6 +12,7 @@ configureTvShell({
   brandTitle: "RDX-TV.",
   lunaServiceUri: "luna://com.rdx.tv.service",
 });
+configureTvCoreHttp(platform.http);
 configureTvApi(api);
 
 // Initialize theme variables and background mode

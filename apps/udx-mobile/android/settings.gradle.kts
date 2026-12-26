@@ -13,4 +13,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "UDX"
-include(":app")
+include(":app", ":kfdx-mobile")
+project(":kfdx-mobile").projectDir = file("../../../packages/mobile-android")

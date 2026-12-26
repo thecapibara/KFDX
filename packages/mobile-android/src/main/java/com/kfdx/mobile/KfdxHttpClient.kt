@@ -1,4 +1,4 @@
-package com.udx.app
+package com.kfdx.mobile
 
 import android.content.Context
 import okhttp3.Cookie
