@@ -152,18 +152,25 @@ export const mobileApi = {
   getMediaDetails: (url: string): Promise<MediaDetails> =>
     tizenRezka.getMediaDetails(mobileApi.getActiveMirror(), url),
 
-  getEpisodes: (mediaId: string, url: string, translatorId: string): Promise<EpisodesData> =>
-    tizenRezka.getEpisodes(mediaId, url, translatorId),
+  getEpisodes: (mediaId: string, _url: string, translatorId: string): Promise<EpisodesData> =>
+    tizenRezka.getEpisodes(mobileApi.getActiveMirror(), mediaId, translatorId),
 
   getStream: (
     mediaId: string,
-    url: string,
+    _url: string,
     isSeries: boolean,
     translatorId?: string,
     season = 1,
     episode = 1
   ): Promise<StreamData> =>
-    tizenRezka.getStream(mediaId, url, isSeries, translatorId, season, episode),
+    tizenRezka.getStream(
+      mobileApi.getActiveMirror(),
+      mediaId,
+      isSeries,
+      translatorId,
+      season,
+      episode
+    ),
 
   getBackdrop: (
     title: string,

@@ -35,6 +35,14 @@ function pickProvider(url: string): Provider {
   return providers.find((p) => p.matches(url)) ?? eneyida;
 }
 
+function pickProviderForTranslator(translatorId: string, refererUrl: string): Provider {
+  if (translatorId.startsWith("uafix:")) return uafix;
+  if (translatorId.startsWith("anitube:")) return anitube;
+  if (translatorId.startsWith("uaserials:")) return uaserials;
+  if (translatorId.startsWith("eneyida:")) return eneyida;
+  return pickProvider(refererUrl);
+}
+
 // Bounded LRU in-memory caches so long TV sessions stay within tight RAM budgets.
 const DETAILS_CACHE_MAX = 30;
 const ALT_URL_CACHE_MAX = 300;
@@ -404,7 +412,7 @@ export const sources = {
     let stream = result.streams[key];
     if (!stream) {
       const payload = result.lazy[key];
-      const provider = pickProvider(refererUrl);
+      const provider = pickProviderForTranslator(tid, refererUrl);
       if (payload && provider.resolveLazy) {
         stream = await provider.resolveLazy(payload, refererUrl);
         result.streams[key] = stream;
@@ -443,7 +451,7 @@ export const sources = {
         null;
 
       if (!stream) {
-        const provider = pickProvider(refererUrl);
+        const provider = pickProviderForTranslator(translatorId, refererUrl);
         if (provider.resolveLazy) {
           try {
             stream = await provider.resolveLazy(first.payload, refererUrl);

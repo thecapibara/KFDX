@@ -63,7 +63,7 @@ export const mobileApi = {
     sources.getMediaDetails(url, altUrls),
 
   getEpisodes: (mediaId: string, url: string, translatorId: string): Promise<EpisodesData> =>
-    sources.getEpisodes(mediaId, url, translatorId),
+    sources.getEpisodes(mediaId, translatorId, url),
 
   getStream: (
     mediaId: string,
