@@ -10,7 +10,11 @@
     "./ukrainize": "./src/ukrainize.ts",
     "./randomPicker": "./src/randomPicker.ts",
     "./videoShaders": "./src/videoShaders.ts",
-    "./episodeTracker": "./src/episodeTracker.ts"
+    "./episodeTracker": "./src/episodeTracker.ts",
+    "./desktopSync": "./src/desktopSync.ts"
+  },
+  "dependencies": {
+    "@kfdx/sync-core": "*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

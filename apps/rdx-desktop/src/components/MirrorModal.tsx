@@ -28,8 +28,11 @@ import {
   FlaskConical,
   Smartphone,
   Gamepad2,
+  Cloud,
   Copy,
 } from "lucide-react";
+import { desktopSync } from "../services/sync";
+import { SyncSettingsPanel } from "./SyncSettingsPanel";
 import type {
   AppSettings,
   DiscordRpcStatus,
@@ -89,7 +92,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
 }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [activeModalTab, setActiveModalTab] = useState<
-    "network" | "playback" | "appearance" | "labs" | "about"
+    "network" | "playback" | "appearance" | "labs" | "sync" | "about"
   >("network");
   const labsState = useLabsSettings();
   const activeLabsCount = countActiveLabsFeatures(labsState);
@@ -769,6 +772,33 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                 </div>
               </div>
               <span className="md:hidden text-xs font-bold">Labs</span>
+            </button>
+
+            {/* Tab: Sync */}
+            <button
+              onClick={() => setActiveModalTab("sync")}
+              className={cn(
+                "w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-all cursor-pointer flex-shrink-0",
+                activeModalTab === "sync"
+                  ? "bg-rose-600/15 text-white border-l-2 border-rose-500 shadow-inner font-bold"
+                  : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 font-medium"
+              )}
+            >
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-xl flex items-center justify-center transition-colors",
+                  activeModalTab === "sync"
+                    ? "bg-rose-500/20 text-rose-400"
+                    : "bg-white/5 text-zinc-400"
+                )}
+              >
+                <Cloud className="w-4 h-4" />
+              </div>
+              <div className="hidden md:block">
+                <div className="text-xs font-bold leading-tight">Синхронізація</div>
+                <div className="text-[10px] text-zinc-500 font-normal mt-0.5">QR, код, E2E</div>
+              </div>
+              <span className="md:hidden text-xs font-bold">Синк</span>
             </button>
 
             {/* Tab 5: About & Shortcuts */}
@@ -1933,6 +1963,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
             )}
 
             {/* ================= TAB 4: ABOUT & SHORTCUTS ================= */}
+            {activeModalTab === "sync" && <SyncSettingsPanel engine={desktopSync.engine} />}
+
             {activeModalTab === "about" && (
               <div className="space-y-6">
                 {/* Brand Banner Card */}

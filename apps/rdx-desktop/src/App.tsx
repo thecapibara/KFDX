@@ -12,6 +12,7 @@ import type {
   Translator,
 } from "./types";
 import { api } from "./services/api";
+import { desktopSync, setDesktopSyncMergedListener } from "./services/sync";
 import { TopBar, type NavTab } from "./components/TopBar";
 import { HeroBanner } from "./components/HeroBanner";
 import { Swimlane } from "./components/Swimlane";
@@ -438,6 +439,13 @@ export default function App() {
 
   useEffect(() => {
     refreshContinueWatching();
+    setDesktopSyncMergedListener(() => {
+      refreshContinueWatching();
+    });
+    desktopSync.engine.syncNow().catch(() => {});
+    return () => {
+      setDesktopSyncMergedListener(null);
+    };
   }, [refreshContinueWatching]);
 
   // Handle Tab Switch (resets page and category filters)

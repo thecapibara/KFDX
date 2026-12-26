@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { desktopSync } from "./sync";
 import type {
   AppSettings,
   Bookmark,
@@ -245,10 +246,15 @@ export const api = {
       });
     }
 
-    if (isTauri) return invoke<void>("save_watch_progress", { progress });
+    if (isTauri) {
+      await invoke<void>("save_watch_progress", { progress });
+      desktopSync.recordProgressSaved(progress.media_id);
+      return;
+    }
     const items = getStoredProgress().filter((p) => p.media_id !== progress.media_id);
     items.unshift(progress);
     saveStoredProgress(items.slice(0, 50));
+    desktopSync.recordProgressSaved(progress.media_id);
   },
 
   getWatchProgress: async (mediaId: string): Promise<WatchProgress | null> => {
@@ -265,9 +271,14 @@ export const api = {
     try {
       localStorage.removeItem(`udx_episode_progress_${mediaId}`);
     } catch {}
-    if (isTauri) return invoke<boolean>("delete_watch_progress", { mediaId });
+    if (isTauri) {
+      const ok = await invoke<boolean>("delete_watch_progress", { mediaId });
+      if (ok) desktopSync.recordProgressDeleted(mediaId);
+      return ok;
+    }
     const items = getStoredProgress().filter((p) => p.media_id !== mediaId);
     saveStoredProgress(items);
+    desktopSync.recordProgressDeleted(mediaId);
     return true;
   },
 
@@ -318,16 +329,22 @@ export const api = {
 
   // Bookmarks
   toggleBookmark: async (bookmark: Bookmark): Promise<boolean> => {
-    if (isTauri) return invoke<boolean>("toggle_bookmark", { bookmark });
+    if (isTauri) {
+      const added = await invoke<boolean>("toggle_bookmark", { bookmark });
+      desktopSync.recordBookmarkChange(bookmark.media_id, !added);
+      return added;
+    }
     const items = getStoredBookmarks();
     const index = items.findIndex((b) => b.media_id === bookmark.media_id);
     if (index >= 0) {
       items.splice(index, 1);
       saveStoredBookmarks(items);
+      desktopSync.recordBookmarkChange(bookmark.media_id, true);
       return false;
     } else {
-      items.unshift(bookmark);
+      items.unshift({ ...bookmark, added_at: Math.floor(Date.now() / 1000) });
       saveStoredBookmarks(items);
+      desktopSync.recordBookmarkChange(bookmark.media_id, false);
       return true;
     }
   },
