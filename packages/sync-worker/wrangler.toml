@@ -1,0 +1,9 @@
+name = "kfdx-sync"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+# Run: npx wrangler kv namespace create SYNC_KV
+# Then paste the returned id below and run: npx wrangler deploy
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
