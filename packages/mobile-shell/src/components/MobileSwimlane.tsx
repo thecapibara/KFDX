@@ -27,7 +27,7 @@ export const MobileSwimlane: React.FC<MobileSwimlaneProps> = ({
           </button>
         )}
       </div>
-      <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 md:px-7 pb-1 snap-x snap-mandatory">
+      <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 md:px-7 scroll-px-4 md:scroll-px-7 pb-1 snap-x snap-proximity">
         {children}
       </div>
     </section>
