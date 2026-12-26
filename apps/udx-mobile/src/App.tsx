@@ -76,6 +76,7 @@ export default function App() {
   const [progress, setProgress] = useState<WatchProgress[]>(() => mobileApi.getWatchProgress());
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => mobileApi.getBookmarks());
   const [selectedMedia, setSelectedMedia] = useState<MediaCard | null>(null);
+  const [autoOpenDownload, setAutoOpenDownload] = useState(false);
   const [playback, setPlayback] = useState<ActivePlayback | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exitToast, setExitToast] = useState(false);
@@ -611,12 +612,48 @@ export default function App() {
         <MobileDetailsView
           media={selectedMedia}
           initialBackdrop={backdrops[selectedMedia.id || selectedMedia.url] ?? null}
+          autoOpenDownload={autoOpenDownload}
           loadDetails={(c) => mobileApi.getMediaDetails(c.url, c.alt_urls)}
+          loadEpisodes={mobileApi.getEpisodes}
           loadStream={mobileApi.getStream}
+          savedProgress={progress.find((p) => p.media_id === selectedMedia.id) || null}
+          episodeProgress={mobileApi.getEpisodeProgress(selectedMedia.id)}
           isBookmarked={isSelectedBookmarked}
+          bookmarkCategory={
+            bookmarks.find((b) => b.media_id === selectedMedia.id)?.category || null
+          }
           onToggleBookmark={handleToggleBookmark}
-          onClose={() => setSelectedMedia(null)}
-          onPlay={(d, s, tr, se, ep) => handleStartPlayback(d, s, tr, se, ep, 0)}
+          onSetBookmark={(details, category) => {
+            const isSeries = details.seasons.length > 0 || details.episodes.length > 0;
+            const next = mobileApi.setBookmarkCategory(
+              {
+                media_id: details.id,
+                media_type: isSeries ? "series" : "film",
+                title: details.title,
+                poster_url: details.poster,
+                media_url: details.url,
+                year_info: details.year || null,
+                rating: details.imdb_rating || null,
+                category: category || "watching",
+                added_at: Math.floor(Date.now() / 1000),
+              },
+              category
+            );
+            setBookmarks(next);
+          }}
+          onSelectMedia={(card) => {
+            setAutoOpenDownload(false);
+            setSelectedMedia(card);
+          }}
+          searchRelated={mobileApi.searchMedia}
+          onClose={() => {
+            setAutoOpenDownload(false);
+            setSelectedMedia(null);
+          }}
+          onPlay={(d, s, tr, se, ep, resumeSec = 0) => {
+            setAutoOpenDownload(false);
+            handleStartPlayback(d, s, tr, se, ep, resumeSec);
+          }}
         />
       )}
 
