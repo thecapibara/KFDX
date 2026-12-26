@@ -1,6 +1,7 @@
 /**
- * KFDX Sync — Zero-knowledge Cloudflare Worker + KV backend.
+ * KFDX Sync — Zero-knowledge Cloudflare Worker + D1 (SQLite) backend.
  *
+ * Free tier: 5M reads/day & 100k writes/day.
  * Stores only E2E-encrypted sync blobs (ChaCha20 + HMAC-SHA256) keyed by
  * SHA-256 room IDs and short-lived one-time pairing envelopes.
  */
@@ -10,7 +11,6 @@ const ROOM_ID_RE = /^[a-f0-9]{64}$/i;
 const PAIR_ID_RE = /^[A-Z2-9]{6}$/;
 const MAX_SYNC_BYTES = 131072; // 128 KB
 const MAX_PAIR_BYTES = 4096; // 4 KB
-const ROOM_TTL_SEC = 31536000; // 365 days
 const PAIR_PENDING_TTL_SEC = 300; // 5 min
 const PAIR_READY_TTL_SEC = 180; // 3 min
 
@@ -40,6 +40,23 @@ function randomPairId() {
   return out;
 }
 
+function isValidEncryptedEnvelope(blobStr) {
+  if (typeof blobStr !== "string") return false;
+  try {
+    const env = JSON.parse(blobStr);
+    return Boolean(
+      env &&
+        env.v === 1 &&
+        env.alg === "chacha20-hmac-sha256" &&
+        typeof env.n === "string" &&
+        typeof env.c === "string" &&
+        typeof env.t === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -48,26 +65,27 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    const nowSec = Math.floor(Date.now() / 1000);
 
     if (request.method === "GET" && path === "/health") {
-      return json({ ok: true, service: "kfdx-sync", v: 1 });
+      return json({ ok: true, service: "kfdx-sync", v: 1, storage: "d1" });
     }
 
     // GET / PUT /sync/:roomId
     if (path.startsWith("/sync/")) {
-      const roomId = path.slice("/sync/".length);
+      const roomId = path.slice("/sync/".length).toLowerCase();
       if (!ROOM_ID_RE.test(roomId)) {
         return json({ error: "invalid_room_id" }, 400);
       }
-      const key = `room:${roomId.toLowerCase()}`;
 
       if (request.method === "GET") {
-        const raw = await env.SYNC_KV.get(key);
-        if (!raw) return json({ error: "not_found" }, 404);
-        return new Response(raw, {
-          status: 200,
-          headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS },
-        });
+        const row = await env.SYNC_DB.prepare(
+          "SELECT blob, rev, updated_at FROM sync_rooms WHERE room_id = ?1"
+        )
+          .bind(roomId)
+          .first();
+        if (!row) return json({ error: "not_found" }, 404);
+        return json({ blob: row.blob, rev: row.rev, updated_at: row.updated_at }, 200);
       }
 
       if (request.method === "PUT") {
@@ -81,24 +99,26 @@ export default {
         } catch {
           return json({ error: "invalid_json" }, 400);
         }
-        if (!parsed || typeof parsed.blob !== "string") {
-          return json({ error: "missing_blob" }, 400);
+        if (!parsed || !isValidEncryptedEnvelope(parsed.blob)) {
+          return json({ error: "invalid_blob" }, 400);
         }
 
-        let prevRev = 0;
-        const existingRaw = await env.SYNC_KV.get(key);
-        if (existingRaw) {
-          try {
-            const existing = JSON.parse(existingRaw);
-            if (typeof existing.rev === "number") prevRev = existing.rev;
-          } catch {}
-        }
+        const out = await env.SYNC_DB.prepare(
+          `INSERT INTO sync_rooms (room_id, blob, rev, updated_at)
+           VALUES (?1, ?2, 1, ?3)
+           ON CONFLICT(room_id) DO UPDATE SET
+             blob = excluded.blob,
+             rev = sync_rooms.rev + 1,
+             updated_at = excluded.updated_at
+           RETURNING rev, updated_at`
+        )
+          .bind(roomId, parsed.blob, nowSec)
+          .first();
 
-        const rev = prevRev + 1;
-        const updated_at = Math.floor(Date.now() / 1000);
-        const record = JSON.stringify({ blob: parsed.blob, rev, updated_at });
-        await env.SYNC_KV.put(key, record, { expirationTtl: ROOM_TTL_SEC });
-        return json({ ok: true, rev, updated_at }, 200);
+        return json(
+          { ok: true, rev: out ? out.rev : 1, updated_at: out ? out.updated_at : nowSec },
+          200
+        );
       }
 
       return json({ error: "method_not_allowed" }, 405);
@@ -106,18 +126,25 @@ export default {
 
     // POST /pair
     if (request.method === "POST" && path === "/pair") {
-      let pairId = randomPairId();
+      await env.SYNC_DB.prepare("DELETE FROM sync_pairs WHERE expires_at <= ?1")
+        .bind(nowSec)
+        .run();
+
+      const expiresAt = nowSec + PAIR_PENDING_TTL_SEC;
+      let pairId = "";
       for (let i = 0; i < 4; i++) {
-        const exists = await env.SYNC_KV.get(`pair:${pairId}`);
-        if (!exists) break;
-        pairId = randomPairId();
+        const cand = randomPairId();
+        try {
+          await env.SYNC_DB.prepare(
+            "INSERT INTO sync_pairs (pair_id, status, payload, expires_at) VALUES (?1, 'pending', NULL, ?2)"
+          )
+            .bind(cand, expiresAt)
+            .run();
+          pairId = cand;
+          break;
+        } catch {}
       }
-      const created_at = Math.floor(Date.now() / 1000);
-      await env.SYNC_KV.put(
-        `pair:${pairId}`,
-        JSON.stringify({ status: "pending", created_at }),
-        { expirationTtl: PAIR_PENDING_TTL_SEC }
-      );
+      if (!pairId) return json({ error: "pair_collision" }, 503);
       return json({ pairId, expiresIn: PAIR_PENDING_TTL_SEC }, 201);
     }
 
@@ -127,16 +154,20 @@ export default {
       if (!PAIR_ID_RE.test(pairId)) {
         return json({ error: "invalid_pair_id" }, 400);
       }
-      const key = `pair:${pairId}`;
 
       if (request.method === "PUT") {
-        const existingRaw = await env.SYNC_KV.get(key);
-        if (!existingRaw) return json({ error: "not_found" }, 404);
-        let existing;
-        try {
-          existing = JSON.parse(existingRaw);
-        } catch {
-          return json({ error: "corrupt_state" }, 500);
+        const existing = await env.SYNC_DB.prepare(
+          "SELECT status, expires_at FROM sync_pairs WHERE pair_id = ?1"
+        )
+          .bind(pairId)
+          .first();
+        if (!existing || existing.expires_at <= nowSec) {
+          if (existing) {
+            await env.SYNC_DB.prepare("DELETE FROM sync_pairs WHERE pair_id = ?1")
+              .bind(pairId)
+              .run();
+          }
+          return json({ error: "not_found" }, 404);
         }
         if (existing.status !== "pending") {
           return json({ error: "already_claimed" }, 409);
@@ -154,29 +185,35 @@ export default {
         if (!parsed || typeof parsed.payload !== "string") {
           return json({ error: "missing_payload" }, 400);
         }
-        await env.SYNC_KV.put(
-          key,
-          JSON.stringify({ status: "ready", payload: parsed.payload }),
-          { expirationTtl: PAIR_READY_TTL_SEC }
-        );
+        await env.SYNC_DB.prepare(
+          "UPDATE sync_pairs SET status = 'ready', payload = ?1, expires_at = ?2 WHERE pair_id = ?3"
+        )
+          .bind(parsed.payload, nowSec + PAIR_READY_TTL_SEC, pairId)
+          .run();
         return json({ ok: true }, 200);
       }
 
       if (request.method === "GET") {
-        const raw = await env.SYNC_KV.get(key);
-        if (!raw) return json({ error: "not_found" }, 404);
-        let rec;
-        try {
-          rec = JSON.parse(raw);
-        } catch {
+        const row = await env.SYNC_DB.prepare(
+          "SELECT status, payload, expires_at FROM sync_pairs WHERE pair_id = ?1"
+        )
+          .bind(pairId)
+          .first();
+        if (!row) return json({ error: "not_found" }, 404);
+        if (row.expires_at <= nowSec) {
+          await env.SYNC_DB.prepare("DELETE FROM sync_pairs WHERE pair_id = ?1")
+            .bind(pairId)
+            .run();
           return json({ error: "not_found" }, 404);
         }
-        if (rec.status === "pending") {
+        if (row.status === "pending") {
           return json({ status: "pending" }, 202);
         }
-        if (rec.status === "ready") {
-          await env.SYNC_KV.delete(key);
-          return json({ status: "ready", payload: rec.payload }, 200);
+        if (row.status === "ready") {
+          await env.SYNC_DB.prepare("DELETE FROM sync_pairs WHERE pair_id = ?1")
+            .bind(pairId)
+            .run();
+          return json({ status: "ready", payload: row.payload }, 200);
         }
         return json({ error: "not_found" }, 404);
       }

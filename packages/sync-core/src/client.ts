@@ -13,9 +13,19 @@ import {
 import { type SyncSnapshot, mergeSnapshots, snapshotsEqual } from "./merge";
 import { buildPairQrUri } from "./qr";
 
-export const DEFAULT_SYNC_SERVER_URL = "";
+const ENV_SYNC_URL = (() => {
+  try {
+    const meta = import.meta as unknown as { env?: Record<string, string | undefined> };
+    return (meta.env?.VITE_KFDX_SYNC_URL || "").trim().replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+})();
+
+export const DEFAULT_SYNC_SERVER_URL = ENV_SYNC_URL;
 
 export function resolveDefaultSyncServerUrl(): string {
+  if (DEFAULT_SYNC_SERVER_URL) return DEFAULT_SYNC_SERVER_URL;
   try {
     if (
       typeof window !== "undefined" &&
@@ -24,7 +34,7 @@ export function resolveDefaultSyncServerUrl(): string {
       return "/__kfdx_sync";
     }
   } catch {}
-  return DEFAULT_SYNC_SERVER_URL;
+  return "";
 }
 
 export interface SyncHttpRequest {
@@ -94,7 +104,7 @@ export function loadSyncConfig(storagePrefix: string): SyncConfig {
       enabled: Boolean(parsed.enabled && parsed.code && isValidSyncCode(parsed.code)),
       code: parsed.code ? normalizeSyncCode(parsed.code) : "",
       serverUrl:
-        typeof parsed.serverUrl === "string"
+        typeof parsed.serverUrl === "string" && parsed.serverUrl.trim()
           ? parsed.serverUrl.trim().replace(/\/+$/, "")
           : def.serverUrl,
       lastSyncedAt: Number(parsed.lastSyncedAt) || 0,

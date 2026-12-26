@@ -24,6 +24,8 @@ on:
         required: false
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
         required: false
+      KFDX_SYNC_URL:
+        required: false
 
 permissions:
   contents: write
@@ -94,6 +96,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
         with:
           projectPath: apps/${{ inputs.app_dir }}
           args: ${{ matrix.args }}
@@ -113,6 +116,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
         with:
           projectPath: apps/${{ inputs.app_dir }}
           tagName: ${{ github.ref_name }}

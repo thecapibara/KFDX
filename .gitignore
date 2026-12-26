@@ -29,6 +29,10 @@ credentials.txt
 .DS_Store
 Thumbs.db
 
+# Local secrets & Wrangler overrides
+packages/sync-worker/wrangler.local.toml
+apps/*/.env.local
+
 # Editor directories
 .vscode/
 !.vscode/extensions.json

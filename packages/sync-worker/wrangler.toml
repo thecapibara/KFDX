@@ -2,8 +2,11 @@ name = "kfdx-sync"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
-# Run: npx wrangler kv namespace create SYNC_KV
-# Then paste the returned id below and run: npx wrangler deploy
-[[kv_namespaces]]
-binding = "SYNC_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+# 1. npx wrangler d1 create kfdx-sync
+# 2. Copy this file to wrangler.local.toml (gitignored) and paste database_id
+# 3. npx wrangler d1 execute kfdx-sync --remote --file=schema.sql --config=wrangler.local.toml
+# 4. npx wrangler deploy --config=wrangler.local.toml
+[[d1_databases]]
+binding = "SYNC_DB"
+database_name = "kfdx-sync"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"

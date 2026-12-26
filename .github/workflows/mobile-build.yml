@@ -28,6 +28,8 @@ on:
         required: false
       ANDROID_KEY_PASSWORD:
         required: false
+      KFDX_SYNC_URL:
+        required: false
 
 permissions:
   contents: write
@@ -39,6 +41,7 @@ jobs:
     env:
       APP_DIR: apps/${{ inputs.app_dir }}
       APK_PREFIX: ${{ inputs.apk_prefix }}
+      VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
