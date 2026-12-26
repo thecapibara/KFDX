@@ -11,8 +11,8 @@ android {
         applicationId = "com.udx.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 104
-        versionName = "0.1.4"
+        versionCode = 200
+        versionName = "0.2.0"
     }
 
     splits {
