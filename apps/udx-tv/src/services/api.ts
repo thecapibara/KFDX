@@ -12,7 +12,7 @@ import {
   type StreamData,
   type WatchProgress,
 } from "@kfdx/tv-core";
-import { platform } from "@kfdx/tv-shell";
+import { getTvSyncEngine, platform, recordTvSyncTombstone } from "@kfdx/tv-shell";
 import { sources } from "./providers";
 
 const SOURCE_BASES = [
@@ -125,6 +125,7 @@ export const api = {
   },
 
   saveWatchProgress: async (progress: WatchProgress): Promise<void> => {
+    recordTvSyncTombstone("progress", progress.media_id, false);
     if (progress.season != null && progress.episode != null) {
       upsertStoredEpisodeProgress(progress.media_id, {
         media_id: progress.media_id,
@@ -138,6 +139,7 @@ export const api = {
     const items = getStoredProgress().filter((p) => p.media_id !== progress.media_id);
     items.unshift(progress);
     saveStoredProgress(items.slice(0, 50));
+    getTvSyncEngine().schedulePush();
   },
 
   getWatchProgress: async (mediaId: string): Promise<WatchProgress | null> => {
@@ -149,11 +151,13 @@ export const api = {
   },
 
   deleteWatchProgress: async (mediaId: string): Promise<boolean> => {
+    recordTvSyncTombstone("progress", mediaId, true);
     try {
       localStorage.removeItem(`udx_episode_progress_${mediaId}`);
     } catch {}
     const items = getStoredProgress().filter((p) => p.media_id !== mediaId);
     saveStoredProgress(items);
+    getTvSyncEngine().schedulePush();
     return true;
   },
 
@@ -172,12 +176,16 @@ export const api = {
     const items = getStoredBookmarks();
     const index = items.findIndex((b) => b.media_id === bookmark.media_id);
     if (index >= 0) {
+      recordTvSyncTombstone("bookmark", bookmark.media_id, true);
       items.splice(index, 1);
       saveStoredBookmarks(items);
+      getTvSyncEngine().schedulePush();
       return false;
     }
-    items.unshift(bookmark);
+    recordTvSyncTombstone("bookmark", bookmark.media_id, false);
+    items.unshift({ ...bookmark, added_at: Math.floor(Date.now() / 1000) });
     saveStoredBookmarks(items);
+    getTvSyncEngine().schedulePush();
     return true;
   },
 

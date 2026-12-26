@@ -5,6 +5,7 @@ import {
   Plus,
   RefreshCw,
   Check,
+  Cloud,
   Loader2,
   Shield,
   Shuffle,
@@ -24,6 +25,7 @@ import type { AppSettings, MirrorStatus } from "@kfdx/tv-core";
 import {
   ACCENT_OPTIONS,
   LayoutModeSelector,
+  TvSyncSection,
   UiScaleSelector,
   UaFlag,
   cn,
@@ -127,9 +129,9 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   onCheckUpdates,
 }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [activeTab, setActiveTab] = useState<"network" | "playback" | "appearance" | "about">(
-    "network"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "network" | "playback" | "appearance" | "sync" | "about"
+  >("network");
   const [preferredQuality, setPreferredQuality] = useState<string>("720p");
   const [preferredTranslator, setPreferredTranslator] = useState<string>("");
   const [customInput, setCustomInput] = useState("");
@@ -350,13 +352,14 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   if (!isOpen) return null;
 
   const navItems: Array<{
-    id: "network" | "playback" | "appearance" | "about";
+    id: "network" | "playback" | "appearance" | "sync" | "about";
     label: string;
     icon: React.ReactNode;
   }> = [
     { id: "network", label: "Мережа та дзеркала", icon: <Globe className="w-5 h-5" /> },
     { id: "playback", label: "Відтворення", icon: <Play className="w-5 h-5" /> },
     { id: "appearance", label: "Вигляд і звук", icon: <Palette className="w-5 h-5" /> },
+    { id: "sync", label: "Синхронізація", icon: <Cloud className="w-5 h-5" /> },
     { id: "about", label: "Про RDX-TV", icon: <Info className="w-5 h-5" /> },
   ];
 
@@ -885,6 +888,8 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
           )}
 
           {/* ================= TAB 4: ABOUT ================= */}
+          {activeTab === "sync" && <TvSyncSection />}
+
           {activeTab === "about" && (
             <>
               <div>

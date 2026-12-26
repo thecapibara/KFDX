@@ -186,7 +186,7 @@ object KfdxHttpClient {
                     builder.header(k, v)
                 }
             }
-            if (method == "POST") {
+            if (method == "POST" || method == "PUT") {
                 val mediaType = (explicitContentType ?: "application/x-www-form-urlencoded; charset=UTF-8")
                     .toMediaTypeOrNull()
                 builder.method(method, (bodyStr ?: "").toRequestBody(mediaType))

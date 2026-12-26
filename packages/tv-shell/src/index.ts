@@ -14,6 +14,7 @@ export * from "./hooks/useHorizontalScroll";
 export * from "./platform";
 export * from "./services/theme";
 export * from "./services/sound";
+export * from "./services/tvSync";
 
 export { BookmarksView } from "./components/BookmarksView";
 export { CategoryFilterBar } from "./components/CategoryFilterBar";
@@ -26,6 +27,7 @@ export { MediaDetailsModal } from "./components/MediaDetailsModal";
 export { SearchModal } from "./components/SearchModal";
 export { Swimlane } from "./components/Swimlane";
 export { TopBar, type NavTab } from "./components/TopBar";
-export { SideNavRail, Tv2TopBar } from "./components/Tv2Navigation";
+export { Tv2TopBar, SideNavRail } from "./components/Tv2Navigation";
+export { TvSyncSection } from "./components/TvSyncSection";
 export { UaFlag } from "./components/UaFlag";
 export { VideoPlayer, type PlayerMode } from "./components/VideoPlayer";

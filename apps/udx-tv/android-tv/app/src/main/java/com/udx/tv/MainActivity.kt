@@ -494,9 +494,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    if (method.equals("POST", ignoreCase = true)) {
+                    if (method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true)) {
                         val body = (bodyStr ?: "").toRequestBody(contentType.toMediaTypeOrNull())
-                        builder.post(body)
+                        builder.method(method.uppercase(), body)
                     } else {
                         builder.get()
                     }

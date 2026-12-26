@@ -178,7 +178,7 @@ function createDirectHttpAdapter(): HttpAdapter {
         }
         targetUrl = `${userProxy}/?url=${encodeURIComponent(req.url)}${ref ? `&ref=${encodeURIComponent(ref)}` : ""}`;
         const nextHeaders: Record<string, string> = {};
-        if (method === "POST" && headers["Content-Type"]) {
+        if ((method === "POST" || method === "PUT") && headers["Content-Type"]) {
           nextHeaders["Content-Type"] = headers["Content-Type"];
         }
         if (ref) {

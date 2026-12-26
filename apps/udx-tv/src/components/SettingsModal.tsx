@@ -3,6 +3,7 @@ import {
   X,
   Server,
   Check,
+  Cloud,
   Film,
   Info,
   Volume2,
@@ -20,6 +21,7 @@ import type { BaseAppSettings as AppSettings, SourceStatus } from "@kfdx/tv-core
 import {
   ACCENT_OPTIONS,
   LayoutModeSelector,
+  TvSyncSection,
   UiScaleSelector,
   cn,
   focusFirstInScope,
@@ -113,9 +115,9 @@ const TvSwitch: React.FC<{
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [activeTab, setActiveTab] = useState<"appearance" | "playback" | "sources" | "about">(
-    "appearance"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "appearance" | "playback" | "sources" | "sync" | "about"
+  >("appearance");
   const [preferredQuality, setPreferredQuality] = useState<string>("720p");
   const [preferredTranslator, setPreferredTranslator] = useState<string>("");
   const [autoplayNext, setAutoplayNext] = useState<boolean>(() => {
@@ -263,13 +265,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   if (!isOpen) return null;
 
   const navItems: Array<{
-    id: "appearance" | "playback" | "sources" | "about";
+    id: "appearance" | "playback" | "sources" | "sync" | "about";
     label: string;
     icon: React.ReactNode;
   }> = [
     { id: "appearance", label: "Вигляд і звук", icon: <Sparkles className="w-5 h-5" /> },
     { id: "playback", label: "Відтворення", icon: <Film className="w-5 h-5" /> },
     { id: "sources", label: "Джерела", icon: <Server className="w-5 h-5" /> },
+    { id: "sync", label: "Синхронізація", icon: <Cloud className="w-5 h-5" /> },
     { id: "about", label: "Про UDX-TV", icon: <Info className="w-5 h-5" /> },
   ];
 
@@ -721,6 +724,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           )}
 
           {/* ================= TAB 4: ABOUT ================= */}
+          {activeTab === "sync" && <TvSyncSection />}
+
           {activeTab === "about" && (
             <>
               <div>

@@ -8,6 +8,7 @@
     "./styles.css": "./src/index.css"
   },
   "dependencies": {
+    "@kfdx/sync-core": "*",
     "@kfdx/tv-core": "*"
   },
   "peerDependencies": {

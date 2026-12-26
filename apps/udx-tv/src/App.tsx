@@ -19,8 +19,10 @@ import {
   TopBar,
   Tv2TopBar,
   VideoPlayer,
+  getTvSyncEngine,
   platform,
   playButtonClickSound,
+  setTvSyncMergedListener,
   useTvBack,
   useTvLayoutMode,
   useTvNavigation,
@@ -189,6 +191,13 @@ export default function App() {
 
   useEffect(() => {
     refreshContinueWatching();
+    setTvSyncMergedListener(() => {
+      refreshContinueWatching();
+    });
+    getTvSyncEngine().syncNow().catch(() => {});
+    return () => {
+      setTvSyncMergedListener(null);
+    };
   }, [refreshContinueWatching]);
 
   // Handle Tab Switch (resets page and category filters)
