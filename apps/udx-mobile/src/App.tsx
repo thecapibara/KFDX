@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, Search, Settings } from "lucide-react";
 import type {
   Bookmark,
+  EpisodeTab,
   MediaCard,
   MediaDetails,
+  SeasonTab,
   StreamData,
   StreamQuality,
+  SubtitleTrack,
   Translator,
   WatchProgress,
 } from "@kfdx/tv-core";
@@ -44,6 +47,10 @@ interface ActivePlayback {
   subtitle?: string;
   posterUrl: string;
   qualities: StreamQuality[];
+  subtitles: SubtitleTrack[];
+  translators: Translator[];
+  seasons: SeasonTab[];
+  episodes: EpisodeTab[];
   referer?: string;
   translatorId?: string;
   translatorName?: string;
@@ -228,6 +235,10 @@ export default function App() {
             : translator?.name,
         posterUrl: details.poster,
         qualities: streams.qualities,
+        subtitles: streams.subtitles || [],
+        translators: details.translators || [],
+        seasons: details.seasons || [],
+        episodes: details.episodes || [],
         referer: details.url,
         translatorId: translator?.id,
         translatorName: translator?.name,
@@ -253,6 +264,10 @@ export default function App() {
           mp4_url: item.streamUrl.includes(".m3u8") ? null : item.streamUrl,
         },
       ],
+      subtitles: [],
+      translators: [],
+      seasons: [],
+      episodes: [],
       referer: item.referer,
       translatorId: item.translatorId,
       translatorName: item.translatorName,
@@ -610,6 +625,73 @@ export default function App() {
           title={playback.title}
           subtitle={playback.subtitle}
           qualities={playback.qualities}
+          subtitles={playback.subtitles}
+          translators={playback.translators}
+          activeTranslatorId={playback.translatorId}
+          onTranslatorChange={async (tr, curSec) => {
+            const isSeries = playback.episodes.length > 0 || playback.seasons.length > 0;
+            const s = await mobileApi.getStream(
+              playback.mediaId,
+              playback.mediaUrl,
+              isSeries,
+              tr.id,
+              playback.season || 1,
+              playback.episode || 1
+            );
+            if (!s.qualities.length) return;
+            setPlayback((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    qualities: s.qualities,
+                    subtitles: s.subtitles || [],
+                    translatorId: tr.id,
+                    translatorName: tr.name,
+                    subtitle:
+                      prev.season && prev.episode
+                        ? `S${prev.season}E${prev.episode} · ${tr.name}`
+                        : tr.name,
+                    initialPosSec: curSec,
+                  }
+                : prev
+            );
+          }}
+          seasons={playback.seasons}
+          episodes={playback.episodes}
+          activeSeason={playback.season}
+          activeEpisode={playback.episode}
+          episodeProgress={mobileApi.getEpisodeProgress(playback.mediaId)}
+          onEpisodeChange={async (se, ep) => {
+            const s = await mobileApi.getStream(
+              playback.mediaId,
+              playback.mediaUrl,
+              true,
+              playback.translatorId,
+              se,
+              ep
+            );
+            if (!s.qualities.length) return;
+            const savedEp = mobileApi
+              .getEpisodeProgress(playback.mediaId)
+              .find((e) => e.season === se && e.episode === ep);
+            const resumeSec =
+              savedEp && savedEp.duration_sec > 0 && savedEp.position_sec / savedEp.duration_sec < 0.9
+                ? savedEp.position_sec
+                : 0;
+            setPlayback((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    qualities: s.qualities,
+                    subtitles: s.subtitles || [],
+                    season: se,
+                    episode: ep,
+                    subtitle: `S${se}E${ep}${prev.translatorName ? ` · ${prev.translatorName}` : ""}`,
+                    initialPosSec: resumeSec,
+                  }
+                : prev
+            );
+          }}
           referer={playback.referer}
           initialPositionSec={playback.initialPosSec}
           onSaveProgress={(posSec, durSec) => {
