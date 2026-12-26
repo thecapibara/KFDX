@@ -22,7 +22,9 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   const slides = items.slice(0, 6);
   const [index, setIndex] = useState(0);
   const [isTouching, setIsTouching] = useState(false);
+  const [dragX, setDragX] = useState(0);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const axisRef = useRef<"x" | "y" | null>(null);
   const swipedRef = useRef(false);
 
   useEffect(() => {
@@ -39,7 +41,6 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
 
   const current = slides[index] || slides[0];
   const key = current.id || current.url;
-  const img = backdrops[key] || current.poster;
   const isSeries =
     current.entity_type?.toLowerCase().includes("series") ||
     current.entity_type?.toLowerCase().includes("серіал") ||
@@ -50,14 +51,32 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     if (!t) return;
     setIsTouching(true);
     touchRef.current = { x: t.clientX, y: t.clientY };
+    axisRef.current = null;
     swipedRef.current = false;
+    setDragX(0);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchRef.current;
+    const t = e.touches[0];
+    if (!start || !t || slides.length <= 1) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (!axisRef.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      axisRef.current = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    if (axisRef.current === "x") {
+      setDragX(Math.max(-72, Math.min(72, dx * 0.35)));
+    }
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = touchRef.current;
     const t = e.changedTouches[0];
     touchRef.current = null;
+    axisRef.current = null;
     setIsTouching(false);
+    setDragX(0);
     if (!start || !t || slides.length <= 1) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -69,7 +88,9 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
 
   const handleTouchCancel = () => {
     touchRef.current = null;
+    axisRef.current = null;
     setIsTouching(false);
+    setDragX(0);
   };
 
   const handleHeroClick = () => {
@@ -83,46 +104,84 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   return (
     <div
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onClick={handleHeroClick}
       className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none cursor-pointer"
     >
-      {img && (
-        <img
-          key={key}
-          src={img}
-          alt={current.title}
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-[center_20%]"
-        />
-      )}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={
+          dragX
+            ? { transform: `translate3d(${dragX * 0.35}px, 0, 0)`, transition: "none" }
+            : {
+                transform: "translate3d(0, 0, 0)",
+                transition: "transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)",
+              }
+        }
+      >
+        {slides.map((s, idx) => {
+          const sKey = s.id || s.url || String(idx);
+          const sImg = backdrops[sKey] || s.poster;
+          if (!sImg) return null;
+          const active = idx === index;
+          return (
+            <img
+              key={sKey}
+              src={sImg}
+              alt={s.title}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className={`absolute inset-0 w-full h-full object-cover object-[center_20%] transition-[opacity,transform] duration-500 ease-out ${
+                active ? "opacity-100 scale-100" : "opacity-0 scale-[1.03]"
+              }`}
+            />
+          );
+        })}
+      </div>
       <div className="absolute inset-0 bg-black/15 pointer-events-none" />
       <div className="absolute top-0 inset-x-0 h-36 bg-gradient-to-b from-[var(--bg-base)]/95 via-[var(--bg-base)]/45 to-transparent pointer-events-none" />
       <div className="absolute bottom-0 inset-x-0 h-72 bg-gradient-to-t from-[var(--bg-base)] via-[var(--bg-base)]/85 to-transparent pointer-events-none" />
       <div className="hidden md:block absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-[var(--bg-base)]/90 via-[var(--bg-base)]/45 to-transparent pointer-events-none" />
 
       <div className="relative z-10 h-full flex flex-col justify-end px-4 md:px-7 pb-5 space-y-2.5 max-w-xl">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold uppercase">
-            {isSeries ? "Серіал" : "Фільм"}
-          </span>
-          {current.rating && (
-            <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/35 text-amber-300 text-[10px] font-bold">
-              <Star className="w-3 h-3 fill-amber-300" />
-              {current.rating}
+        <div
+          key={key}
+          className="space-y-2 animate-hero-fade-up"
+          style={
+            dragX
+              ? {
+                  transform: `translate3d(${dragX}px, 0, 0)`,
+                  opacity: Math.max(0.55, 1 - Math.abs(dragX) / 140),
+                }
+              : {
+                  transition:
+                    "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease-out",
+                }
+          }
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold uppercase">
+              {isSeries ? "Серіал" : "Фільм"}
             </span>
-          )}
-          {current.misc_info && (
-            <span className="px-2 py-0.5 rounded-md bg-black/55 border border-white/10 text-zinc-200 text-[10px] font-semibold">
-              {current.misc_info}
-            </span>
-          )}
-        </div>
+            {current.rating && (
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/35 text-amber-300 text-[10px] font-bold">
+                <Star className="w-3 h-3 fill-amber-300" />
+                {current.rating}
+              </span>
+            )}
+            {current.misc_info && (
+              <span className="px-2 py-0.5 rounded-md bg-black/55 border border-white/10 text-zinc-200 text-[10px] font-semibold">
+                {current.misc_info}
+              </span>
+            )}
+          </div>
 
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight line-clamp-2">
-          {current.title}
-        </h1>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight line-clamp-2">
+            {current.title}
+          </h1>
+        </div>
 
         <div className="flex items-center gap-2 pt-1">
           <button
