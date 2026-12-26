@@ -1,12 +1,21 @@
 package com.udx.app
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -25,7 +34,11 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -33,83 +46,85 @@ import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewAssetLoader
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.dnsoverhttps.DnsOverHttps
+import org.json.JSONArray
 import org.json.JSONObject
-import java.net.InetAddress
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
-class MainActivity : AppCompatActivity() {
+@OptIn(UnstableApi::class)
+open class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val ACTION_PIP_CONTROL = "com.kfdx.mobile.PIP_CONTROL"
+        private const val EXTRA_CONTROL_TYPE = "control_type"
+        private const val CONTROL_PLAY_PAUSE = 1
+        private const val CONTROL_REWIND = 2
+        private const val CONTROL_FORWARD = 3
+        private const val REQ_NOTIFICATIONS = 1001
+        private const val PLAYER_TARGET_BUFFER_BYTES = 16 * 1024 * 1024
+    }
 
     private lateinit var webView: WebView
     private lateinit var playerView: PlayerView
     private var exoPlayer: ExoPlayer? = null
+    private var trackSelector: DefaultTrackSelector? = null
+    private var mediaSession: MediaSession? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+
     private var isAppReady = false
     private var isVideoPlaying = false
+    private var isPlayerActive = false
+    private var currentStreamUrl = ""
+    private var currentReferer = ""
+    private var currentSubtitleUrl = ""
+    private var currentDownloadId = ""
+    private var pendingBoostPercent = 100
+    private var selectedMaxHeight = 0
+    private var lastSafeCss = ""
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+    private val ioExecutor = Executors.newFixedThreadPool(4)
 
-    private val okHttpClient: OkHttpClient by lazy {
-        val bootstrap = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
-            .build()
-        val doh = DnsOverHttps.Builder()
-            .client(bootstrap)
-            .url("https://1.1.1.1/dns-query".toHttpUrl())
-            .bootstrapDnsHosts(
-                InetAddress.getByName("1.1.1.1"),
-                InetAddress.getByName("8.8.8.8")
-            )
-            .build()
-        bootstrap.newBuilder()
-            .dns(doh)
-            .cookieJar(object : CookieJar {
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                    val list = cookieStore.getOrPut(url.host) { mutableListOf() }
-                    synchronized(list) {
-                        for (c in cookies) {
-                            list.removeAll { it.name == c.name }
-                            list.add(c)
-                        }
-                    }
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val p = exoPlayer ?: return
+            when (intent?.getIntExtra(EXTRA_CONTROL_TYPE, 0)) {
+                CONTROL_PLAY_PAUSE -> {
+                    if (p.isPlaying) p.pause() else p.play()
+                    updatePipParams()
                 }
-
-                override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                    val list = cookieStore[url.host] ?: return emptyList()
-                    synchronized(list) {
-                        return list.filter { it.expiresAt >= System.currentTimeMillis() }
-                    }
+                CONTROL_REWIND -> p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L))
+                CONTROL_FORWARD -> {
+                    val dur = if (p.duration > 0) p.duration else Long.MAX_VALUE
+                    p.seekTo((p.currentPosition + 10_000L).coerceAtMost(dur))
                 }
-            })
-            .followRedirects(true)
-            .build()
+            }
+        }
     }
 
     private val stateEmitter = object : Runnable {
         override fun run() {
             val p = exoPlayer
-            if (p != null) {
+            if (p != null && isPlayerActive) {
                 val obj = JSONObject().apply {
                     put("playing", p.isPlaying)
                     put("buffering", p.playbackState == Player.STATE_BUFFERING)
@@ -119,8 +134,8 @@ class MainActivity : AppCompatActivity() {
                     put("ended", p.playbackState == Player.STATE_ENDED)
                 }
                 dispatchEvent("kfdx-mobile-player-state", obj.toString())
+                mainHandler.postDelayed(this, 500)
             }
-            mainHandler.postDelayed(this, 500)
         }
     }
 
@@ -174,6 +189,13 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (lastSafeCss.isNotEmpty()) {
+                        view?.evaluateJavascript(lastSafeCss, null)
+                    }
+                }
             }
         }
         root.addView(
@@ -184,15 +206,45 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+            val topDp = (bars.top / density).toInt()
+            val bottomDp = (bars.bottom / density).toInt()
+            val leftDp = (bars.left / density).toInt()
+            val rightDp = (bars.right / density).toInt()
+            lastSafeCss = "(function(){var s=document.documentElement.style;" +
+                "s.setProperty('--safe-top','${topDp}px');" +
+                "s.setProperty('--safe-bottom','${bottomDp}px');" +
+                "s.setProperty('--safe-left','${leftDp}px');" +
+                "s.setProperty('--safe-right','${rightDp}px');})();"
+            webView.evaluateJavascript(lastSafeCss, null)
+            insets
+        }
+
         setContentView(root)
 
-        OfflineDownloadService.getManager(this, okHttpClient)
+        val filter = IntentFilter(ACTION_PIP_CONTROL)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(pipReceiver, filter)
+        }
+
+        OfflineDownloadService.getManager(this, KfdxHttpClient.getClient(this))
         OfflineDownloadService.setStateListener { json ->
             mainHandler.post { dispatchEvent("kfdx-mobile-downloads-update", json) }
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (!isAppReady) {
+                    finish()
+                    return
+                }
                 webView.evaluateJavascript(
                     "window.dispatchEvent(new CustomEvent('kfdx-mobile-back'));",
                     null
@@ -201,6 +253,26 @@ class MainActivity : AppCompatActivity() {
         })
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!isInPictureInPictureMode) {
+            webView.onPause()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isInPictureInPictureMode) {
+            exoPlayer?.pause()
+            mainHandler.removeCallbacks(stateEmitter)
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -220,17 +292,18 @@ class MainActivity : AppCompatActivity() {
         } else {
             webView.visibility = View.VISIBLE
             if (lifecycle.currentState == Lifecycle.State.CREATED) {
-                // Dismissed PiP via × / drag-to-close -> pause playback instead of background audio
                 exoPlayer?.pause()
-            } else if (isVideoPlaying) {
+            } else if (isPlayerActive) {
                 setFullscreenSystemBars(true)
+                mainHandler.removeCallbacks(stateEmitter)
+                mainHandler.post(stateEmitter)
             }
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && isVideoPlaying && !isInPictureInPictureMode) {
+        if (hasFocus && isPlayerActive && !isInPictureInPictureMode) {
             setFullscreenSystemBars(true)
         }
     }
@@ -246,12 +319,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildPipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val rewIntent = PendingIntent.getBroadcast(
+            this,
+            CONTROL_REWIND,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_CONTROL_TYPE, CONTROL_REWIND),
+            flags
+        )
+        val ppIntent = PendingIntent.getBroadcast(
+            this,
+            CONTROL_PLAY_PAUSE,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_CONTROL_TYPE, CONTROL_PLAY_PAUSE),
+            flags
+        )
+        val fwdIntent = PendingIntent.getBroadcast(
+            this,
+            CONTROL_FORWARD,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_CONTROL_TYPE, CONTROL_FORWARD),
+            flags
+        )
+        val ppIcon = if (isVideoPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val ppTitle = if (isVideoPlaying) "Пауза" else "Пуск"
+        val actions = listOf(
+            RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_media_rew), "-10с", "Назад 10 с", rewIntent),
+            RemoteAction(Icon.createWithResource(this, ppIcon), ppTitle, ppTitle, ppIntent),
+            RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_media_ff), "+10с", "Вперед 10 с", fwdIntent)
+        )
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .setActions(actions)
+            .build()
+    }
+
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isPlayerActive) {
+            try {
+                buildPipParams()?.let { setPictureInPictureParams(it) }
+            } catch (_: Exception) {}
+        }
+    }
+
     private fun enterPipMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .build()
-            enterPictureInPictureMode(params)
+            try {
+                buildPipParams()?.let { enterPictureInPictureMode(it) }
+            } catch (_: Exception) {}
         }
     }
 
@@ -260,80 +374,229 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(js, null)
     }
 
-    @OptIn(UnstableApi::class)
-    private fun startPlayback(url: String, referer: String, startSec: Double) {
+    private fun applyAudioBoost(percent: Int) {
+        pendingBoostPercent = percent.coerceIn(100, 200)
+        val p = exoPlayer ?: return
+        try {
+            if (pendingBoostPercent <= 100) {
+                loudnessEnhancer?.enabled = false
+                loudnessEnhancer?.setTargetGain(0)
+            } else {
+                val enhancer = loudnessEnhancer ?: LoudnessEnhancer(p.audioSessionId).also {
+                    loudnessEnhancer = it
+                }
+                val gainMb = ((pendingBoostPercent - 100) * 15).coerceIn(0, 1500)
+                enhancer.setTargetGain(gainMb)
+                enhancer.enabled = true
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun emitVideoTracks(tracks: Tracks) {
+        val heights = sortedSetOf<Int>(compareByDescending { it })
+        var activeHeight = 0
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                val h = group.getTrackFormat(i).height
+                if (h > 0) {
+                    heights.add(h)
+                    if (group.isTrackSelected(i)) activeHeight = h
+                }
+            }
+        }
+        val arr = JSONArray()
+        for (h in heights) arr.put(h)
+        val obj = JSONObject().apply {
+            put("heights", arr)
+            put("selectedHeight", selectedMaxHeight)
+            put("activeHeight", activeHeight)
+        }
+        dispatchEvent("kfdx-mobile-player-tracks", obj.toString())
+    }
+
+    private fun applyVideoQuality(maxHeight: Int) {
+        selectedMaxHeight = maxHeight
+        val p = exoPlayer ?: return
+        val selector = trackSelector ?: return
+        val builder = selector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        if (maxHeight > 0) {
+            for (group in p.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_VIDEO) continue
+                var bestIdx = -1
+                var bestDiff = Int.MAX_VALUE
+                for (i in 0 until group.length) {
+                    if (!group.isTrackSupported(i)) continue
+                    val h = group.getTrackFormat(i).height
+                    val diff = kotlin.math.abs(h - maxHeight)
+                    if (h > 0 && diff < bestDiff) {
+                        bestDiff = diff
+                        bestIdx = i
+                    }
+                }
+                if (bestIdx >= 0) {
+                    builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(bestIdx)))
+                    break
+                }
+            }
+        }
+        selector.setParameters(builder)
+    }
+
+    private fun buildMediaItem(url: String, subtitleUrl: String, downloadId: String): MediaItem {
+        val offlineReq = OfflineDownloadService.getDownloadRequest(downloadId, url)
+        val baseItem = offlineReq?.toMediaItem() ?: MediaItem.fromUri(Uri.parse(url))
+        if (subtitleUrl.isBlank()) return baseItem
+
+        val mime = when {
+            subtitleUrl.contains(".srt", ignoreCase = true) -> MimeTypes.APPLICATION_SUBRIP
+            subtitleUrl.contains(".ass", ignoreCase = true) -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.TEXT_VTT
+        }
+        val subCfg = MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitleUrl))
+            .setMimeType(mime)
+            .setLanguage("uk")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        return baseItem.buildUpon()
+            .setSubtitleConfigurations(listOf(subCfg))
+            .build()
+    }
+
+    private fun startPlayback(url: String, referer: String, startSec: Double, subtitleUrl: String, downloadId: String = "") {
         mainHandler.post {
+            currentStreamUrl = url
+            currentReferer = referer
+            currentSubtitleUrl = subtitleUrl
+            currentDownloadId = downloadId
+            isPlayerActive = true
+
+            if (referer.isNotBlank()) {
+                KfdxHttpClient.registerReferer(url, referer)
+            }
+
             setFullscreenSystemBars(true)
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             playerView.visibility = View.VISIBLE
 
-            val upstreamFactory = OkHttpDataSource.Factory(okHttpClient)
-                .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
+            val upstreamFactory = OkHttpDataSource.Factory(KfdxHttpClient.getClient(this))
+                .setUserAgent(KfdxHttpClient.DEFAULT_UA)
                 .apply {
                     if (referer.isNotBlank()) {
                         setDefaultRequestProperties(mapOf("Referer" to referer))
                     }
                 }
+            // Read-only cache lookup so online streaming NEVER fills SimpleCache permanently
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(OfflineDownloadService.getCache(this))
                 .setUpstreamDataSourceFactory(upstreamFactory)
+                .setCacheWriteDataSinkFactory(null)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             val mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
 
-            val player = exoPlayer ?: ExoPlayer.Builder(this)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                        .build(),
-                    true
-                )
-                .build()
-                .also {
-                    exoPlayer = it
-                    playerView.player = it
-                    it.addListener(object : Player.Listener {
-                        override fun onIsPlayingChanged(playing: Boolean) {
-                            isVideoPlaying = playing
+            val player = exoPlayer ?: run {
+                val selector = DefaultTrackSelector(this).also { trackSelector = it }
+                val loadControl = DefaultLoadControl.Builder()
+                    .setTargetBufferBytes(PLAYER_TARGET_BUFFER_BYTES)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build()
+                ExoPlayer.Builder(this)
+                    .setTrackSelector(selector)
+                    .setLoadControl(loadControl)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .setHandleAudioBecomingNoisy(true)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                            .build(),
+                        true
+                    )
+                    .build()
+                    .also { p ->
+                        exoPlayer = p
+                        playerView.player = p
+                        mediaSession = try {
+                            MediaSession.Builder(this, p).build()
+                        } catch (_: Exception) {
+                            null
                         }
-
-                        override fun onPlayerError(error: PlaybackException) {
-                            val errJson = JSONObject().apply {
-                                put("playing", false)
-                                put("buffering", false)
-                                put("positionSec", 0.0)
-                                put("durationSec", 0.0)
-                                put("bufferedSec", 0.0)
-                                put("error", error.message ?: "Помилка відтворення")
+                        p.addListener(object : Player.Listener {
+                            override fun onIsPlayingChanged(playing: Boolean) {
+                                isVideoPlaying = playing
+                                if (playing) {
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                } else {
+                                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }
+                                updatePipParams()
                             }
-                            dispatchEvent("kfdx-mobile-player-state", errJson.toString())
-                        }
-                    })
-                }
 
-            val mediaSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(Uri.parse(url)))
+                            override fun onTracksChanged(tracks: Tracks) {
+                                emitVideoTracks(tracks)
+                            }
+
+                            override fun onPlayerError(error: PlaybackException) {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                val errJson = JSONObject().apply {
+                                    put("playing", false)
+                                    put("buffering", false)
+                                    put("positionSec", p.currentPosition / 1000.0)
+                                    put("durationSec", if (p.duration > 0) p.duration / 1000.0 else 0.0)
+                                    put("bufferedSec", 0.0)
+                                    put("error", error.message ?: "Помилка відтворення")
+                                }
+                                dispatchEvent("kfdx-mobile-player-state", errJson.toString())
+                            }
+                        })
+                    }
+            }
+
+            val mediaItem = buildMediaItem(url, subtitleUrl, downloadId)
+            val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
             player.setMediaSource(mediaSource)
             player.prepare()
             if (startSec > 0) player.seekTo((startSec * 1000).toLong())
             player.playWhenReady = true
+            applyAudioBoost(pendingBoostPercent)
+            if (selectedMaxHeight > 0) {
+                applyVideoQuality(selectedMaxHeight)
+            }
             mainHandler.removeCallbacks(stateEmitter)
             mainHandler.post(stateEmitter)
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        if (!isInPictureInPictureMode) {
-            exoPlayer?.pause()
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQ_NOTIFICATIONS
+                )
+            }
         }
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(stateEmitter)
+        try {
+            unregisterReceiver(pipReceiver)
+        } catch (_: Exception) {}
         OfflineDownloadService.setStateListener(null)
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {}
+        loudnessEnhancer = null
+        mediaSession?.release()
+        mediaSession = null
         exoPlayer?.release()
         exoPlayer = null
+        ioExecutor.shutdownNow()
+        webView.destroy()
         super.onDestroy()
     }
 
@@ -345,47 +608,32 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun httpRequest(payloadJson: String): String {
-            return try {
-                val obj = JSONObject(payloadJson)
-                val url = obj.getString("url")
-                val method = obj.optString("method", "GET")
-                val headersObj = obj.optJSONObject("headers")
-                val bodyStr = if (obj.isNull("body")) null else obj.optString("body")
-                val builder = Request.Builder().url(url)
-                if (headersObj != null) {
-                    val keys = headersObj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        builder.header(k, headersObj.getString(k))
-                    }
-                }
-                val reqBody = if (method == "POST") {
-                    (bodyStr ?: "").toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull())
-                } else null
-                builder.method(method, reqBody)
+            return KfdxHttpClient.executeRequest(this@MainActivity, payloadJson).toString()
+        }
 
-                okHttpClient.newCall(builder.build()).execute().use { res ->
-                    JSONObject().apply {
-                        put("status", res.code)
-                        put("ok", res.isSuccessful)
-                        put("url", res.request.url.toString())
-                        put("body", res.body?.string() ?: "")
-                    }.toString()
+        @JavascriptInterface
+        fun httpRequestAsync(requestId: String, payloadJson: String) {
+            ioExecutor.execute {
+                val resJson = KfdxHttpClient.executeRequest(this@MainActivity, payloadJson).toString()
+                mainHandler.post {
+                    val escaped = JSONObject.quote(resJson)
+                    val idEscaped = JSONObject.quote(requestId)
+                    webView.evaluateJavascript(
+                        "window.__kfdxMobileHttpCallback && window.__kfdxMobileHttpCallback($idEscaped, $escaped);",
+                        null
+                    )
                 }
-            } catch (e: Exception) {
-                JSONObject().apply {
-                    put("status", 0)
-                    put("ok", false)
-                    put("url", "")
-                    put("body", "")
-                    put("error", e.message ?: "Network error")
-                }.toString()
             }
         }
 
         @JavascriptInterface
-        fun play(url: String, referer: String, startSec: Double, @Suppress("UNUSED_PARAMETER") subtitleUrl: String) {
-            startPlayback(url, referer, startSec)
+        fun setNetworkConfig(dohEnabled: Boolean, proxyUrl: String) {
+            KfdxHttpClient.configure(this@MainActivity, dohEnabled, proxyUrl)
+        }
+
+        @JavascriptInterface
+        fun play(url: String, referer: String, startSec: Double, subtitleUrl: String) {
+            startPlayback(url, referer, startSec, subtitleUrl, "")
         }
 
         @JavascriptInterface
@@ -420,8 +668,35 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setVideoQuality(maxHeight: Int) {
+            mainHandler.post { applyVideoQuality(maxHeight) }
+        }
+
+        @JavascriptInterface
+        fun setSubtitle(url: String) {
+            mainHandler.post {
+                val p = exoPlayer ?: return@post
+                if (currentStreamUrl.isBlank()) return@post
+                val curSec = p.currentPosition / 1000.0
+                startPlayback(currentStreamUrl, currentReferer, curSec, url, currentDownloadId)
+            }
+        }
+
+        @JavascriptInterface
+        fun setAudioBoost(percent: Int) {
+            mainHandler.post { applyAudioBoost(percent) }
+        }
+
+        @JavascriptInterface
+        fun setVideoEffects(@Suppress("UNUSED_PARAMETER") configJson: String) {
+            // Connected in Labs Lite milestone
+        }
+
+        @JavascriptInterface
         fun stop() {
             mainHandler.post {
+                isPlayerActive = false
+                isVideoPlaying = false
                 mainHandler.removeCallbacks(stateEmitter)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 val lp = window.attributes
@@ -429,7 +704,6 @@ class MainActivity : AppCompatActivity() {
                 window.attributes = lp
                 setFullscreenSystemBars(false)
                 exoPlayer?.stop()
-                isVideoPlaying = false
                 playerView.visibility = View.GONE
             }
         }
@@ -469,7 +743,8 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startDownload(payloadJson: String) {
-            OfflineDownloadService.enqueue(this@MainActivity, okHttpClient, payloadJson)
+            mainHandler.post { requestNotificationPermissionIfNeeded() }
+            OfflineDownloadService.enqueue(this@MainActivity, KfdxHttpClient.getClient(this@MainActivity), payloadJson)
         }
 
         @JavascriptInterface
@@ -488,14 +763,98 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun clearDownloadCache() {
+            OfflineDownloadService.clearAll(this@MainActivity)
+        }
+
+        @JavascriptInterface
         fun getDownloads(): String = OfflineDownloadService.snapshotJson(this@MainActivity)
 
         @JavascriptInterface
         fun setWifiOnlyDownloads(enabled: Boolean) {
-            OfflineDownloadService.setWifiOnly(this@MainActivity, okHttpClient, enabled)
+            OfflineDownloadService.setWifiOnly(this@MainActivity, KfdxHttpClient.getClient(this@MainActivity), enabled)
         }
 
         @JavascriptInterface
         fun getStorageInfo(): String = OfflineDownloadService.storageInfoJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            mainHandler.post {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun exitApp() {
+            mainHandler.post { finish() }
+        }
+
+        @JavascriptInterface
+        fun installUpdateApk(url: String) {
+            ioExecutor.execute {
+                try {
+                    val dir = File(cacheDir, "updates").apply { mkdirs() }
+                    val apkFile = File(dir, "update.apk")
+                    val req = Request.Builder().url(url).build()
+                    KfdxHttpClient.getClient(this@MainActivity).newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) {
+                            throw IllegalStateException("HTTP ${res.code}")
+                        }
+                        val body = res.body ?: throw IllegalStateException("Empty body")
+                        val total = body.contentLength()
+                        var readTotal = 0L
+                        var lastEmit = 0L
+                        body.byteStream().use { input ->
+                            FileOutputStream(apkFile).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    output.write(buf, 0, n)
+                                    readTotal += n
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastEmit >= 200) {
+                                        lastEmit = now
+                                        val pct = if (total > 0) (readTotal * 100 / total).toInt() else 0
+                                        val progressJson = JSONObject().apply {
+                                            put("status", "downloading")
+                                            put("progress", pct)
+                                        }.toString()
+                                        mainHandler.post { dispatchEvent("kfdx-mobile-ota-progress", progressJson) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val doneJson = JSONObject().apply {
+                        put("status", "installing")
+                        put("progress", 100)
+                    }.toString()
+                    mainHandler.post {
+                        dispatchEvent("kfdx-mobile-ota-progress", doneJson)
+                        val uri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${packageName}.fileprovider",
+                            apkFile
+                        )
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(installIntent)
+                    }
+                } catch (e: Exception) {
+                    val errJson = JSONObject().apply {
+                        put("status", "error")
+                        put("progress", 0)
+                        put("error", e.message ?: "Download failed")
+                    }.toString()
+                    mainHandler.post { dispatchEvent("kfdx-mobile-ota-progress", errJson) }
+                }
+            }
+        }
     }
 }

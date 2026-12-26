@@ -3,8 +3,11 @@ package com.udx.app
 import android.app.Notification
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import androidx.annotation.OptIn
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.NoOpCacheEvictor
@@ -30,8 +33,8 @@ class OfflineDownloadService : DownloadService(
     FOREGROUND_NOTIFICATION_ID,
     DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
     CHANNEL_ID,
-    android.R.string.ok,
-    0
+    R.string.download_channel_name,
+    R.string.download_channel_desc
 ) {
     companion object {
         const val CHANNEL_ID = "udx_offline_downloads"
@@ -39,6 +42,10 @@ class OfflineDownloadService : DownloadService(
         private const val JOB_ID = 4202
         private const val PREFS_NAME = "udx_offline_meta"
         private const val KEY_ITEMS = "items_json"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+
+        @Volatile
+        private var dbInstance: StandaloneDatabaseProvider? = null
 
         @Volatile
         private var cacheInstance: SimpleCache? = null
@@ -49,8 +56,35 @@ class OfflineDownloadService : DownloadService(
         @Volatile
         private var notificationHelperInstance: DownloadNotificationHelper? = null
 
+        private val mainHandler = Handler(Looper.getMainLooper())
         private val metaMap = ConcurrentHashMap<String, JSONObject>()
         private var onStateChanged: ((String) -> Unit)? = null
+        private var appContextRef: Context? = null
+        private var polling = false
+
+        private val progressPoller = object : Runnable {
+            override fun run() {
+                val ctx = appContextRef
+                val dm = managerInstance
+                if (ctx == null || dm == null) {
+                    polling = false
+                    return
+                }
+                onStateChanged?.invoke(snapshotJson(ctx))
+                if (dm.currentDownloads.isNotEmpty()) {
+                    mainHandler.postDelayed(this, 1000)
+                } else {
+                    polling = false
+                }
+            }
+        }
+
+        private fun ensurePolling() {
+            if (polling) return
+            polling = true
+            mainHandler.removeCallbacks(progressPoller)
+            mainHandler.postDelayed(progressPoller, 1000)
+        }
 
         fun setStateListener(listener: ((String) -> Unit)?) {
             onStateChanged = listener
@@ -61,39 +95,62 @@ class OfflineDownloadService : DownloadService(
             return File(base, "downloads").apply { mkdirs() }
         }
 
+        private fun getDatabase(context: Context): StandaloneDatabaseProvider {
+            return dbInstance ?: synchronized(this) {
+                dbInstance ?: StandaloneDatabaseProvider(context.applicationContext)
+                    .also { dbInstance = it }
+            }
+        }
+
         fun getCache(context: Context): SimpleCache {
             return cacheInstance ?: synchronized(this) {
                 cacheInstance ?: SimpleCache(
                     getDownloadDir(context.applicationContext),
                     NoOpCacheEvictor(),
-                    StandaloneDatabaseProvider(context.applicationContext)
+                    getDatabase(context.applicationContext)
                 ).also { cacheInstance = it }
             }
         }
 
-        fun getManager(context: Context, okHttpClient: OkHttpClient): DownloadManager {
+        private fun getPersistedWifiOnly(context: Context): Boolean {
+            return try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_WIFI_ONLY, true)
+            } catch (_: Exception) {
+                true
+            }
+        }
+
+        fun getManager(context: Context, okHttpClient: OkHttpClient = KfdxHttpClient.getClient(context)): DownloadManager {
+            val appCtx = context.applicationContext
+            appContextRef = appCtx
             return managerInstance ?: synchronized(this) {
                 managerInstance ?: run {
-                    loadMeta(context.applicationContext)
-                    val db = StandaloneDatabaseProvider(context.applicationContext)
+                    loadMeta(appCtx)
                     val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-                        .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+                        .setUserAgent(KfdxHttpClient.DEFAULT_UA)
+                    val wifiOnly = getPersistedWifiOnly(appCtx)
                     val dm = DownloadManager(
-                        context.applicationContext,
-                        db,
-                        getCache(context.applicationContext),
+                        appCtx,
+                        getDatabase(appCtx),
+                        getCache(appCtx),
                         dataSourceFactory,
                         Executors.newFixedThreadPool(3)
                     ).apply {
                         maxParallelDownloads = 2
-                        requirements = Requirements(Requirements.NETWORK_UNMETERED)
+                        requirements = Requirements(
+                            if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK
+                        )
                         addListener(object : DownloadManager.Listener {
                             override fun onDownloadChanged(
                                 downloadManager: DownloadManager,
                                 download: Download,
                                 finalException: Exception?
                             ) {
-                                onStateChanged?.invoke(snapshotJson(context.applicationContext))
+                                onStateChanged?.invoke(snapshotJson(appCtx))
+                                if (downloadManager.currentDownloads.isNotEmpty()) {
+                                    ensurePolling()
+                                }
                             }
 
                             override fun onDownloadRemoved(
@@ -101,8 +158,8 @@ class OfflineDownloadService : DownloadService(
                                 download: Download
                             ) {
                                 metaMap.remove(download.request.id)
-                                saveMeta(context.applicationContext)
-                                onStateChanged?.invoke(snapshotJson(context.applicationContext))
+                                saveMeta(appCtx)
+                                onStateChanged?.invoke(snapshotJson(appCtx))
                             }
                         })
                     }
@@ -121,7 +178,14 @@ class OfflineDownloadService : DownloadService(
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     val id = obj.optString("id")
-                    if (id.isNotEmpty()) metaMap[id] = obj
+                    if (id.isNotEmpty()) {
+                        metaMap[id] = obj
+                        val streamUrl = obj.optString("streamUrl")
+                        val referer = obj.optString("referer")
+                        if (streamUrl.isNotBlank() && referer.isNotBlank()) {
+                            KfdxHttpClient.registerReferer(streamUrl, referer)
+                        }
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -141,11 +205,20 @@ class OfflineDownloadService : DownloadService(
             val obj = JSONObject(payloadJson)
             val id = obj.getString("id")
             val streamUrl = obj.getString("streamUrl")
+            val referer = obj.optString("referer", "")
+            if (referer.isNotBlank()) {
+                KfdxHttpClient.registerReferer(streamUrl, referer)
+            }
             metaMap[id] = obj
             saveMeta(context)
             getManager(context, okHttpClient)
-            val req = DownloadRequest.Builder(id, Uri.parse(streamUrl)).build()
-            sendAddDownload(context, OfflineDownloadService::class.java, req, true)
+            val reqBuilder = DownloadRequest.Builder(id, Uri.parse(streamUrl))
+                .setData(payloadJson.toByteArray(Charsets.UTF_8))
+            if (streamUrl.contains(".m3u8", ignoreCase = true) || streamUrl.contains("hls", ignoreCase = true)) {
+                reqBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+            sendAddDownload(context, OfflineDownloadService::class.java, reqBuilder.build(), true)
+            ensurePolling()
         }
 
         fun pause(context: Context, id: String) {
@@ -154,6 +227,7 @@ class OfflineDownloadService : DownloadService(
 
         fun resume(context: Context, id: String) {
             sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, true)
+            ensurePolling()
         }
 
         fun remove(context: Context, id: String) {
@@ -162,25 +236,71 @@ class OfflineDownloadService : DownloadService(
             sendRemoveDownload(context, OfflineDownloadService::class.java, id, true)
         }
 
+        fun clearAll(context: Context) {
+            metaMap.clear()
+            saveMeta(context)
+            sendRemoveAllDownloads(context, OfflineDownloadService::class.java, true)
+        }
+
         fun setWifiOnly(context: Context, okHttpClient: OkHttpClient, wifiOnly: Boolean) {
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_WIFI_ONLY, wifiOnly)
+                    .apply()
+            } catch (_: Exception) {}
             val dm = getManager(context, okHttpClient)
             dm.requirements = Requirements(
                 if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK
             )
         }
 
+        fun getDownloadRequest(id: String, streamUrl: String): DownloadRequest? {
+            val dm = managerInstance ?: return null
+            return try {
+                if (id.isNotBlank()) {
+                    dm.downloadIndex.getDownload(id)?.request?.let { return it }
+                }
+                dm.downloadIndex.getDownloads().use { c ->
+                    while (c.moveToNext()) {
+                        val req = c.download.request
+                        if (req.uri.toString() == streamUrl) return req
+                    }
+                }
+                null
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun failureMessage(reason: Int): String? {
+            return when (reason) {
+                Download.FAILURE_REASON_NONE -> null
+                Download.FAILURE_REASON_UNKNOWN -> "Помилка завантаження"
+                else -> "Помилка мережі ($reason)"
+            }
+        }
+
         fun snapshotJson(context: Context): String {
             loadMeta(context)
-            val out = JSONArray()
-            val dm = managerInstance ?: return out.toString()
+            val list = mutableListOf<JSONObject>()
+            val dm = managerInstance ?: return "[]"
             val cursor = dm.downloadIndex.getDownloads()
             cursor.use { c ->
                 while (c.moveToNext()) {
                     val dl = c.download
-                    val meta = metaMap[dl.request.id] ?: JSONObject().apply {
-                        put("id", dl.request.id)
-                        put("streamUrl", dl.request.uri.toString())
-                    }
+                    val meta = metaMap[dl.request.id]
+                        ?: try {
+                            if (dl.request.data.isNotEmpty()) {
+                                JSONObject(String(dl.request.data, Charsets.UTF_8))
+                            } else null
+                        } catch (_: Exception) {
+                            null
+                        }
+                        ?: JSONObject().apply {
+                            put("id", dl.request.id)
+                            put("streamUrl", dl.request.uri.toString())
+                        }
                     val copy = JSONObject(meta.toString())
                     val status = when (dl.state) {
                         Download.STATE_COMPLETED -> "completed"
@@ -190,12 +310,24 @@ class OfflineDownloadService : DownloadService(
                         else -> "queued"
                     }
                     copy.put("status", status)
-                    copy.put("progress", dl.percentDownloaded.coerceIn(0f, 100f).toDouble())
+                    val pct = if (dl.state == Download.STATE_COMPLETED) {
+                        100.0
+                    } else {
+                        dl.percentDownloaded.takeIf { it >= 0f }?.coerceIn(0f, 100f)?.toDouble() ?: 0.0
+                    }
+                    copy.put("progress", pct)
                     copy.put("bytesDownloaded", dl.bytesDownloaded)
-                    copy.put("totalBytes", if (dl.contentLength > 0) dl.contentLength else 0L)
-                    out.put(copy)
+                    copy.put(
+                        "totalBytes",
+                        if (dl.contentLength > 0) dl.contentLength else if (dl.state == Download.STATE_COMPLETED) dl.bytesDownloaded else 0L
+                    )
+                    failureMessage(dl.failureReason)?.let { copy.put("error", it) }
+                    list.add(copy)
                 }
             }
+            list.sortByDescending { it.optLong("addedAt", 0L) }
+            val out = JSONArray()
+            for (item in list) out.put(item)
             return out.toString()
         }
 
@@ -215,8 +347,7 @@ class OfflineDownloadService : DownloadService(
     }
 
     override fun getDownloadManager(): DownloadManager {
-        val client = OkHttpClient.Builder().followRedirects(true).build()
-        return getManager(this, client)
+        return getManager(this, KfdxHttpClient.getClient(this))
     }
 
     override fun getScheduler(): Scheduler? {
@@ -229,11 +360,16 @@ class OfflineDownloadService : DownloadService(
     ): Notification {
         val helper = notificationHelperInstance ?: DownloadNotificationHelper(this, CHANNEL_ID)
             .also { notificationHelperInstance = it }
+        val msg = if (notMetRequirements != 0) {
+            "Очікує підключення Wi-Fi"
+        } else {
+            "Завантаження для офлайну"
+        }
         return helper.buildProgressNotification(
             this,
             android.R.drawable.stat_sys_download,
             null,
-            "Завантаження для офлайну",
+            msg,
             downloads,
             notMetRequirements
         )

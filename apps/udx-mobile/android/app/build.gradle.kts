@@ -50,12 +50,14 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
 
-    // Media3 ExoPlayer (HLS + OkHttp DoH + Offline DownloadService cache)
+    // Media3 ExoPlayer (HLS + OkHttp DoH + Offline DownloadService cache + Session + Effects)
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
     implementation("androidx.media3:media3-database:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
 
     // OkHttp with DNS-over-HTTPS
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
