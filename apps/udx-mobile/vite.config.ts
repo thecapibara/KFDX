@@ -50,7 +50,14 @@ function udxMobileDevProxyPlugin(): Plugin {
     headers: Record<string, string>,
     body: Buffer | undefined,
     redirectsLeft = 4
-  ): Promise<{ status: number; contentType: string; data: Buffer; dohBypass: boolean }> => {
+  ): Promise<{
+    status: number;
+    contentType: string;
+    contentRange?: string;
+    acceptRanges?: string;
+    data: Buffer;
+    dohBypass: boolean;
+  }> => {
     const u = new URL(targetUrl);
     const isHttps = u.protocol === "https:";
     const dohIp = await resolveDoh(u.hostname);
@@ -80,7 +87,7 @@ function udxMobileDevProxyPlugin(): Plugin {
           path: `${u.pathname}${u.search}`,
           method,
           headers: reqHeaders,
-          timeout: 12_000,
+          timeout: 20_000,
           ...(dohIp
             ? {
                 lookup: (_h, opts, cb) => {
@@ -138,6 +145,12 @@ function udxMobileDevProxyPlugin(): Plugin {
             resolve({
               status: res.statusCode || 200,
               contentType: String(res.headers["content-type"] || "text/html; charset=utf-8"),
+              contentRange: res.headers["content-range"]
+                ? String(res.headers["content-range"])
+                : undefined,
+              acceptRanges: res.headers["accept-ranges"]
+                ? String(res.headers["accept-ranges"])
+                : undefined,
               data: Buffer.concat(chunks),
               dohBypass: Boolean(dohIp),
             });
@@ -182,9 +195,14 @@ function udxMobileDevProxyPlugin(): Plugin {
             if (req.headers["x-rdx-referer"]) {
               fwdHeaders["Referer"] = String(req.headers["x-rdx-referer"]);
             }
+            if (req.headers["range"]) {
+              fwdHeaders["Range"] = String(req.headers["range"]);
+            }
             const out = await fetchTarget(targetUrl, req.method || "GET", fwdHeaders, body);
             res.statusCode = out.status;
             res.setHeader("Content-Type", out.contentType);
+            if (out.contentRange) res.setHeader("Content-Range", out.contentRange);
+            if (out.acceptRanges) res.setHeader("Accept-Ranges", out.acceptRanges);
             res.setHeader("X-UDX-DoH", out.dohBypass ? "1" : "0");
             res.end(out.data);
           } catch (err) {

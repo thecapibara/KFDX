@@ -59,6 +59,13 @@ async function fetchWithTimeout(url: string, timeoutMs = TMDB_TIMEOUT_MS): Promi
   }
 }
 
+function normTitle(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яёіїєґ]+/gi, " ")
+    .trim();
+}
+
 export async function resolveTmdbMatch(
   title: string,
   origTitle?: string,
@@ -70,14 +77,14 @@ export async function resolveTmdbMatch(
   const cached = getCachedMatch(cacheKey);
   if (cached !== undefined) return cached;
 
-  const candidates: Array<{ query: string; isLatin: boolean }> = [];
+  const candidates: Array<{ query: string; hasCyrillic: boolean }> = [];
   const seenQ = new Set<string>();
   const addCandidate = (q: string) => {
     const clean = q.replace("(все сезоны)", "").replace("(сериал)", "").trim();
     if (!clean || seenQ.has(clean)) return;
     seenQ.add(clean);
-    const isLatin = /[a-zA-Z]/.test(clean) && !/[а-яА-ЯёЁіІїЇєЄґҐ]/.test(clean);
-    candidates.push({ query: clean, isLatin });
+    const hasCyrillic = /[а-яА-ЯёЁіІїЇєЄґҐ]/.test(clean);
+    candidates.push({ query: clean, hasCyrillic });
   };
 
   if (origTitle) {
@@ -106,6 +113,10 @@ export async function resolveTmdbMatch(
           const data = (await res.json()) as {
             results?: Array<{
               id: number;
+              title?: string;
+              name?: string;
+              original_title?: string;
+              original_name?: string;
               backdrop_path?: string;
               original_language?: string;
               vote_count?: number;
@@ -115,13 +126,29 @@ export async function resolveTmdbMatch(
             }>;
           };
 
+          const qNorm = normTitle(cand.query);
           for (const item of data.results || []) {
             if (!item.backdrop_path) continue;
             const origLang = item.original_language || "";
 
             let score = (item.vote_count || 0) * 2 + (item.popularity || 0);
             if (mediaType && st === mediaType) score += 20000;
-            if (!cand.isLatin && ["ru", "uk", "be"].includes(origLang)) score += 5000;
+            if (cand.hasCyrillic && ["ru", "uk", "be"].includes(origLang)) score += 2000;
+
+            const itemTitles = [item.title, item.name, item.original_title, item.original_name]
+              .filter((t): t is string => Boolean(t))
+              .map(normTitle)
+              .filter(Boolean);
+            if (qNorm && itemTitles.includes(qNorm)) {
+              score += 80000;
+            } else if (
+              qNorm &&
+              itemTitles.some((t) => t.startsWith(qNorm + " ") || qNorm.startsWith(t + " "))
+            ) {
+              score += 15000;
+            } else if (qNorm && itemTitles.length > 0) {
+              score -= 15000;
+            }
 
             if (!Number.isNaN(expectedYear)) {
               const rel = item.release_date || item.first_air_date || "";
@@ -140,7 +167,7 @@ export async function resolveTmdbMatch(
             }
           }
 
-          if (best && best.score >= (!Number.isNaN(expectedYear) ? 100000 : 100)) {
+          if (best && best.score >= (!Number.isNaN(expectedYear) ? 180000 : 95000)) {
             const found = { id: best.id, mediaType: best.mediaType, backdropUrl: best.backdropUrl };
             setCachedMatch(cacheKey, found);
             return found;

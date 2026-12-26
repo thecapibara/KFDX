@@ -38,6 +38,7 @@ import type {
   Translator,
 } from "@kfdx/tv-core";
 import { isNativeAndroidMobile, mobilePlatform } from "../platform/bridge";
+import { getMobileShellConfig } from "../config";
 import {
   MOBILE_LUT_PRESETS,
   getAudioBoost,
@@ -359,16 +360,67 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [native, streamUrl, referer, retryToken]);
 
-  // Browser fallback via hls.js
+  // Browser fallback via hls.js (with automatic local dev-proxy fallback for Origin-gated CDNs like tortuga.tw)
   useEffect(() => {
     if (native || !videoRef.current || !streamUrl) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
+    let disposed = false;
+    let triedProxy = false;
     setPlayerError(null);
     setBuffering(true);
 
-    if (streamUrl.includes(".m3u8") && Hls.isSupported()) {
-      hls = new Hls();
+    const isLocalHost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+    const devProxy = isLocalHost ? getMobileShellConfig().devProxyPath : "";
+
+    const createDevProxyHlsLoader = (proxyPath: string) => {
+      const BaseLoader = Hls.DefaultConfig.loader;
+      return class DevProxyHlsLoader extends BaseLoader {
+        load(context: any, config: any, callbacks: any) {
+          const origUrl: string = context.url;
+          const shouldProxy = /^https?:\/\//i.test(origUrl) && !origUrl.includes(proxyPath);
+          const proxiedContext = shouldProxy
+            ? { ...context, url: `${proxyPath}?url=${encodeURIComponent(origUrl)}` }
+            : context;
+          const wrappedCallbacks = shouldProxy
+            ? {
+                ...callbacks,
+                onSuccess: (response: any, stats: any, ctx: any, networkDetails: any) => {
+                  callbacks.onSuccess(
+                    { ...response, url: origUrl },
+                    stats,
+                    { ...ctx, url: origUrl },
+                    networkDetails
+                  );
+                },
+                onError: (response: any, ctx: any, networkDetails: any, stats: any) => {
+                  callbacks.onError(response, { ...ctx, url: origUrl }, networkDetails, stats);
+                },
+                onTimeout: (stats: any, ctx: any, networkDetails: any) => {
+                  callbacks.onTimeout(stats, { ...ctx, url: origUrl }, networkDetails);
+                },
+              }
+            : callbacks;
+          super.load(proxiedContext, config, wrappedCallbacks);
+        }
+      };
+    };
+
+    const startHls = (useProxy: boolean) => {
+      if (disposed) return;
+      hls?.destroy();
+      hls = new Hls(
+        useProxy && devProxy
+          ? {
+              loader: createDevProxyHlsLoader(devProxy) as any,
+              xhrSetup: (xhr) => {
+                if (referer) xhr.setRequestHeader("X-RDX-Referer", referer);
+              },
+            }
+          : {}
+      );
       hlsRef.current = hls;
       hls.loadSource(streamUrl);
       hls.attachMedia(video);
@@ -382,10 +434,24 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (data.fatal) {
+          if (
+            data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+            !useProxy &&
+            devProxy &&
+            !triedProxy
+          ) {
+            triedProxy = true;
+            startHls(true);
+            return;
+          }
           setPlayerError("Не вдалося завантажити HLS-потік");
           setBuffering(false);
         }
       });
+    };
+
+    if (streamUrl.includes(".m3u8") && Hls.isSupported()) {
+      startHls(Boolean(devProxy && /tortuga\./i.test(streamUrl)));
     } else {
       hlsRef.current = null;
       setHlsHeights([]);
@@ -395,10 +461,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     }
 
     return () => {
+      disposed = true;
       hls?.destroy();
       hlsRef.current = null;
     };
-  }, [native, streamUrl, retryToken]);
+  }, [native, streamUrl, referer, retryToken]);
 
   // Back button closes sheets/drawers first, otherwise exits player immediately
   useEffect(() => {

@@ -228,9 +228,9 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     };
   }, [media.url, media.id, hidePremium]);
 
-  // Lazy TMDB backdrop fetch
+  // Lazy TMDB backdrop fetch (wait for details so orig_title & info_table year are available)
   useEffect(() => {
-    if (backdropUrl) return;
+    if (backdropUrl || loading) return;
     let cancelled = false;
     const title = details?.title || media.title;
     const explicitOrig =
@@ -241,7 +241,13 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
         ?.split("•")
         .map((p) => p.trim())
         .find((p) => /[a-zA-Z]{2,}/.test(p) && !/^(19|20)\d\d$/.test(p));
-    const year = details?.year || media.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
+    const infoYear = details?.info_table
+      ?.find(([k]) => {
+        const lk = k.toLowerCase();
+        return lk.includes("рік") || lk.includes("год") || lk.includes("дата");
+      })?.[1]
+      ?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
+    const year = details?.year || infoYear || media.misc_info?.match(/\b(19\d\d|20\d\d)\b/)?.[0];
     const mediaType: "movie" | "tv" =
       (details && (details.seasons.length > 0 || details.episodes.length > 0)) ||
       media.entity_type?.toLowerCase().includes("series") ||
@@ -258,7 +264,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [media, details, backdropUrl]);
+  }, [media, details, loading, backdropUrl]);
 
   // Observe sentinel so TMDB recommendations only fire when user scrolls near "Схожі"
   useEffect(() => {
