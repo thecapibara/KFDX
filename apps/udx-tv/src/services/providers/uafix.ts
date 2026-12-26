@@ -9,6 +9,8 @@ import type { Provider, ProviderDetailsResult } from "@kfdx/tv-core";
 
 export const UAFIX_BASE = "https://uafix.net";
 
+let searchCooldownUntil = 0;
+
 const EPISODE_LINK_RE = /\/season-(\d+)-episode-(\d+)\/?$/;
 const YEAR_RE = /\b(19\d{2}|20\d{2})\b/;
 const WATCH_ONLINE_RE = /\s+дивитись\s+онлайн.*$/i;
@@ -414,9 +416,18 @@ export const uafix: Provider = {
   },
 
   async searchMedia(query: string): Promise<MediaCard[]> {
+    if (Date.now() < searchCooldownUntil) return [];
     const url = `${UAFIX_BASE}/index.php?do=search&subaction=search&story=${encodeURIComponent(query.trim())}`;
-    const html = await fetchHtml(url, UAFIX_BASE);
-    return parseSearchCards(html, UAFIX_BASE);
+    try {
+      const html = await fetchHtml(url, UAFIX_BASE);
+      return parseSearchCards(html, UAFIX_BASE);
+    } catch (err) {
+      if (String(err).includes("429")) {
+        searchCooldownUntil = Date.now() + 60_000;
+        return [];
+      }
+      throw err;
+    }
   },
 
   async searchAutocomplete(query: string): Promise<SearchItem[]> {

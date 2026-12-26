@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bookmark,
@@ -87,6 +87,8 @@ const BOOKMARK_CATS: { id: string; label: string }[] = [
   { id: "awaiting_release", label: "В очікуванні" },
 ];
 
+const relatedCache = new Map<string, MediaCard[]>();
+
 function fmtTime(sec: number): string {
   const s = Math.floor(sec);
   const h = Math.floor(s / 3600);
@@ -130,9 +132,22 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
   const [episode, setEpisode] = useState(1);
   const [playingNow, setPlayingNow] = useState(false);
   const [related, setRelated] = useState<MediaCard[]>([]);
+  const [relatedVisible, setRelatedVisible] = useState(false);
   const [bmSheetOpen, setBmSheetOpen] = useState(false);
   const [batchDownloading, setBatchDownloading] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
+
+  const loadDetailsRef = useRef(loadDetails);
+  loadDetailsRef.current = loadDetails;
+  const searchRelatedRef = useRef(searchRelated);
+  searchRelatedRef.current = searchRelated;
+  const savedProgressRef = useRef(savedProgress);
+  savedProgressRef.current = savedProgress;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
+  const relatedSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Download Bottom Sheet
   const [dlSheetOpen, setDlSheetOpen] = useState(false);
@@ -161,13 +176,16 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     setInfoExpanded(false);
     setBackdropUrl(initialBackdrop);
     setRelated([]);
-  }, [media, initialBackdrop]);
+    setRelatedVisible(false);
+  }, [media.url, media.id, initialBackdrop]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    loadDetails(media)
+    const currentMedia = mediaRef.current;
+    loadDetailsRef
+      .current(currentMedia)
       .then((d) => {
         if (cancelled) return;
         setDetails(d);
@@ -179,21 +197,22 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
           ? d.translators.filter((t) => !t.is_premium)
           : d.translators;
         const prefName = getPreferredTranslator().toLowerCase();
+        const prog = savedProgressRef.current;
         const restoredTr =
-          (savedProgress?.translator_id &&
-            availTr.find((t) => t.id === savedProgress.translator_id)) ||
+          (prog?.translator_id &&
+            availTr.find((t) => t.id === prog.translator_id)) ||
           (prefName && availTr.find((t) => t.name.toLowerCase().includes(prefName))) ||
           availTr.find((t) => t.is_active) ||
           availTr[0];
         setTranslator(restoredTr);
 
-        if (savedProgress?.season) {
-          setSeason(savedProgress.season);
+        if (prog?.season) {
+          setSeason(prog.season);
         } else if (d.seasons.length > 0) {
           setSeason(parseInt(d.seasons[0].id, 10) || 1);
         }
-        if (savedProgress?.episode) {
-          setEpisode(savedProgress.episode);
+        if (prog?.episode) {
+          setEpisode(prog.episode);
         } else if (d.episodes.length > 0) {
           setEpisode(parseInt(d.episodes[0].episode_id, 10) || 1);
         }
@@ -207,8 +226,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, loadDetails]);
+  }, [media.url, media.id, hidePremium]);
 
   // Lazy TMDB backdrop fetch
   useEffect(() => {
@@ -242,9 +260,41 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     };
   }, [media, details, backdropUrl]);
 
+  // Observe sentinel so TMDB recommendations only fire when user scrolls near "Схожі"
+  useEffect(() => {
+    if (!details || (details.related && details.related.length > 0)) return;
+    const node = relatedSentinelRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setRelatedVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setRelatedVisible(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, [details]);
+
   // Lazy TMDB related fallback if provider returned none
   useEffect(() => {
-    if (!details || (details.related && details.related.length > 0) || !searchRelated) return;
+    if (!details || (details.related && details.related.length > 0) || !searchRelatedRef.current) {
+      return;
+    }
+    const cacheKey = details.id || details.url;
+    const cached = relatedCache.get(cacheKey);
+    if (cached) {
+      setRelated(cached);
+      return;
+    }
+    if (!relatedVisible) return;
+
     let cancelled = false;
     const mt: "movie" | "tv" =
       details.seasons.length > 0 || details.episodes.length > 0 ? "tv" : "movie";
@@ -254,16 +304,28 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       details.year,
       mt,
       details.id,
-      searchRelated
+      (q) => searchRelatedRef.current!(q),
+      {
+        limit: 5,
+        concurrency: 1,
+        delayMs: 250,
+        isCancelled: () => cancelled,
+      }
     )
       .then((items) => {
-        if (!cancelled && items.length > 0) setRelated(items);
+        if (cancelled) return;
+        if (relatedCache.size >= 50) {
+          const oldest = relatedCache.keys().next().value;
+          if (oldest !== undefined) relatedCache.delete(oldest);
+        }
+        relatedCache.set(cacheKey, items);
+        if (items.length > 0) setRelated(items);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [details, searchRelated]);
+  }, [details, relatedVisible]);
 
   useEffect(() => {
     if (autoOpenDownload && details && !loading) {
@@ -276,9 +338,9 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     return mobilePlatform.onBack(() => {
       if (dlSheetOpen) setDlSheetOpen(false);
       else if (bmSheetOpen) setBmSheetOpen(false);
-      else onClose();
+      else onCloseRef.current();
     });
-  }, [dlSheetOpen, bmSheetOpen, onClose]);
+  }, [dlSheetOpen, bmSheetOpen]);
 
   const inferredSeries =
     Boolean(media.series_info) ||
@@ -877,7 +939,8 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
               </div>
             )}
 
-            {/* Related titles */}
+            {/* Related titles sentinel & list */}
+            <div ref={relatedSentinelRef} className="h-1" />
             {related.length > 0 && onSelectMedia && (
               <div className="space-y-2.5 pt-2">
                 <h2 className="text-sm font-black text-white">Схожі</h2>

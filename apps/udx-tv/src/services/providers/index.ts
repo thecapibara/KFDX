@@ -312,7 +312,10 @@ export const sources = {
     return cards;
   },
 
-  searchMedia: async (query: string): Promise<MediaCard[]> => {
+  searchMedia: async (
+    query: string,
+    opts?: { typoFallback?: boolean }
+  ): Promise<MediaCard[]> => {
     const raw = await searchAllProviders(query);
     const { results, strong } = filterIrrelevantSearchResults(raw, query);
 
@@ -320,7 +323,7 @@ export const sources = {
     let bestStrong = strong;
 
     // Typo-tolerant fallback when the direct search has fewer than three strong hits.
-    if (strong < 3 && query.trim().length >= 3) {
+    if ((opts?.typoFallback ?? true) && strong < 3 && query.trim().length >= 3) {
       const corrections = await suggestTypoCorrections(query, suggestTitlesForQuery);
       if (corrections.length > 0) {
         let pool = raw.slice();

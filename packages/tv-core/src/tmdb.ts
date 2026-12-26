@@ -242,20 +242,35 @@ export async function getTmdbRecommendations(
   year: string | undefined,
   mediaType: "movie" | "tv" | undefined,
   excludeId: string | undefined,
-  search: (q: string) => Promise<MediaCard[]>
+  search: (q: string) => Promise<MediaCard[]>,
+  options?: { limit?: number; concurrency?: number; delayMs?: number; isCancelled?: () => boolean }
 ): Promise<MediaCard[]> {
   const recs = await fetchTmdbRecommendationCandidates(title, origTitle, year, mediaType, 10);
   if (recs.length === 0) return [];
 
-  const limited = recs.slice(0, 6);
+  const limit = options?.limit ?? 5;
+  const concurrency = Math.max(1, options?.concurrency ?? 1);
+  const delayMs = options?.delayMs ?? 200;
+
+  const limited = recs.slice(0, limit);
   const settled: (MediaCard | null)[] = new Array(limited.length).fill(null);
   let nextIdx = 0;
-  const workers = Array.from({ length: Math.min(2, limited.length) }, async () => {
+  const workers = Array.from({ length: Math.min(concurrency, limited.length) }, async () => {
     while (nextIdx < limited.length) {
+      if (options?.isCancelled?.()) break;
       const idx = nextIdx++;
       const rec = limited[idx];
+      if (idx > 0 && delayMs > 0) {
+        await new Promise((r) => setTimeout(r, delayMs));
+        if (options?.isCancelled?.()) break;
+      }
       let results = await search(rec.title).catch(() => []);
+      if (options?.isCancelled?.()) break;
       if (results.length === 0 && rec.origTitle) {
+        if (delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+          if (options?.isCancelled?.()) break;
+        }
         results = await search(rec.origTitle).catch(() => []);
       }
       settled[idx] =

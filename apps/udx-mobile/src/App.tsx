@@ -925,7 +925,7 @@ export default function App() {
             setAutoOpenDownload(false);
             setSelectedMedia(card);
           }}
-          searchRelated={mobileApi.searchMedia}
+          searchRelated={mobileApi.searchRelated}
           onClose={() => {
             setAutoOpenDownload(false);
             setSelectedMedia(null);

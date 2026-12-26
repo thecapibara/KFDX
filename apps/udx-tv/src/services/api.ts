@@ -320,7 +320,7 @@ export const api = {
   ): Promise<MediaCard[]> => {
     try {
       return await tmdbGetRecommendations(title, origTitle, year, mediaType, excludeId, (q) =>
-        sources.searchMedia(q)
+        sources.searchMedia(q, { typoFallback: false })
       );
     } catch {
       return [];

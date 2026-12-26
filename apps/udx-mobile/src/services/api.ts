@@ -53,6 +53,9 @@ export const mobileApi = {
 
   searchMedia: (query: string): Promise<MediaCard[]> => sources.searchMedia(query),
 
+  searchRelated: (query: string): Promise<MediaCard[]> =>
+    sources.searchMedia(query, { typoFallback: false }),
+
   searchAutocomplete: (query: string): Promise<SearchItem[]> =>
     sources.searchAutocomplete(query).catch(() => []),
 
