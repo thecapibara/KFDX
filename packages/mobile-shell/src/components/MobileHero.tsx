@@ -22,9 +22,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   const slides = items.slice(0, 6);
   const [index, setIndex] = useState(0);
   const [isTouching, setIsTouching] = useState(false);
-  const [dragX, setDragX] = useState(0);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
-  const axisRef = useRef<"x" | "y" | null>(null);
   const swipedRef = useRef(false);
 
   useEffect(() => {
@@ -51,32 +49,14 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     if (!t) return;
     setIsTouching(true);
     touchRef.current = { x: t.clientX, y: t.clientY };
-    axisRef.current = null;
     swipedRef.current = false;
-    setDragX(0);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = touchRef.current;
-    const t = e.touches[0];
-    if (!start || !t || slides.length <= 1) return;
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (!axisRef.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-      axisRef.current = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    }
-    if (axisRef.current === "x") {
-      setDragX(Math.max(-72, Math.min(72, dx * 0.35)));
-    }
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = touchRef.current;
     const t = e.changedTouches[0];
     touchRef.current = null;
-    axisRef.current = null;
     setIsTouching(false);
-    setDragX(0);
     if (!start || !t || slides.length <= 1) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -88,9 +68,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
 
   const handleTouchCancel = () => {
     touchRef.current = null;
-    axisRef.current = null;
     setIsTouching(false);
-    setDragX(0);
   };
 
   const handleHeroClick = () => {
@@ -104,23 +82,12 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   return (
     <div
       onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onClick={handleHeroClick}
       className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none cursor-pointer"
     >
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={
-          dragX
-            ? { transform: `translate3d(${dragX * 0.35}px, 0, 0)`, transition: "none" }
-            : {
-                transform: "translate3d(0, 0, 0)",
-                transition: "transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)",
-              }
-        }
-      >
+      <div className="absolute inset-0 pointer-events-none">
         {slides.map((s, idx) => {
           const sKey = s.id || s.url || String(idx);
           const sImg = backdrops[sKey] || s.poster;
@@ -146,21 +113,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
       <div className="hidden md:block absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-[var(--bg-base)]/90 via-[var(--bg-base)]/45 to-transparent pointer-events-none" />
 
       <div className="relative z-10 h-full flex flex-col justify-end px-4 md:px-7 pb-5 space-y-2.5 max-w-xl">
-        <div
-          key={key}
-          className="space-y-2 animate-hero-fade-up"
-          style={
-            dragX
-              ? {
-                  transform: `translate3d(${dragX}px, 0, 0)`,
-                  opacity: Math.max(0.55, 1 - Math.abs(dragX) / 140),
-                }
-              : {
-                  transition:
-                    "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease-out",
-                }
-          }
-        >
+        <div key={key} className="space-y-2 animate-hero-fade-up">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold uppercase">
               {isSeries ? "Серіал" : "Фільм"}
