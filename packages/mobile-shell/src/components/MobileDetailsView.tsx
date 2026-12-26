@@ -80,6 +80,17 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
   const downloads = useOfflineDownloads();
 
   useEffect(() => {
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -236,7 +247,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--bg-base)] overflow-y-auto no-scrollbar safe-bottom">
+    <div className="fixed inset-0 z-50 bg-[var(--bg-base)] overflow-y-auto overscroll-contain no-scrollbar safe-bottom">
       {/* Backdrop */}
       <div className="relative w-full h-[270px] sm:h-[310px] overflow-hidden bg-zinc-950">
         <img

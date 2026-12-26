@@ -67,7 +67,15 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const seekingRef = useRef(false);
   const brightnessRef = useRef(0.75);
   const volumeRef = useRef(0.75);
-  const touchStartRef = useRef<{ x: number; y: number; side: "left" | "right" } | null>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    lastY: number;
+    side: "left" | "right";
+    mode: "seek" | "brightness" | "volume" | null;
+    startPos: number;
+    targetPos: number;
+  } | null>(null);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const gestureSwipedRef = useRef(false);
 
@@ -207,7 +215,15 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     if (target?.closest("button, input")) return;
     const t = e.touches[0];
     const side = t.clientX < window.innerWidth / 2 ? "left" : "right";
-    touchStartRef.current = { x: t.clientX, y: t.clientY, side };
+    touchStartRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      lastY: t.clientY,
+      side,
+      mode: null,
+      startPos: posRef.current,
+      targetPos: posRef.current,
+    };
     gestureSwipedRef.current = false;
 
     const now = Date.now();
@@ -224,13 +240,40 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (locked || !touchStartRef.current || e.touches.length !== 1) return;
-    const dy = touchStartRef.current.y - e.touches[0].clientY;
-    if (Math.abs(dy) < 16) return;
+    const start = touchStartRef.current;
+    if (locked || !start || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dyTotal = start.y - t.clientY;
+
+    if (start.mode === null) {
+      if (Math.abs(dx) < 16 && Math.abs(dyTotal) < 16) return;
+      start.mode =
+        Math.abs(dx) > Math.abs(dyTotal)
+          ? "seek"
+          : start.side === "left"
+            ? "brightness"
+            : "volume";
+    }
+
+    if (start.mode === "seek") {
+      gestureSwipedRef.current = true;
+      seekingRef.current = true;
+      const deltaSec = Math.round((dx / Math.max(window.innerWidth, 320)) * 180);
+      const maxPos = durRef.current > 0 ? durRef.current : posRef.current + 600;
+      const target = Math.max(0, Math.min(maxPos, start.startPos + deltaSec));
+      start.targetPos = target;
+      setPos(target);
+      setGestureLabel(`${deltaSec >= 0 ? "+" : "-"}${fmt(Math.abs(deltaSec))} · ${fmt(target)}`);
+      return;
+    }
+
+    const dy = start.lastY - t.clientY;
+    if (Math.abs(dy) < 4) return;
     gestureSwipedRef.current = true;
-    touchStartRef.current.y = e.touches[0].clientY;
+    start.lastY = t.clientY;
     const step = dy / 220;
-    if (touchStartRef.current.side === "left") {
+    if (start.mode === "brightness") {
       brightnessRef.current = Math.max(0.05, Math.min(1, brightnessRef.current + step));
       mobilePlatform.player.setBrightness(brightnessRef.current);
       setGestureLabel(`Яскравість ${Math.round(brightnessRef.current * 100)}%`);
@@ -243,6 +286,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   };
 
   const handleTouchEnd = () => {
+    const start = touchStartRef.current;
+    if (start?.mode === "seek") {
+      seekTo(start.targetPos);
+      seekingRef.current = false;
+    }
     touchStartRef.current = null;
     window.setTimeout(() => setGestureLabel(null), 400);
   };

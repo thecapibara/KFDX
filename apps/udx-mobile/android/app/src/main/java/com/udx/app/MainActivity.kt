@@ -29,6 +29,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -214,7 +215,17 @@ class MainActivity : AppCompatActivity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        webView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (isInPictureInPictureMode) {
+            webView.visibility = View.GONE
+        } else {
+            webView.visibility = View.VISIBLE
+            if (lifecycle.currentState == Lifecycle.State.CREATED) {
+                // Dismissed PiP via × / drag-to-close -> pause playback instead of background audio
+                exoPlayer?.pause()
+            } else if (isVideoPlaying) {
+                setFullscreenSystemBars(true)
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
