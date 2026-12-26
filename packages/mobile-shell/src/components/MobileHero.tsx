@@ -21,16 +21,17 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
 }) => {
   const slides = items.slice(0, 6);
   const [index, setIndex] = useState(0);
+  const [isTouching, setIsTouching] = useState(false);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
 
   useEffect(() => {
-    if (slides.length <= 1 || paused) return;
-    const t = window.setInterval(() => {
+    if (slides.length <= 1 || paused || isTouching) return;
+    const t = window.setTimeout(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, 8000);
-    return () => window.clearInterval(t);
-  }, [slides.length, paused]);
+    return () => window.clearTimeout(t);
+  }, [index, slides.length, paused, isTouching]);
 
   if (slides.length === 0) {
     return <div className="w-full h-[380px] sm:h-[420px] bg-zinc-950 animate-pulse" />;
@@ -47,6 +48,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
     if (!t) return;
+    setIsTouching(true);
     touchRef.current = { x: t.clientX, y: t.clientY };
     swipedRef.current = false;
   };
@@ -55,6 +57,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     const start = touchRef.current;
     const t = e.changedTouches[0];
     touchRef.current = null;
+    setIsTouching(false);
     if (!start || !t || slides.length <= 1) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -62,6 +65,11 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
       swipedRef.current = true;
       setIndex((i) => (dx < 0 ? (i + 1) % slides.length : (i - 1 + slides.length) % slides.length));
     }
+  };
+
+  const handleTouchCancel = () => {
+    touchRef.current = null;
+    setIsTouching(false);
   };
 
   const handleHeroClick = () => {
@@ -76,6 +84,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       onClick={handleHeroClick}
       className="relative w-full h-[410px] sm:h-[440px] md:h-[400px] overflow-hidden select-none cursor-pointer"
     >
@@ -153,7 +162,7 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
         </div>
 
         {slides.length > 1 && (
-          <div className="flex items-center gap-1.5 pt-1">
+          <div className="flex items-center justify-center md:justify-start gap-1.5 pt-1.5">
             {slides.map((s, idx) => (
               <button
                 key={s.id || s.url || idx}
