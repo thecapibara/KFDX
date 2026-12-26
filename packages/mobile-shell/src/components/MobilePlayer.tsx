@@ -812,65 +812,74 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         </div>
 
         {/* Center controls */}
-        {!locked && (
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              bumpOsd();
-            }}
-            className="flex items-center justify-center gap-6 sm:gap-10 self-center w-fit mx-auto"
-          >
-            {prevEp && onEpisodeChange && (
+        {!locked && (() => {
+          const hasEpNav = Boolean(onEpisodeChange && (prevEp || nextEp));
+          return (
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                bumpOsd();
+              }}
+              className="flex items-center justify-center gap-6 sm:gap-10 self-center w-fit mx-auto"
+            >
+              {hasEpNav &&
+                (prevEp && onEpisodeChange ? (
+                  <button
+                    type="button"
+                    onClick={() => onEpisodeChange(prevEp.season, prevEp.episode)}
+                    className="w-10 h-10 shrink-0 rounded-full bg-black/45 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Попередня серія"
+                  >
+                    <SkipBack className="w-5 h-5" />
+                  </button>
+                ) : (
+                  <div className="w-10 h-10 shrink-0" aria-hidden="true" />
+                ))}
               <button
                 type="button"
-                onClick={() => onEpisodeChange(prevEp.season, prevEp.episode)}
-                className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center text-white cursor-pointer"
-                aria-label="Попередня серія"
+                onClick={() => seekTo(pos - seekStep)}
+                className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
               >
-                <SkipBack className="w-5 h-5" />
+                <RotateCcw className="w-7 h-7" />
+                <span className="text-[10px] font-bold">-{seekStep}с</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => seekTo(pos - seekStep)}
-              className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
-            >
-              <RotateCcw className="w-7 h-7" />
-              <span className="text-[10px] font-bold">-{seekStep}с</span>
-            </button>
-            <button
-              type="button"
-              onClick={togglePlay}
-              className="w-16 h-16 rounded-full bg-rose-600 flex items-center justify-center text-white shadow-xl cursor-pointer relative"
-            >
-              {buffering || switchingStream ? (
-                <Loader2 className="w-8 h-8 animate-spin" />
-              ) : playing ? (
-                <Pause className="w-8 h-8 fill-current" />
-              ) : (
-                <Play className="w-8 h-8 fill-current ml-1" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => seekTo(pos + seekStep)}
-              className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
-            >
-              <RotateCw className="w-7 h-7" />
-              <span className="text-[10px] font-bold">+{seekStep}с</span>
-            </button>
-            {nextEp && onEpisodeChange && (
               <button
                 type="button"
-                onClick={() => onEpisodeChange(nextEp.season, nextEp.episode)}
-                className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center text-white cursor-pointer"
-                aria-label="Наступна серія"
+                onClick={togglePlay}
+                className="w-16 h-16 rounded-full bg-rose-600 flex items-center justify-center text-white shadow-xl cursor-pointer relative"
               >
-                <SkipForward className="w-5 h-5" />
+                {buffering || switchingStream ? (
+                  <Loader2 className="w-8 h-8 animate-spin" />
+                ) : playing ? (
+                  <Pause className="w-8 h-8 fill-current" />
+                ) : (
+                  <Play className="w-8 h-8 fill-current ml-1" />
+                )}
               </button>
-            )}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => seekTo(pos + seekStep)}
+                className="flex flex-col items-center gap-0.5 text-white cursor-pointer"
+              >
+                <RotateCw className="w-7 h-7" />
+                <span className="text-[10px] font-bold">+{seekStep}с</span>
+              </button>
+              {hasEpNav &&
+                (nextEp && onEpisodeChange ? (
+                  <button
+                    type="button"
+                    onClick={() => onEpisodeChange(nextEp.season, nextEp.episode)}
+                    className="w-10 h-10 shrink-0 rounded-full bg-black/45 flex items-center justify-center text-white cursor-pointer"
+                    aria-label="Наступна серія"
+                  >
+                    <SkipForward className="w-5 h-5" />
+                  </button>
+                ) : (
+                  <div className="w-10 h-10 shrink-0" aria-hidden="true" />
+                ))}
+            </div>
+          );
+        })()}
 
         {/* Bottom bar */}
         {!locked && (
@@ -884,7 +893,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
             <div className="flex items-center gap-3 text-xs font-mono text-zinc-200">
               <span>{fmt(pos)}</span>
               <div className="relative flex-1 h-5 flex items-center">
-                <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
                   <div
                     className="h-full bg-white/35 absolute left-0 top-1/2 -translate-y-1/2 rounded-full pointer-events-none"
                     style={{ width: `${bufferedPct}%` }}
@@ -894,6 +903,10 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
+                <div
+                  className="w-3.5 h-3.5 rounded-full bg-rose-500 shadow-md ring-2 ring-white/25 absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none"
+                  style={{ left: `${progressPct}%` }}
+                />
                 <input
                   type="range"
                   min={0}
