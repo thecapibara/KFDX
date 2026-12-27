@@ -332,7 +332,7 @@ export default function App() {
       initialPosSec = 0
     ) => {
       if (!streams.qualities.length) return;
-      setSelectedMedia(null);
+      setAutoOpenDownload(false);
       setPlayback({
         mediaId: details.id,
         mediaUrl: details.url,
