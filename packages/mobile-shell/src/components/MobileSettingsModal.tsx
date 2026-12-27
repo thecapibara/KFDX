@@ -22,6 +22,7 @@ import type { SyncEngine } from "@kfdx/sync-core";
 import { MobileSyncSection } from "./MobileSyncSection";
 import { getMobileShellConfig, mobileStorageKey } from "../config";
 import {
+  DEFAULT_LABS_CONFIG,
   MOBILE_ACCENTS,
   MOBILE_LUT_PRESETS,
   getAudioBoost,
@@ -169,6 +170,20 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
     const next = { ...labs, ...patch };
     setLabsState(next);
     setLabsConfig(next);
+  };
+
+  const toggleLabsEnabled = () => {
+    const turningOn = !labs.enabled;
+    const isUntouched =
+      labs.lutPreset === "none" &&
+      labs.contrast === 0 &&
+      labs.saturation === 0 &&
+      labs.warmth === 0;
+    updateLabs(
+      turningOn && isUntouched
+        ? { enabled: true, lutPreset: "kodak_2383" }
+        : { enabled: turningOn }
+    );
   };
 
   const runCheckSources = async () => {
@@ -485,15 +500,26 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => updateLabs({ enabled: !labs.enabled })}
-                    className={`w-10 h-6 rounded-full p-0.5 flex items-center cursor-pointer ${
-                      labs.enabled ? "bg-emerald-500 justify-end" : "bg-zinc-700 justify-start"
-                    }`}
-                  >
-                    <span className="w-5 h-5 rounded-full bg-white" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {labs.enabled && (
+                      <button
+                        type="button"
+                        onClick={() => updateLabs({ ...DEFAULT_LABS_CONFIG, enabled: true })}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-zinc-200 cursor-pointer"
+                      >
+                        Скинути
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={toggleLabsEnabled}
+                      className={`w-10 h-6 rounded-full p-0.5 flex items-center cursor-pointer ${
+                        labs.enabled ? "bg-emerald-500 justify-end" : "bg-zinc-700 justify-start"
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white" />
+                    </button>
+                  </div>
                 </div>
 
                 {labs.enabled && (
@@ -517,14 +543,20 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
                     </div>
 
                     <div className="space-y-2 text-xs text-zinc-300">
-                      <SliderRow
-                        label="Інтенсивність LUT"
-                        value={labs.lutIntensity}
-                        min={0}
-                        max={100}
-                        suffix="%"
-                        onChange={(v) => updateLabs({ lutIntensity: v })}
-                      />
+                      <div className={labs.lutPreset === "none" ? "opacity-45 pointer-events-none" : ""}>
+                        <SliderRow
+                          label={
+                            labs.lutPreset === "none"
+                              ? "Інтенсивність LUT (оберіть пресет)"
+                              : "Інтенсивність LUT"
+                          }
+                          value={labs.lutIntensity}
+                          min={0}
+                          max={100}
+                          suffix="%"
+                          onChange={(v) => updateLabs({ lutIntensity: v })}
+                        />
+                      </div>
                       <SliderRow
                         label="Контраст"
                         value={labs.contrast}

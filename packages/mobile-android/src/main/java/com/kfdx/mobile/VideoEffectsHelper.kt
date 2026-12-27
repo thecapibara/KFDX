@@ -11,6 +11,7 @@ import androidx.media3.effect.SingleColorLut
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 @OptIn(UnstableApi::class)
 object VideoEffectsHelper {
@@ -36,55 +37,60 @@ object VideoEffectsHelper {
         var b = b0
         when (preset) {
             "kodak_2383" -> {
-                r = sCurve(r, 0.35f) * 1.03f
-                g = sCurve(g, 0.32f)
-                b = sCurve(b, 0.30f) * 0.94f + 0.015f
-                val s = adjustSat(r, g, b, 1.08f)
+                val y = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                val shadow = clamp01(1f - y * 1.9f)
+                val hi = clamp01((y - 0.38f) * 1.7f)
+                r = sCurve(r, 0.50f) - shadow * 0.02f + hi * 0.08f
+                g = sCurve(g, 0.48f) + hi * 0.03f
+                b = sCurve(b, 0.46f) + shadow * 0.045f - hi * 0.07f
+                val s = adjustSat(r, g, b, 1.14f)
                 r = s[0]; g = s[1]; b = s[2]
             }
             "teal_orange" -> {
                 val y = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 val shadow = clamp01(1f - y * 1.8f)
                 val highlight = clamp01((y - 0.35f) * 1.6f)
-                r = sCurve(r, 0.3f) - shadow * 0.04f + highlight * 0.06f
-                g = sCurve(g, 0.28f) + shadow * 0.015f + highlight * 0.015f
-                b = sCurve(b, 0.28f) + shadow * 0.06f - highlight * 0.055f
-                val s = adjustSat(r, g, b, 1.12f)
+                r = sCurve(r, 0.38f) - shadow * 0.10f + highlight * 0.11f
+                g = sCurve(g, 0.36f) + shadow * 0.03f + highlight * 0.03f
+                b = sCurve(b, 0.36f) + shadow * 0.12f - highlight * 0.10f
+                val s = adjustSat(r, g, b, 1.18f)
                 r = s[0]; g = s[1]; b = s[2]
             }
             "fuji_eterna" -> {
-                r = 0.025f + r * 0.95f
-                g = 0.028f + g * 0.95f
-                b = 0.032f + b * 0.94f
-                val s = adjustSat(r, g, b, 0.92f)
+                r = 0.05f + r * 0.91f * 0.97f
+                g = 0.05f + g * 0.91f * 1.01f
+                b = 0.05f + b * 0.91f * 1.03f
+                val s = adjustSat(r, g, b, 0.82f)
                 r = s[0]; g = s[1]; b = s[2]
             }
             "warm_vintage" -> {
-                r = r * 1.07f + 0.02f
-                g = g * 1.01f + 0.01f
-                b = b * 0.88f
-                val s = adjustSat(r, g, b, 0.90f)
+                val y = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                val shadow = clamp01(1f - y * 2.0f)
+                r = r * 1.12f + 0.04f + shadow * 0.02f
+                g = g * 1.02f + 0.02f + shadow * 0.01f
+                b = b * 0.78f
+                val s = adjustSat(r, g, b, 0.86f)
                 r = s[0]; g = s[1]; b = s[2]
             }
             "anime_vivid" -> {
-                r = sCurve(r, 0.25f)
-                g = sCurve(g, 0.25f)
-                b = sCurve(b, 0.25f)
-                val s = adjustSat(r, g, b, 1.28f)
+                r = sCurve(r, 0.35f) * 1.03f
+                g = sCurve(g, 0.35f) * 1.02f
+                b = sCurve(b, 0.35f) * 1.04f
+                val s = adjustSat(r, g, b, 1.42f)
                 r = s[0]; g = s[1]; b = s[2]
             }
             "neo_noir" -> {
                 val y = clamp01(0.2126f * r + 0.7152f * g + 0.0722f * b)
-                val c = sCurve(y, 0.55f)
-                r = c * 0.98f
+                val c = sCurve(y, 0.75f)
+                r = c * 0.96f
                 g = c * 0.99f
-                b = c * 1.02f
+                b = c * 1.05f
             }
             "oled_cinema" -> {
-                r = sCurve(r, 0.40f)
-                g = sCurve(g, 0.40f)
-                b = sCurve(b, 0.40f)
-                val s = adjustSat(r, g, b, 1.06f)
+                r = lerp(r.pow(1.18f), sCurve(r, 0.55f), 0.5f)
+                g = lerp(g.pow(1.18f), sCurve(g, 0.55f), 0.5f)
+                b = lerp(b.pow(1.18f), sCurve(b, 0.55f), 0.5f)
+                val s = adjustSat(r, g, b, 1.14f)
                 r = s[0]; g = s[1]; b = s[2]
             }
         }
@@ -103,9 +109,9 @@ object VideoEffectsHelper {
                 for (bi in 0 until LUT_SIZE) {
                     val b0 = bi / denom
                     val graded = gradePreset(preset, r0, g0, b0)
-                    val rr = (clamp01(lerp(r0, graded[0], t)) * 255f).toInt()
-                    val gg = (clamp01(lerp(g0, graded[1], t)) * 255f).toInt()
-                    val bb = (clamp01(lerp(b0, graded[2], t)) * 255f).toInt()
+                    val rr = (clamp01(lerp(r0, graded[0], t)) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                    val gg = (clamp01(lerp(g0, graded[1], t)) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                    val bb = (clamp01(lerp(b0, graded[2], t)) * 255f + 0.5f).toInt().coerceIn(0, 255)
                     cube[ri][gi][bi] = Color.rgb(rr, gg, bb)
                 }
             }

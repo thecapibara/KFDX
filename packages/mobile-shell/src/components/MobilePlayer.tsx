@@ -40,6 +40,7 @@ import type {
 import { isNativeAndroidMobile, mobilePlatform } from "../platform/bridge";
 import { getMobileShellConfig } from "../config";
 import {
+  DEFAULT_LABS_CONFIG,
   MOBILE_LUT_PRESETS,
   getAudioBoost,
   getAutoplayNext,
@@ -177,6 +178,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   const [switchingStream, setSwitchingStream] = useState(false);
 
   const [gestureLabel, setGestureLabel] = useState<string | null>(null);
+  const [labsToast, setLabsToast] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
 
   const onSaveProgressRef = useRef(onSaveProgress);
@@ -353,9 +355,16 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       }
     });
 
+    const onLabsFallback = () => {
+      setLabsToast("Labs Lite вимкнено для цього потоку (GPU)");
+      window.setTimeout(() => setLabsToast(null), 4000);
+    };
+    window.addEventListener("kfdx-mobile-labs-fallback", onLabsFallback);
+
     return () => {
       offState();
       offTracks();
+      window.removeEventListener("kfdx-mobile-labs-fallback", onLabsFallback);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [native, streamUrl, referer, retryToken]);
@@ -550,6 +559,72 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     setLabsConfig(next);
   };
 
+  const toggleLabsEnabled = () => {
+    const turningOn = !labs.enabled;
+    const isUntouched =
+      labs.lutPreset === "none" &&
+      labs.contrast === 0 &&
+      labs.saturation === 0 &&
+      labs.warmth === 0;
+    updateLabs(
+      turningOn && isUntouched
+        ? { enabled: true, lutPreset: "kodak_2383" }
+        : { enabled: turningOn }
+    );
+  };
+
+  const webLabsFilter = useMemo(() => {
+    if (native || !labs.enabled) return undefined;
+    const parts: string[] = [];
+    const t = Math.max(0, Math.min(1, labs.lutIntensity / 100));
+    let contrast = 1 + labs.contrast / 100;
+    let saturate = 1 + labs.saturation / 100;
+    let sepia = 0;
+    let grayscale = 0;
+    let hue = 0;
+    switch (labs.lutPreset) {
+      case "kodak_2383":
+        contrast *= 1 + 0.14 * t;
+        saturate *= 1 + 0.12 * t;
+        sepia += 0.14 * t;
+        break;
+      case "teal_orange":
+        contrast *= 1 + 0.12 * t;
+        saturate *= 1 + 0.2 * t;
+        hue -= 8 * t;
+        break;
+      case "fuji_eterna":
+        contrast *= 1 - 0.1 * t;
+        saturate *= 1 - 0.18 * t;
+        hue += 5 * t;
+        break;
+      case "warm_vintage":
+        sepia += 0.42 * t;
+        saturate *= 1 - 0.12 * t;
+        break;
+      case "anime_vivid":
+        contrast *= 1 + 0.1 * t;
+        saturate *= 1 + 0.42 * t;
+        break;
+      case "neo_noir":
+        grayscale = t;
+        contrast *= 1 + 0.28 * t;
+        break;
+      case "oled_cinema":
+        contrast *= 1 + 0.24 * t;
+        saturate *= 1 + 0.14 * t;
+        break;
+    }
+    if (labs.warmth > 0) sepia += (labs.warmth / 100) * 0.6;
+    if (labs.warmth < 0) hue += (labs.warmth / 30) * 14;
+    if (Math.abs(contrast - 1) > 0.005) parts.push(`contrast(${contrast.toFixed(2)})`);
+    if (Math.abs(saturate - 1) > 0.005) parts.push(`saturate(${saturate.toFixed(2)})`);
+    if (sepia > 0.005) parts.push(`sepia(${sepia.toFixed(2)})`);
+    if (grayscale > 0.005) parts.push(`grayscale(${grayscale.toFixed(2)})`);
+    if (Math.abs(hue) > 0.5) parts.push(`hue-rotate(${hue.toFixed(1)}deg)`);
+    return parts.length > 0 ? parts.join(" ") : undefined;
+  }, [native, labs]);
+
   const currentQualityLabel = useMemo(() => {
     if (hlsHeights.length > 0) {
       return selectedMaxHeight > 0 ? `${selectedMaxHeight}p` : "Авто";
@@ -706,6 +781,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
               setAutoNextCountdown(5);
             }
           }}
+          style={webLabsFilter ? { filter: webLabsFilter } : undefined}
           className={`w-full h-full ${
             aspect === "zoom" ? "object-cover" : aspect === "fill" ? "object-fill" : "object-contain"
           }`}
@@ -784,6 +860,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
           {gestureLabel.startsWith("Яскр") && <Sun className="w-4 h-4 text-amber-300" />}
           {gestureLabel.startsWith("Гучн") && <Volume2 className="w-4 h-4 text-rose-400" />}
           <span>{gestureLabel}</span>
+        </div>
+      )}
+
+      {/* Labs fallback toast */}
+      {labsToast && (
+        <div className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-zinc-950/90 border border-amber-500/40 text-xs font-semibold text-amber-200 shadow-xl z-30">
+          {labsToast}
         </div>
       )}
 
@@ -1308,20 +1391,33 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
 
             {sheetView === "labs" && (
               <div className="space-y-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => updateLabs({ enabled: !labs.enabled })}
-                  className="w-full p-3 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs font-bold text-white cursor-pointer"
-                >
-                  <span>Увімкнути Labs Lite (3D LUT + Колір)</span>
-                  <span
-                    className={`w-9 h-5 rounded-full p-0.5 flex items-center ${
-                      labs.enabled ? "bg-emerald-500 justify-end" : "bg-zinc-700 justify-start"
-                    }`}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleLabsEnabled}
+                    className="flex-1 p-3 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs font-bold text-white cursor-pointer"
                   >
-                    <span className="w-4 h-4 rounded-full bg-white" />
-                  </span>
-                </button>
+                    <span>Увімкнути Labs Lite (3D LUT + Колір)</span>
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 flex items-center shrink-0 ${
+                        labs.enabled ? "bg-emerald-500 justify-end" : "bg-zinc-700 justify-start"
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white" />
+                    </span>
+                  </button>
+                  {labs.enabled && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLabs({ ...DEFAULT_LABS_CONFIG, enabled: true })
+                      }
+                      className="px-3 rounded-xl bg-white/10 border border-white/10 text-[11px] font-bold text-zinc-200 cursor-pointer shrink-0"
+                    >
+                      Скинути
+                    </button>
+                  )}
+                </div>
 
                 {labs.enabled && (
                   <>
@@ -1344,20 +1440,27 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                     </div>
 
                     <div className="space-y-2 text-xs text-zinc-300">
-                      <label className="block space-y-1">
+                      <label
+                        className={`block space-y-1 ${
+                          labs.lutPreset === "none" ? "opacity-45" : ""
+                        }`}
+                      >
                         <div className="flex justify-between">
                           <span>Інтенсивність LUT</span>
-                          <span>{labs.lutIntensity}%</span>
+                          <span>
+                            {labs.lutPreset === "none" ? "Оберіть пресет" : `${labs.lutIntensity}%`}
+                          </span>
                         </div>
                         <input
                           type="range"
                           min={0}
                           max={100}
+                          disabled={labs.lutPreset === "none"}
                           value={labs.lutIntensity}
                           onChange={(e) =>
                             updateLabs({ lutIntensity: Number((e.target as HTMLInputElement).value) })
                           }
-                          className="w-full accent-emerald-500"
+                          className="w-full accent-emerald-500 disabled:cursor-not-allowed"
                         />
                       </label>
                       <label className="block space-y-1">
@@ -1388,6 +1491,22 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                           value={labs.saturation}
                           onChange={(e) =>
                             updateLabs({ saturation: Number((e.target as HTMLInputElement).value) })
+                          }
+                          className="w-full accent-emerald-500"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <div className="flex justify-between">
+                          <span>Теплота</span>
+                          <span>{labs.warmth}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-30}
+                          max={30}
+                          value={labs.warmth}
+                          onChange={(e) =>
+                            updateLabs({ warmth: Number((e.target as HTMLInputElement).value) })
                           }
                           className="w-full accent-emerald-500"
                         />

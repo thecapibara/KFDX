@@ -93,7 +93,7 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private var mediaSession: MediaSession? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
-    private var isAppReady = false
+    @Volatile private var isAppReady = false
     private var isVideoPlaying = false
     private var isPlayerActive = false
     private var currentStreamUrl = ""
@@ -102,6 +102,10 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private var currentDownloadId = ""
     private var pendingBoostPercent = 100
     private var pendingEffectsJson = ""
+    private var appliedEffectsJson = ""
+    private var activeEffectsApplied = false
+    private var effectsDisabledByError = false
+    private var pendingEffectsRunnable: Runnable? = null
     private var selectedMaxHeight = 0
     private var lastSafeCss = ""
     private var pendingCameraPermissionRequest: PermissionRequest? = null
@@ -573,6 +577,29 @@ open class KfdxMobileActivity : AppCompatActivity() {
                             }
 
                             override fun onPlayerError(error: PlaybackException) {
+                                val isEffectsError = activeEffectsApplied && (
+                                    error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                                    error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
+                                    error.message?.contains("VideoFrame", ignoreCase = true) == true ||
+                                    error.cause?.stackTraceToString()?.contains("media3.effect", ignoreCase = true) == true
+                                )
+                                if (isEffectsError) {
+                                    effectsDisabledByError = true
+                                    activeEffectsApplied = false
+                                    val resumeMs = p.currentPosition.coerceAtLeast(0L)
+                                    try {
+                                        p.stop()
+                                        p.setVideoEffects(emptyList())
+                                        if (resumeMs > 0L) p.seekTo(resumeMs)
+                                        p.prepare()
+                                        p.playWhenReady = true
+                                    } catch (_: Exception) {}
+                                    val fallbackJson = JSONObject().apply {
+                                        put("reason", error.errorCodeName)
+                                    }
+                                    dispatchEvent("kfdx-mobile-labs-fallback", fallbackJson.toString())
+                                    return
+                                }
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                                 val errJson = JSONObject().apply {
                                     put("playing", false)
@@ -588,6 +615,17 @@ open class KfdxMobileActivity : AppCompatActivity() {
                     }
             }
 
+            // Configure video effects BEFORE setMediaSource / prepare() so Media3 initializes the GL graph cleanly
+            val effects = if (effectsDisabledByError) emptyList() else VideoEffectsHelper.buildEffects(pendingEffectsJson)
+            try {
+                player.setVideoEffects(effects)
+                activeEffectsApplied = effects.isNotEmpty()
+                appliedEffectsJson = pendingEffectsJson
+            } catch (_: Exception) {
+                activeEffectsApplied = false
+                try { player.setVideoEffects(emptyList()) } catch (_: Exception) {}
+            }
+
             val mediaItem = buildMediaItem(url, subtitleUrl, downloadId)
             val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
             player.setMediaSource(mediaSource)
@@ -595,16 +633,42 @@ open class KfdxMobileActivity : AppCompatActivity() {
             if (startSec > 0) player.seekTo((startSec * 1000).toLong())
             player.playWhenReady = true
             applyAudioBoost(pendingBoostPercent)
-            if (pendingEffectsJson.isNotBlank()) {
-                try {
-                    player.setVideoEffects(VideoEffectsHelper.buildEffects(pendingEffectsJson))
-                } catch (_: Exception) {}
-            }
             if (selectedMaxHeight > 0) {
                 applyVideoQuality(selectedMaxHeight)
             }
             mainHandler.removeCallbacks(stateEmitter)
             mainHandler.post(stateEmitter)
+        }
+    }
+
+    private fun applyVideoEffectsLive(configJson: String) {
+        val p = exoPlayer ?: return
+        if (!isPlayerActive) return
+        if (configJson == appliedEffectsJson && !effectsDisabledByError) return
+        val effects = VideoEffectsHelper.buildEffects(configJson)
+        if (effects.isEmpty() && !activeEffectsApplied) {
+            appliedEffectsJson = configJson
+            return
+        }
+        val posMs = p.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = p.playWhenReady
+        try {
+            p.stop()
+            p.setVideoEffects(effects)
+            if (posMs > 0L) p.seekTo(posMs)
+            p.prepare()
+            p.playWhenReady = wasPlaying
+            activeEffectsApplied = effects.isNotEmpty()
+            appliedEffectsJson = configJson
+        } catch (_: Exception) {
+            activeEffectsApplied = false
+            try {
+                p.stop()
+                p.setVideoEffects(emptyList())
+                if (posMs > 0L) p.seekTo(posMs)
+                p.prepare()
+                p.playWhenReady = wasPlaying
+            } catch (_: Exception) {}
         }
     }
 
@@ -625,6 +689,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
     override fun onDestroy() {
         pendingCameraPermissionRequest?.deny()
         pendingCameraPermissionRequest = null
+        pendingEffectsRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingEffectsRunnable = null
         mainHandler.removeCallbacks(stateEmitter)
         try {
             unregisterReceiver(pipReceiver)
@@ -733,17 +799,20 @@ open class KfdxMobileActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setVideoEffects(configJson: String) {
             pendingEffectsJson = configJson
+            effectsDisabledByError = false
             mainHandler.post {
-                val p = exoPlayer ?: return@post
-                try {
-                    p.setVideoEffects(VideoEffectsHelper.buildEffects(configJson))
-                } catch (_: Exception) {}
+                pendingEffectsRunnable?.let { mainHandler.removeCallbacks(it) }
+                val r = Runnable { applyVideoEffectsLive(configJson) }
+                pendingEffectsRunnable = r
+                mainHandler.postDelayed(r, 220L)
             }
         }
 
         @JavascriptInterface
         fun stop() {
             mainHandler.post {
+                pendingEffectsRunnable?.let { mainHandler.removeCallbacks(it) }
+                pendingEffectsRunnable = null
                 isPlayerActive = false
                 isVideoPlaying = false
                 mainHandler.removeCallbacks(stateEmitter)
