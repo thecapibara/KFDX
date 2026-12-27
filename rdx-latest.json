@@ -1,43 +1,43 @@
 {
-  "version": "1.5.5",
+  "version": "1.6.0",
   "notes": "See the assets to download and install this version.",
-  "pub_date": "2026-12-19T23:03:03.014Z",
+  "pub_date": "2026-12-27T11:41:12.482Z",
   "platforms": {
-    "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGlUSnBTcTZkTjdFQ3Y2QlBKNmw4Q3dpTjZOdDR1SFZKdDVWM0FkSGpjRTNKNUY1YnE2NlpodFJvaHM4cFR1a2hEQkFsb0RCOEpWRFJqTmw1S1NCb0FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzExCWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjUuNQpRMDE1QzRyMllXTXRIUnR2VHJ5ZmIyUkliZDRCRm5IL2hCWUtZM1ppUHlmem5Dby9VaFhuZWo3THBEaDV1eGt2aTJybU9zMmdoNjhybWFzdDlOTnFCUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_aarch64.app.tar.gz"
-    },
-    "darwin-aarch64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGlUSnBTcTZkTjdFQ3Y2QlBKNmw4Q3dpTjZOdDR1SFZKdDVWM0FkSGpjRTNKNUY1YnE2NlpodFJvaHM4cFR1a2hEQkFsb0RCOEpWRFJqTmw1S1NCb0FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzExCWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjUuNQpRMDE1QzRyMllXTXRIUnR2VHJ5ZmIyUkliZDRCRm5IL2hCWUtZM1ppUHlmem5Dby9VaFhuZWo3THBEaDV1eGt2aTJybU9zMmdoNjhybWFzdDlOTnFCUT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_aarch64.app.tar.gz"
-    },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGpYU3EwMWdMUXhDeXdvcGNCSkpjR0lXNEJ3NW1sbWpqRUF6WHoxL0dKTUZNNVdMdXA4Y1YzV2RzUUdJVkxXMkxKVzVRbW1RWi9hd2VEZGFlYW5mR1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzQxCWZpbGU6UkRYXzEuNS41X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS41LjUKUVZvNEJ4S2tPMkVKaFhhalNXM3MyMyt1OHc2eWxBSXRhQTVzZFVPdytzdlphVHArZGt1bFJsMmUwaEhGOTRzRENkYkVUbnBvckV1L1JEa1pNU3RnQ2c9PQo=",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG1waGFxb1ZPSFZOdFhyS2JyaVR3ZURYazdmcCtmRk0weVZwTmJhS3E4OFVhQXpuVFRhRDUvNXJvRVdkMlByRktrKy9uczZ0a2J2M2xtTFliVlF5cEFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjQ2CWZpbGU6UkRYXzEuNi4wX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS42LjAKL1U5cWU2VkF1cTZrZENFZDNCNk9peDhnS2IvWEl5RmZQZHErRGRoR05iYnZwaWNXMW1ReU83a21YK0Q5UlZkRWVXMzdRQ1dEd1A2YllHZUFyZmpjRHc9PQo=",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_amd64.AppImage"
     },
     "linux-x86_64-appimage": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGpYU3EwMWdMUXhDeXdvcGNCSkpjR0lXNEJ3NW1sbWpqRUF6WHoxL0dKTUZNNVdMdXA4Y1YzV2RzUUdJVkxXMkxKVzVRbW1RWi9hd2VEZGFlYW5mR1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzQxCWZpbGU6UkRYXzEuNS41X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS41LjUKUVZvNEJ4S2tPMkVKaFhhalNXM3MyMyt1OHc2eWxBSXRhQTVzZFVPdytzdlphVHArZGt1bFJsMmUwaEhGOTRzRENkYkVUbnBvckV1L1JEa1pNU3RnQ2c9PQo=",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG1waGFxb1ZPSFZOdFhyS2JyaVR3ZURYazdmcCtmRk0weVZwTmJhS3E4OFVhQXpuVFRhRDUvNXJvRVdkMlByRktrKy9uczZ0a2J2M2xtTFliVlF5cEFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjQ2CWZpbGU6UkRYXzEuNi4wX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MS42LjAKL1U5cWU2VkF1cTZrZENFZDNCNk9peDhnS2IvWEl5RmZQZHErRGRoR05iYnZwaWNXMW1ReU83a21YK0Q5UlZkRWVXMzdRQ1dEd1A2YllHZUFyZmpjRHc9PQo=",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_amd64.AppImage"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOHFINmlyaWs2OGRMd3psNXFlMCtNdEUvdTVOcDdtNkd0NmhGQ29QMzU0dVQvT0llNkNLQTNKS0VnYkIvdGZaNHg5K2tHRVA3VHhjM1Rkdi8rT3BkcFFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzQxCWZpbGU6UkRYXzEuNS41X2FtZDY0LmRlYgl2ZXJzaW9uOjEuNS41CnRRN3FNNWpETytabGlkcGJrLzNPTGxCclRxNXpwNHhHQ2Rkd3VrZ00vWGovWldSeldoYlg3U0p3RjNIcXRvd3Jrc25ySS9KZ09VRmdYUlNoLzN2ckRnPT0K",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_amd64.deb"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGdnKzRZUEtxWGVCNG1rdHlnVFQxeGpKdGZlWmhYVDFJc0FYbk1PZ2ZNTldWWFFSVmEzbzc1RDNsMU03czk3dEdvU3hocU9XdFlKREl4emd3NWpCbmdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjQ2CWZpbGU6UkRYXzEuNi4wX2FtZDY0LmRlYgl2ZXJzaW9uOjEuNi4wCkczbzErMG1WY2dIeUhLdmpaYVFFWTVjbzBNR0FDUGN2MDMzdHpZZ0w4WGFFaUpBSUlmL0o0cTdSbzhBdnoxdUMzT3c1VVVWa1BmYXk4WjcvMjdnYUJRPT0K",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_amd64.deb"
     },
     "linux-x86_64-rpm": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG5zNlZNcHMxRm5YSlExVDBCaDg0U1RvQVhrL3B4Y0hqM2hpT0ZGR1BBZ3pIMzc3UlJmcU1lTzFiS3Y5MUIxcEo0K1JOMlJ0bEIyT2YycG9BMUxHOXd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzQxCWZpbGU6UkRYLTEuNS41LTEueDg2XzY0LnJwbQl2ZXJzaW9uOjEuNS41CjFvamxXR2ozdEdZTkk4dVlHTmZoVEhSSzk1SzdSRW5BLzBNU0J5dWlQWG5jK3R4K3FxNEdrNWdSRDduaFRqV01yUDJFSDFUNXJBVjQzeHFSY3BPOURBPT0K",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX-1.5.5-1.x86_64.rpm"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG1zSTF1MHdWNjcrTkgzejVDT1JHRS9Lb0hkR082cExwN0NRT2hpMUZvanVUVGVGNURFaWVBRHlEUlMxdXpEMXQ1allnN3V2Ni8xaEdxN3dlVk9NSVFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjQ2CWZpbGU6UkRYLTEuNi4wLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjEuNi4wCjJ4eCtQOGpCQndDdXk5aGVaRjFhc1VIcUhKb2RjTHV2OERTbktNUGlKcDZUczEyZ0dpeHBhV1JDeVhVRGhtMzdrcE0vWlNkZC8vWDVCblZJdmJhd0FBPT0K",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX-1.6.0-1.x86_64.rpm"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG10NldFYkUwb3RWYzlSMEQzMHB0dmNpM0xCRE4weW1rSXBIUmZKSmVGQjFJSWNaUVRWKzNSdEJwNXAyc3ZHNHlsSmJGc3FlWU1US0ZtVlpuS3V6bWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzc4CWZpbGU6UkRYXzEuNS41X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjUuNQp1Slg4blVJNExqZmRhb3l0NlROb3cwTEhJS1BpMDM3QlhHVHFPVEFkT1pMM280VXZMc25RZHFhZlBqMnFUbWtRb2hkamxDdmk0Nm5jMDhUYUk5QjNEQT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_x64_en-US.msi"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGdkemxuaUd6bk1NdVhmbDJFOTRmSWRJN0U5MEsrakxIajlrNEVVY3A0WU9ZTEY0Mk11Vnl5d0U2SHZpb0VFNUNzRHcrZnRWUU52dXNNb0xqTkUzendVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjA1CWZpbGU6UkRYXzEuNi4wX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjYuMAorQUorTTljRkIyTy9tSzV2MUhyUjVoUDVmaEZXSVFPa1pRaU12M21oY3AreENtWlNSdTFGT1hvM1FkNnBGdTk1bklHZ3NVSjViODA5VERiVzVKRElCZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_x64_en-US.msi"
     },
     "windows-x86_64-msi": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG10NldFYkUwb3RWYzlSMEQzMHB0dmNpM0xCRE4weW1rSXBIUmZKSmVGQjFJSWNaUVRWKzNSdEJwNXAyc3ZHNHlsSmJGc3FlWU1US0ZtVlpuS3V6bWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzc4CWZpbGU6UkRYXzEuNS41X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjUuNQp1Slg4blVJNExqZmRhb3l0NlROb3cwTEhJS1BpMDM3QlhHVHFPVEFkT1pMM280VXZMc25RZHFhZlBqMnFUbWtRb2hkamxDdmk0Nm5jMDhUYUk5QjNEQT09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_x64_en-US.msi"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGdkemxuaUd6bk1NdVhmbDJFOTRmSWRJN0U5MEsrakxIajlrNEVVY3A0WU9ZTEY0Mk11Vnl5d0U2SHZpb0VFNUNzRHcrZnRWUU52dXNNb0xqTkUzendVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjA1CWZpbGU6UkRYXzEuNi4wX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjYuMAorQUorTTljRkIyTy9tSzV2MUhyUjVoUDVmaEZXSVFPa1pRaU12M21oY3AreENtWlNSdTFGT1hvM1FkNnBGdTk1bklHZ3NVSjViODA5VERiVzVKRElCZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_x64_en-US.msi"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG91RU9uRG5kWHlDc1BibDNncE1EVFE2dUQ0SjMzTDBOZm8rTEFwY1RYMGVyYkM2L0NCSTVDN1M5amZkNTliTG9iT2J3dW9lVmk1UmhEUi9SaDNGdGc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzIxMzc4CWZpbGU6UkRYXzEuNS41X3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjUuNQpteEsrb0tIeG51eGR2SVpCVDIyNkNmd1NqNTNwa3daUzl4RlJSV2J2TnNzTGNja0tJWlBpdThQQmowamVBQVJnMHFPVnVlR25ycEh3RG9lUE1RWG1Ddz09Cg==",
-      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.5.5/RDX_1.5.5_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOG92eW0wZFNFUHpLWE9WdzcvKzVIbHVPcTVWLzllK01sQ05yT3E2djB4T2wwbmVVM0FBZFl0eUdPQnMzaEluV1AxazgvMHFZNWxFcXl0MjNpdkRFeFE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjA2CWZpbGU6UkRYXzEuNi4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjYuMApoODJ3b2Y5MkhKbTM0Q240a2ZuUW4rWnVpdEtlMTBhMCs0M1NQc1RFV0xCSEU0djZYWmF6WktaallBeHRjWWZQY2c0Y296Y2pFOWtiNWdZWHlaemxDdz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_1.6.0_x64-setup.exe"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGo0Q1NEUk5xTGlxclIvZ2hMNjI5c0E4L1dtSTVubkplTWV4U0dvR0tsYnptRWxQQXVnODlRSm16YWlqUU9qeGVVTW5yQ2wrSkVpWXN6Z215Q1ZTR1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjM1CWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjYuMAp0MzJZdmpvbUhPZnF0OUlYKzdsQzZFK1RmcWI4SmtYbkVxcWdlZWJVV3NvWXZpRUVmMEdwYmFBT1pzdVNPVGo0bVE5cTUzMEJwSURWV0dKZmVWNGNBQT09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_aarch64.app.tar.gz"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGo0Q1NEUk5xTGlxclIvZ2hMNjI5c0E4L1dtSTVubkplTWV4U0dvR0tsYnptRWxQQXVnODlRSm16YWlqUU9qeGVVTW5yQ2wrSkVpWXN6Z215Q1ZTR1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzcxNjM1CWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjYuMAp0MzJZdmpvbUhPZnF0OUlYKzdsQzZFK1RmcWI4SmtYbkVxcWdlZWJVV3NvWXZpRUVmMEdwYmFBT1pzdVNPVGo0bVE5cTUzMEJwSURWV0dKZmVWNGNBQT09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.0/RDX_aarch64.app.tar.gz"
     }
   }
 }
