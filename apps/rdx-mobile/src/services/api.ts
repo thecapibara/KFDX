@@ -36,7 +36,9 @@ export function setOnSyncDataMerged(fn: (() => void) | null): void {
   onSyncDataMerged = fn;
 }
 
-export const syncController = createMobileSyncController("rdx", {
+export const syncController = createMobileSyncController(
+  "rdx",
+  {
   readLocal: (): SyncSnapshot => {
     const epsList = readJson<EpisodeProgress[]>(episodeProgressKey(), []);
     const episodes: SyncSnapshot["episodes"] = {};
@@ -72,7 +74,7 @@ export const syncController = createMobileSyncController("rdx", {
     });
     if (onSyncDataMerged) onSyncDataMerged();
   },
-});
+}, "rdx_mobile");
 
 export const PRESET_MIRRORS = [
   "https://rezka-tv.org",
@@ -208,8 +210,18 @@ export const mobileApi = {
   searchAutocomplete: (query: string): Promise<SearchItem[]> =>
     tizenRezka.searchAutocomplete(mobileApi.getActiveMirror(), query).catch(() => []),
 
-  getMediaDetails: (url: string): Promise<MediaDetails> =>
-    tizenRezka.getMediaDetails(mobileApi.getActiveMirror(), url),
+  getMediaDetails: (url: string): Promise<MediaDetails> => {
+    const mirror = mobileApi.getActiveMirror();
+    let targetUrl = url;
+    try {
+      const parsed = new URL(url);
+      const activeOrigin = new URL(mirror).origin;
+      if (parsed.origin !== activeOrigin) {
+        targetUrl = `${activeOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {}
+    return tizenRezka.getMediaDetails(mirror, targetUrl);
+  },
 
   getEpisodes: (mediaId: string, _url: string, translatorId: string): Promise<EpisodesData> =>
     tizenRezka.getEpisodes(mobileApi.getActiveMirror(), mediaId, translatorId),

@@ -459,7 +459,7 @@ export default function App() {
       title: details.title,
       poster_url: details.poster,
       media_url: details.url,
-      year_info: null,
+      year_info: details.year || null,
       rating: details.imdb_rating || null,
       category: "watching",
       added_at: Math.floor(Date.now() / 1000),

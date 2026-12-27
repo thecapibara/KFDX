@@ -80,7 +80,7 @@ export const syncController = createMobileSyncController("udx", {
     });
     if (onSyncDataMerged) onSyncDataMerged();
   },
-});
+}, "udx_mobile");
 
 function readJson<T>(key: string, fallback: T): T {
   try {

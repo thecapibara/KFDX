@@ -15,16 +15,16 @@ export interface MobileSyncStorageAdapter {
 
 export function createMobileSyncController(
   namespace: SyncNamespace,
-  storage: MobileSyncStorageAdapter
+  storage: MobileSyncStorageAdapter,
+  explicitStoragePrefix?: string
 ): SyncEngine {
-  const storagePrefix = getMobileShellConfig().storagePrefix;
-  const native = isNativeAndroidMobile();
+  const storagePrefix = explicitStoragePrefix || getMobileShellConfig().storagePrefix;
 
   return new SyncEngine({
     storagePrefix,
     namespace,
     http: async (req: SyncHttpRequest) => {
-      if (!native || req.url.startsWith("/")) {
+      if (!isNativeAndroidMobile() || req.url.startsWith("/")) {
         return browserFetchAdapter(req);
       }
       const res = await mobilePlatform.http.request({

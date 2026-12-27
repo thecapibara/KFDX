@@ -37,9 +37,13 @@ function parseQuery(qs: string): Record<string, string> {
   for (let i = 0; i < pairs.length; i++) {
     const eq = pairs[i].indexOf("=");
     if (eq <= 0) continue;
-    const k = decodeURIComponent(pairs[i].slice(0, eq));
-    const v = decodeURIComponent(pairs[i].slice(eq + 1));
-    out[k] = v;
+    try {
+      const k = decodeURIComponent(pairs[i].slice(0, eq));
+      const v = decodeURIComponent(pairs[i].slice(eq + 1));
+      out[k] = v;
+    } catch {
+      return {};
+    }
   }
   return out;
 }

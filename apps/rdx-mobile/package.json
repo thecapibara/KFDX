@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@kfdx/mobile-shell": "*",
+    "@kfdx/sync-core": "*",
     "@kfdx/tv-core": "*",
     "hls.js": "^1.5.20",
     "lucide-react": "^1.16.0",

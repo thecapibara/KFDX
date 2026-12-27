@@ -432,10 +432,11 @@ export default function App() {
       try {
         const d = await mobileApi.getMediaDetails(item.media_url);
         const isSeries = d.seasons.length > 0 || d.episodes.length > 0;
+        const avail = hidePremium ? d.translators.filter((t) => !t.is_premium) : d.translators;
         const tr =
-          d.translators.find((t) => t.id === item.translator_id) ||
-          d.translators.find((t) => t.is_active) ||
-          d.translators[0];
+          avail.find((t) => t.id === item.translator_id) ||
+          avail.find((t) => t.is_active) ||
+          avail[0];
         const s = await mobileApi.getStream(
           d.id,
           d.url,
@@ -458,7 +459,7 @@ export default function App() {
         });
       }
     },
-    [handleStartPlayback]
+    [handleStartPlayback, hidePremium]
   );
 
   const handleToggleBookmark = useCallback((details: MediaDetails) => {
@@ -505,7 +506,7 @@ export default function App() {
         {activeTab === "home" && (
           <div className="relative space-y-5">
             {!isTablet && (
-              <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pb-6 safe-top">
+              <header className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-3 pb-6 safe-top">
                 <div className="flex items-center gap-2 font-black text-lg tracking-tight text-white">
                   <BrandMark brandShort="RDX" className="w-6 h-6" />
                   <span>
@@ -596,6 +597,19 @@ export default function App() {
                         key={p.media_id}
                         item={p}
                         onResume={handleResumeProgress}
+                        onOpenDetails={(item) => {
+                          setAutoOpenDownload(false);
+                          setSelectedMedia({
+                            id: item.media_id,
+                            url: item.media_url,
+                            title: item.title,
+                            poster: item.poster_url,
+                            entity_type: item.media_type,
+                            series_info: item.season && item.episode ? `S${item.season}E${item.episode}` : null,
+                            misc_info: item.translator_name || "",
+                            rating: null,
+                          });
+                        }}
                         onRemove={(id) => setProgress(mobileApi.deleteWatchProgress(id))}
                         className="w-[126px] md:w-[148px] shrink-0 snap-start"
                       />
@@ -611,7 +625,15 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    <MobileSwimlane title="Популярне сьогодні" onMore={() => setActiveTab("catalog")}>
+                    <MobileSwimlane
+                      title="Популярне сьогодні"
+                      onMore={() => {
+                        setGenre("");
+                        setSort("popular");
+                        setPage(1);
+                        setActiveTab("catalog");
+                      }}
+                    >
                       {homeItems.slice(0, 14).map((card) => (
                         <MobilePosterCard
                           key={card.id || card.url}
