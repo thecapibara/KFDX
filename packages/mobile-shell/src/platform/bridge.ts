@@ -155,11 +155,12 @@ const httpAdapter: HttpAdapter = {
       if (bridge.httpRequestAsync) {
         ensureHttpCallback();
         const reqId = `m_${Date.now()}_${++httpSeq}`;
+        const clampedTimeoutMs = Math.min(45000, Math.max(2000, timeoutMs));
         return new Promise<HttpResponse>((resolve, reject) => {
           const timer = window.setTimeout(() => {
             pendingHttp.delete(reqId);
-            reject(new Error(`Timeout (${Math.round(timeoutMs / 1000)}s)`));
-          }, timeoutMs + 1000);
+            reject(new Error(`Timeout (${Math.round(clampedTimeoutMs / 1000)}s)`));
+          }, clampedTimeoutMs + 1500);
           pendingHttp.set(reqId, { resolve, reject, timer });
           try {
             bridge.httpRequestAsync!(reqId, payload);
@@ -172,7 +173,7 @@ const httpAdapter: HttpAdapter = {
       }
 
       const raw = bridge.httpRequest(payload);
-      const parsed = JSON.parse(raw) as {
+      let parsed: {
         status: number;
         ok: boolean;
         url: string;
@@ -180,6 +181,11 @@ const httpAdapter: HttpAdapter = {
         dohBypass?: boolean;
         error?: string;
       };
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Invalid native HTTP response");
+      }
       if (parsed.error && parsed.status === 0) {
         throw new Error(parsed.error);
       }
@@ -376,8 +382,24 @@ export const mobilePlatform = {
   },
 
   onBack(handler: () => void): () => void {
-    const listener = () => handler();
-    window.addEventListener("kfdx-mobile-back", listener);
-    return () => window.removeEventListener("kfdx-mobile-back", listener);
+    return registerBackHandler(handler);
   },
 };
+
+const backHandlers: Array<() => void> = [];
+let backListenerBound = false;
+
+function registerBackHandler(handler: () => void): () => void {
+  if (!backListenerBound && typeof window !== "undefined") {
+    backListenerBound = true;
+    window.addEventListener("kfdx-mobile-back", () => {
+      const top = backHandlers[backHandlers.length - 1];
+      if (top) top();
+    });
+  }
+  backHandlers.push(handler);
+  return () => {
+    const idx = backHandlers.lastIndexOf(handler);
+    if (idx >= 0) backHandlers.splice(idx, 1);
+  };
+}

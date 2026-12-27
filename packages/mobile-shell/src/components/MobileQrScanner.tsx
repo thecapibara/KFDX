@@ -31,6 +31,7 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
   onCloseRef.current = onClose;
 
   const [camError, setCamError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [manual, setManual] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -41,7 +42,17 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
   useEffect(() => {
     let cancelled = false;
     let stream: MediaStream | null = null;
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const stopTracks = () => {
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
 
     const handleRaw = (raw: string) => {
       const parsed = parseSyncQr(raw);
@@ -52,6 +63,7 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
     };
 
     const start = async () => {
+      setCamError(null);
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
         setCamError("Камера недоступна в цьому браузері. Введіть код вручну нижче.");
         return;
@@ -62,13 +74,20 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
           audio: false,
         });
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
+          stopTracks();
           return;
         }
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) {
+          stopTracks();
+          return;
+        }
         video.srcObject = stream;
         await video.play().catch(() => {});
+        if (cancelled) {
+          stopTracks();
+          return;
+        }
 
         const DetectorCtor = (
           window as unknown as {
@@ -84,41 +103,60 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
           }
         }
 
-        timer = setInterval(async () => {
-          if (cancelled || !videoRef.current || videoRef.current.readyState < 2) return;
+        const scanOnce = async () => {
+          if (cancelled) return;
           const v = videoRef.current;
-
-          if (detector) {
-            try {
-              const hits = await detector.detect(v);
-              const val = hits[0]?.rawValue;
-              if (val) {
-                handleRaw(val);
-                return;
+          if (v && v.readyState >= 2) {
+            let detectorWorked = false;
+            if (detector) {
+              try {
+                const hits = await detector.detect(v);
+                detectorWorked = true;
+                const val = hits[0]?.rawValue;
+                if (val) {
+                  handleRaw(val);
+                  return;
+                }
+              } catch {
+                detector = null;
               }
-            } catch {
-              detector = null;
+            }
+
+            if (!detectorWorked && !cancelled) {
+              const canvas = canvasRef.current;
+              if (canvas) {
+                const srcW = v.videoWidth || 320;
+                const srcH = v.videoHeight || 240;
+                const scale = srcW > 640 ? 640 / srcW : 1;
+                const w = Math.max(160, Math.round(srcW * scale));
+                const h = Math.max(120, Math.round(srcH * scale));
+                if (canvas.width !== w || canvas.height !== h) {
+                  canvas.width = w;
+                  canvas.height = h;
+                }
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                if (ctx) {
+                  ctx.drawImage(v, 0, 0, w, h);
+                  const img = ctx.getImageData(0, 0, w, h);
+                  const code = jsQR(img.data, img.width, img.height, {
+                    inversionAttempts: "dontInvert",
+                  });
+                  if (code?.data) {
+                    handleRaw(code.data);
+                    return;
+                  }
+                }
+              }
             }
           }
-
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-          const w = v.videoWidth || 320;
-          const h = v.videoHeight || 240;
-          if (canvas.width !== w || canvas.height !== h) {
-            canvas.width = w;
-            canvas.height = h;
+          if (!cancelled) {
+            timer = setTimeout(scanOnce, 280);
           }
-          const ctx = canvas.getContext("2d", { willReadFrequently: true });
-          if (!ctx) return;
-          ctx.drawImage(v, 0, 0, w, h);
-          const img = ctx.getImageData(0, 0, w, h);
-          const code = jsQR(img.data, img.width, img.height, {
-            inversionAttempts: "dontInvert",
-          });
-          if (code?.data) handleRaw(code.data);
-        }, 250);
+        };
+
+        timer = setTimeout(scanOnce, 200);
       } catch {
+        stopTracks();
         if (!cancelled) {
           setCamError("Немає доступу до камери. Дозвольте камеру або введіть код вручну.");
         }
@@ -129,16 +167,14 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
 
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      if (timer) clearTimeout(timer);
+      stopTracks();
     };
-  }, []);
+  }, [retryKey]);
 
   const submitManual = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseSyncQr(manual);
+    const parsed = parseSyncQr(manual.trim());
     if (!parsed) {
       setInputError("Введіть 6-символьний PIN або 16-символьний код синхронізації");
       return;
@@ -190,6 +226,13 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
               <CameraOff className="w-7 h-7" />
             </div>
             <div className="text-sm text-zinc-300 max-w-xs mx-auto">{camError}</div>
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="px-4 py-2 rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
+            >
+              Спробувати ще раз
+            </button>
           </div>
         )}
       </div>
@@ -208,11 +251,12 @@ export const MobileQrScanner: React.FC<MobileQrScannerProps> = ({
             type="text"
             value={manual}
             onChange={(e) => {
-              setManual((e.target as HTMLInputElement).value.toUpperCase());
+              const raw = (e.target as HTMLInputElement).value;
+              setManual(raw.toLowerCase().startsWith("kfdx-sync://") ? raw : raw.toUpperCase());
               setInputError(null);
             }}
             placeholder={placeholder}
-            className="flex-1 h-11 px-3 rounded-xl bg-black/60 border border-white/15 text-sm font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
+            className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-black/60 border border-white/15 text-sm font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
           />
           <button
             type="submit"

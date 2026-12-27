@@ -135,8 +135,30 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setAccentState(getMobileAccent());
+    setBgState(getMobileBgTheme());
+    setOledCareState(getOledCare());
+    setPrefQualityState(getPreferredQuality());
+    setPrefTranslatorState(getPreferredTranslator());
+    setAutoplayNextState(getAutoplayNext());
+    setSeekStepState(getSeekStepSec());
+    setGesturesState(getGesturesEnabled());
+    setBoostState(getAudioBoost());
+    setLabsState(getLabsConfig());
+    setWifiOnlyState(getWifiOnlyDownloads());
+    setDohEnabledState(getDohEnabled());
+    setProxyUrlState(getProxyUrl());
     return mobilePlatform.onBack(onClose);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    const onWifi = (e: Event) => {
+      const val = (e as CustomEvent<boolean>).detail;
+      if (typeof val === "boolean") setWifiOnlyState(val);
+    };
+    window.addEventListener("kfdx-mobile-wifi-only", onWifi);
+    return () => window.removeEventListener("kfdx-mobile-wifi-only", onWifi);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -192,6 +214,8 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
     try {
       const res = await onCheckSources();
       setSourcesStatus(res);
+    } catch {
+      flash("Не вдалося перевірити джерела");
     } finally {
       setCheckingSources(false);
     }
@@ -620,7 +644,7 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
                     value={proxyUrl}
                     onChange={(e) => setProxyUrlState((e.target as HTMLInputElement).value)}
                     placeholder="http://192.168.1.10:8080"
-                    className="flex-1 h-10 px-3 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
+                    className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
                   />
                   <button
                     type="button"
@@ -813,11 +837,14 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
                     ) : (
                       <button
                         type="button"
+                        disabled={otaProgress?.status === "installing"}
                         onClick={() => mobilePlatform.app.installUpdateApk(updateInfo.apkUrl)}
-                        className="w-full py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
                         <Download className="w-4 h-4" />
-                        Завантажити і встановити APK
+                        {otaProgress?.status === "installing"
+                          ? "Встановлення..."
+                          : "Завантажити і встановити APK"}
                       </button>
                     )}
                   </div>

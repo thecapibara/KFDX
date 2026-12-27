@@ -68,38 +68,50 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({
   };
 
   const [results, setResults] = useState<MediaCard[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<SearchItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<SearchFilter>("all");
   const [history, setHistory] = useState<string[]>(loadHistory);
   const inputRef = useRef<HTMLInputElement>(null);
   const reqIdRef = useRef(0);
+  const skipNextDebounceRef = useRef(false);
 
   const runSearch = async (term: string) => {
     const q = term.trim();
     if (q.length < 2) {
       setResults([]);
+      setSearchError(null);
       setSuggestions([]);
       setLoading(false);
       return;
     }
     const id = ++reqIdRef.current;
     setLoading(true);
+    setSearchError(null);
     try {
       const items = await onSearch(q);
       if (id === reqIdRef.current) setResults(items);
-    } catch {
-      if (id === reqIdRef.current) setResults([]);
+    } catch (err) {
+      if (id === reqIdRef.current) {
+        setResults([]);
+        setSearchError(err instanceof Error ? err.message : "Помилка пошуку");
+      }
     } finally {
       if (id === reqIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
     const q = query.trim();
     if (q.length < 2) {
       reqIdRef.current++;
       setResults([]);
+      setSearchError(null);
       setSuggestions([]);
       setLoading(false);
       return;
@@ -143,7 +155,6 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({
 
   return (
     <div
-      onTouchMove={dismissKeyboard}
       className="px-4 md:px-7 pt-3 pb-24 md:pb-10 space-y-4 safe-top"
     >
       <h1 className="text-2xl font-black tracking-tight text-white">Пошук</h1>
@@ -152,6 +163,7 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({
         onSubmit={(e) => {
           e.preventDefault();
           dismissKeyboard();
+          skipNextDebounceRef.current = true;
           commitHistory(query);
           runSearch(query);
         }}
@@ -243,7 +255,20 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({
         </div>
       )}
 
-      {results.length === 0 && query.trim().length >= 2 && !loading && (
+      {searchError && query.trim().length >= 2 && !loading && (
+        <div className="p-5 rounded-2xl bg-rose-950/30 border border-rose-500/30 text-center space-y-2.5">
+          <div className="text-sm text-rose-200">{searchError}</div>
+          <button
+            type="button"
+            onClick={() => runSearch(query)}
+            className="px-4 py-2 rounded-xl bg-rose-600 text-xs font-bold text-white cursor-pointer"
+          >
+            Повторити
+          </button>
+        </div>
+      )}
+
+      {!searchError && results.length === 0 && query.trim().length >= 2 && !loading && (
         <div className="py-16 text-center text-sm text-zinc-400">
           За запитом «{query}» нічого не знайдено.
         </div>

@@ -33,13 +33,32 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.visualViewport) return;
-    const baseHeight = window.innerHeight;
+    let baseWidth = window.innerWidth;
+    let baseHeight = window.innerHeight;
     const onResize = () => {
+      const vw = window.innerWidth;
       const vh = window.visualViewport?.height ?? window.innerHeight;
-      setKeyboardOpen(baseHeight - vh > 150);
+      if (Math.abs(vw - baseWidth) > 80) {
+        baseWidth = vw;
+        baseHeight = vh;
+        setKeyboardOpen(false);
+        return;
+      }
+      const tag = document.activeElement?.tagName;
+      const inputFocused = tag === "INPUT" || tag === "TEXTAREA";
+      setKeyboardOpen(inputFocused && baseHeight - vh > 150);
+    };
+    const onOrientation = () => {
+      baseWidth = window.innerWidth;
+      baseHeight = window.innerHeight;
+      setKeyboardOpen(false);
     };
     window.visualViewport.addEventListener("resize", onResize);
-    return () => window.visualViewport?.removeEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onOrientation);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onOrientation);
+    };
   }, []);
 
   if (isTablet) {

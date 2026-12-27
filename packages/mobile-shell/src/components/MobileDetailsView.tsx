@@ -175,8 +175,16 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
     setDescExpanded(false);
     setInfoExpanded(false);
     setBackdropUrl(initialBackdrop);
+    setDetails(null);
+    setTranslator(undefined);
+    setSeasons([]);
+    setEpisodes([]);
     setRelated([]);
     setRelatedVisible(false);
+    setPlayingNow(false);
+    setDlSheetOpen(false);
+    setBmSheetOpen(false);
+    setShareToast(null);
   }, [media.url, media.id, initialBackdrop]);
 
   useEffect(() => {
@@ -437,7 +445,8 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
         resumeSec
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Потік недоступний");
+      setShareToast(err instanceof Error ? err.message : "Потік недоступний");
+      window.setTimeout(() => setShareToast(null), 3500);
     } finally {
       setPlayingNow(false);
     }
@@ -970,7 +979,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       {bmSheetOpen && details && onSetBookmark && (
         <div
           onClick={() => setBmSheetOpen(false)}
-          className="fixed inset-0 z-[60] bg-black/70 flex items-end md:items-center justify-center"
+          className="fixed inset-0 z-[60] bg-black/70 flex items-end md:items-center justify-center touch-none overscroll-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1027,7 +1036,7 @@ export const MobileDetailsView: React.FC<MobileDetailsViewProps> = ({
       {dlSheetOpen && (
         <div
           onClick={() => setDlSheetOpen(false)}
-          className="fixed inset-0 z-[60] bg-black/70 flex items-end md:items-center justify-center"
+          className="fixed inset-0 z-[60] bg-black/70 flex items-end md:items-center justify-center touch-none overscroll-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}

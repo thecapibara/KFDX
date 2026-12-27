@@ -24,6 +24,21 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
   const [isTouching, setIsTouching] = useState(false);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
+  const swipeResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (slides.length > 0 && index >= slides.length) {
+      setIndex(0);
+    }
+  }, [slides.length, index]);
+
+  useEffect(() => {
+    return () => {
+      if (swipeResetTimerRef.current !== null) {
+        window.clearTimeout(swipeResetTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (slides.length <= 1 || paused || isTouching) return;
@@ -62,6 +77,13 @@ export const MobileHero: React.FC<MobileHeroProps> = ({
     const dy = t.clientY - start.y;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
       swipedRef.current = true;
+      if (swipeResetTimerRef.current !== null) {
+        window.clearTimeout(swipeResetTimerRef.current);
+      }
+      swipeResetTimerRef.current = window.setTimeout(() => {
+        swipedRef.current = false;
+        swipeResetTimerRef.current = null;
+      }, 120);
       setIndex((i) => (dx < 0 ? (i + 1) % slides.length : (i - 1 + slides.length) % slides.length));
     }
   };

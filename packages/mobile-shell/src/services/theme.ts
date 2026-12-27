@@ -147,6 +147,7 @@ export function getWifiOnlyDownloads(): boolean {
 export function setWifiOnlyDownloads(enabled: boolean): void {
   try {
     localStorage.setItem(mobileStorageKey("wifi_only_dl"), String(enabled));
+    mobilePlatform.downloads.setWifiOnly(enabled);
     window.dispatchEvent(new CustomEvent("kfdx-mobile-wifi-only", { detail: enabled }));
   } catch {}
 }
@@ -293,6 +294,7 @@ export function initMobileTheme(): void {
   setMobileBgTheme(getMobileBgTheme());
   setOledCare(getOledCare());
   mobilePlatform.app.setNetworkConfig(getDohEnabled(), getProxyUrl());
+  mobilePlatform.downloads.setWifiOnly(getWifiOnlyDownloads());
   mobilePlatform.player.setVideoEffects(JSON.stringify(getLabsConfig()));
 }
 

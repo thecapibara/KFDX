@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -22,6 +22,7 @@ import {
   type ParsedSyncQr,
   type SyncConfig,
 } from "@kfdx/sync-core";
+import { mobilePlatform } from "../platform/bridge";
 import { MobileQrScanner } from "./MobileQrScanner";
 
 interface MobileSyncSectionProps {
@@ -54,6 +55,8 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
   const [scannerMode, setScannerMode] = useState<null | "join" | "pair">(null);
   const [showMyQr, setShowMyQr] = useState(false);
   const [confirmDisable, setConfirmDisable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const serverFocusedRef = useRef(false);
 
   const isCustomServer = Boolean(
     cfg.serverUrl && defaultServerUrl && cfg.serverUrl !== defaultServerUrl
@@ -64,10 +67,17 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
     setSyncing(syncController.isSyncing());
     return syncController.subscribe((next) => {
       setCfg(next);
-      setServerDraft(next.serverUrl);
+      if (!serverFocusedRef.current) {
+        setServerDraft(next.serverUrl);
+      }
       setSyncing(syncController.isSyncing());
     });
   }, [syncController]);
+
+  useEffect(() => {
+    if (!showMyQr) return;
+    return mobilePlatform.onBack(() => setShowMyQr(false));
+  }, [showMyQr]);
 
   const myQrSvg = useMemo(() => {
     if (!showMyQr || !cfg.enabled || !cfg.code) return "";
@@ -91,14 +101,20 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
   };
 
   const handleEnableNew = async () => {
-    const url = saveServer();
-    syncController.enableWithNewCode(url);
-    if (!url) {
-      onFlash("Код створено! Вкажіть URL сервера для хмарного синку.");
-      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      const url = saveServer();
+      syncController.enableWithNewCode(url);
+      if (!url) {
+        onFlash("Код створено! Вкажіть URL сервера для хмарного синку.");
+        return;
+      }
+      const res = await syncController.syncNow();
+      onFlash(res.ok ? "Синхронізацію увімкнено" : res.error || "Помилка синхронізації");
+    } finally {
+      setBusy(false);
     }
-    const res = await syncController.syncNow();
-    onFlash(res.ok ? "Синхронізацію увімкнено" : res.error || "Помилка синхронізації");
   };
 
   const handleSyncNow = async () => {
@@ -308,11 +324,17 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
               <input
                 type="text"
                 value={serverDraft}
+                onFocus={() => {
+                  serverFocusedRef.current = true;
+                }}
                 onChange={(e) => {
                   setServerDraft((e.target as HTMLInputElement).value);
                   setHealth(null);
                 }}
-                onBlur={saveServer}
+                onBlur={() => {
+                  serverFocusedRef.current = false;
+                  saveServer();
+                }}
                 placeholder="URL сервера (https://kfdx-sync...workers.dev)"
                 className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-black/40 border border-white/10 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
               />
@@ -371,7 +393,7 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
       {showMyQr && cfg.enabled && (
         <div
           onClick={() => setShowMyQr(false)}
-          className="fixed inset-0 z-[85] bg-black/80 flex items-center justify-center p-5"
+          className="fixed inset-0 z-[85] bg-black/80 flex items-center justify-center p-5 touch-none overscroll-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}

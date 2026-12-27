@@ -179,10 +179,16 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
 
   const [gestureLabel, setGestureLabel] = useState<string | null>(null);
   const [labsToast, setLabsToast] = useState<string | null>(null);
+  const [labsFallbackActive, setLabsFallbackActive] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
 
   const onSaveProgressRef = useRef(onSaveProgress);
   onSaveProgressRef.current = onSaveProgress;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onEpisodeChangeRef = useRef(onEpisodeChange);
+  onEpisodeChangeRef.current = onEpisodeChange;
+  const endedHandledRef = useRef(false);
   const posRef = useRef(initialPositionSec);
   const durRef = useRef(0);
   const lastSaveAtRef = useRef(0);
@@ -278,6 +284,17 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     return () => window.clearTimeout(timer);
   }, [osd, playing, locked, sheetOpen, epDrawerOpen, osdTick]);
 
+  const nextEpRef = useRef(nextEp);
+  nextEpRef.current = nextEp;
+
+  // Reset endedHandledRef & flush progress when switching episodes/stream
+  useEffect(() => {
+    endedHandledRef.current = false;
+    setLabsFallbackActive(false);
+    setActiveSubUrl("");
+    setAutoNextCountdown(null);
+  }, [streamUrl, activeSeason, activeEpisode]);
+
   // Sleep timer
   useEffect(() => {
     if (sleepMin <= 0) {
@@ -292,28 +309,29 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
           if (durRef.current > 0 && onSaveProgressRef.current) {
             onSaveProgressRef.current(posRef.current, durRef.current);
           }
-          onClose();
+          window.setTimeout(() => onCloseRef.current(), 0);
           return 0;
         }
         return s - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [sleepMin, onClose]);
+  }, [sleepMin]);
 
   // Auto-next countdown
   useEffect(() => {
     if (autoNextCountdown === null) return;
     if (autoNextCountdown <= 0) {
       setAutoNextCountdown(null);
-      if (nextEp && onEpisodeChange) {
-        onEpisodeChange(nextEp.season, nextEp.episode);
+      const ne = nextEpRef.current;
+      if (ne && onEpisodeChangeRef.current) {
+        onEpisodeChangeRef.current(ne.season, ne.episode);
       }
       return;
     }
     const t = window.setTimeout(() => setAutoNextCountdown((c) => (c !== null ? c - 1 : null)), 1000);
     return () => window.clearTimeout(t);
-  }, [autoNextCountdown, nextEp, onEpisodeChange]);
+  }, [autoNextCountdown]);
 
   // Native ExoPlayer playback
   useEffect(() => {
@@ -337,8 +355,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         setPlayerError(st.error);
         setBuffering(false);
       }
-      if (st.ended && nextEp && autoplayNext && onEpisodeChange) {
-        setAutoNextCountdown((c) => (c === null ? 5 : c));
+      if (st.ended && !endedHandledRef.current && nextEpRef.current && autoplayNext && onEpisodeChangeRef.current) {
+        endedHandledRef.current = true;
+        setAutoNextCountdown(5);
       }
       if (st.durationSec > 0 && onSaveProgressRef.current) {
         const now = Date.now();
@@ -356,6 +375,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     });
 
     const onLabsFallback = () => {
+      setLabsFallbackActive(true);
       setLabsToast("Labs Lite вимкнено для цього потоку (GPU)");
       window.setTimeout(() => setLabsToast(null), 4000);
     };
@@ -438,6 +458,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
           new Set(data.levels.map((l) => l.height).filter((h) => h > 0))
         ).sort((a, b) => b - a);
         setHlsHeights(heights);
+        video.playbackRate = speed;
         if (posRef.current > 0) video.currentTime = posRef.current;
         video.play().catch(() => {});
       });
@@ -465,8 +486,19 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       hlsRef.current = null;
       setHlsHeights([]);
       video.src = streamUrl;
-      if (posRef.current > 0) video.currentTime = posRef.current;
+      const onLoaded = () => {
+        video.playbackRate = speed;
+        if (posRef.current > 0) video.currentTime = posRef.current;
+        video.play().catch(() => {});
+      };
+      video.addEventListener("loadedmetadata", onLoaded, { once: true });
       video.play().catch(() => {});
+      return () => {
+        video.removeEventListener("loadedmetadata", onLoaded);
+        disposed = true;
+        hls?.destroy();
+        hlsRef.current = null;
+      };
     }
 
     return () => {
@@ -554,6 +586,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
   };
 
   const updateLabs = (patch: Partial<MobileLabsConfig>) => {
+    setLabsFallbackActive(false);
     const next = { ...labs, ...patch };
     setLabs(next);
     setLabsConfig(next);
@@ -616,11 +649,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
         break;
     }
     if (labs.warmth > 0) sepia += (labs.warmth / 100) * 0.6;
-    if (labs.warmth < 0) hue += (labs.warmth / 30) * 14;
+    if (labs.warmth < 0) contrast *= 1 + (Math.abs(labs.warmth) / 30) * 0.08;
     if (Math.abs(contrast - 1) > 0.005) parts.push(`contrast(${contrast.toFixed(2)})`);
     if (Math.abs(saturate - 1) > 0.005) parts.push(`saturate(${saturate.toFixed(2)})`);
-    if (sepia > 0.005) parts.push(`sepia(${sepia.toFixed(2)})`);
     if (grayscale > 0.005) parts.push(`grayscale(${grayscale.toFixed(2)})`);
+    if (sepia > 0.005) parts.push(`sepia(${sepia.toFixed(2)})`);
     if (Math.abs(hue) > 0.5) parts.push(`hue-rotate(${hue.toFixed(1)}deg)`);
     return parts.length > 0 ? parts.join(" ") : undefined;
   }, [native, labs]);
@@ -739,6 +772,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
       onClick={() => {
         if (gestureSwipedRef.current) {
           gestureSwipedRef.current = false;
@@ -757,6 +791,10 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
             setPlaying(true);
           }}
           onCanPlay={() => setBuffering(false)}
+          onError={() => {
+            setBuffering(false);
+            setPlayerError("Не вдалося відтворити відеопотік");
+          }}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (!seekingRef.current) setPos(v.currentTime);
@@ -787,7 +825,14 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
           }`}
         >
           {activeSubUrl && (
-            <track kind="subtitles" src={activeSubUrl} srcLang="uk" label="Субтитри" default />
+            <track
+              key={activeSubUrl}
+              kind="subtitles"
+              src={activeSubUrl}
+              srcLang="uk"
+              label="Субтитри"
+              default
+            />
           )}
         </video>
       )}
@@ -1067,14 +1112,23 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                   }}
                   onTouchEnd={() => {
                     seekingRef.current = false;
+                    seekTo(posRef.current);
+                  }}
+                  onTouchCancel={() => {
+                    seekingRef.current = false;
                   }}
                   onMouseDown={() => {
                     seekingRef.current = true;
                   }}
                   onMouseUp={() => {
                     seekingRef.current = false;
+                    seekTo(posRef.current);
                   }}
-                  onChange={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
+                  onChange={(e) => {
+                    const v = Number((e.target as HTMLInputElement).value);
+                    posRef.current = v;
+                    setPos(v);
+                  }}
                   className="absolute inset-0 w-full opacity-0 cursor-pointer"
                 />
               </div>
@@ -1227,20 +1281,24 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                   value={sleepMin > 0 ? `${sleepMin} хв` : "Вимкнено"}
                   onClick={() => setSheetView("sleep")}
                 />
-                {native && (
-                  <SheetRow
-                    icon={<Sparkles className="w-4 h-4 text-emerald-400" />}
-                    label="Відео (Labs Lite)"
-                    value={labs.enabled ? labs.lutPreset : "Вимкнено"}
-                    onClick={() => setSheetView("labs")}
-                  />
-                )}
+                <SheetRow
+                  icon={<Sparkles className="w-4 h-4 text-emerald-400" />}
+                  label="Відео (Labs Lite)"
+                  value={
+                    labsFallbackActive
+                      ? "Вимкнено (GPU)"
+                      : labs.enabled
+                        ? MOBILE_LUT_PRESETS.find((p) => p.id === labs.lutPreset)?.name || labs.lutPreset
+                        : "Вимкнено"
+                  }
+                  onClick={() => setSheetView("labs")}
+                />
               </div>
             )}
 
             {sheetView === "quality" && (
               <div className="space-y-1">
-                {hlsHeights.length > 0 ? (
+                {hlsHeights.length > 1 ? (
                   <>
                     <OptionRow
                       label="Авто (рекомендовано)"
@@ -1263,15 +1321,16 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
                     ))}
                   </>
                 ) : null}
-                {qualities.length > (hlsHeights.length > 0 ? 1 : 0) &&
+                {qualities.length > (hlsHeights.length > 1 ? 1 : 0) &&
                   qualities.map((q) => (
                     <OptionRow
                       key={q.label}
                       label={q.label}
-                      active={hlsHeights.length === 0 && selectedQ?.label === q.label}
+                      active={hlsHeights.length <= 1 && selectedQ?.label === q.label}
                       onClick={() => {
                         setSelectedQ(q);
                         setSelectedMaxHeight(0);
+                        if (native) mobilePlatform.player.setVideoQuality(0);
                         setSheetOpen(false);
                       }}
                     />

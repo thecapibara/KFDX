@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -71,14 +71,32 @@ export const MobileDownloadsView: React.FC<MobileDownloadsViewProps> = ({
   const totalCap = storage.usedBytes + storage.freeBytes;
   const usedPct = totalCap > 0 ? Math.min(100, Math.round((storage.usedBytes / totalCap) * 100)) : 0;
 
+  const confirmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleDeleteClick = (id: string) => {
     if (confirmDeleteId === id) {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
       removeDownload(id);
       setConfirmDeleteId(null);
     } else {
       setConfirmDeleteId(id);
-      window.setTimeout(() => {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
+      confirmTimerRef.current = window.setTimeout(() => {
         setConfirmDeleteId((cur) => (cur === id ? null : cur));
+        confirmTimerRef.current = null;
       }, 3000);
     }
   };
@@ -128,7 +146,9 @@ export const MobileDownloadsView: React.FC<MobileDownloadsViewProps> = ({
                 : item.bytesDownloaded > 0
                   ? formatBytes(item.bytesDownloaded)
                   : isQueued
-                    ? "Очікує Wi-Fi"
+                    ? (item as { waitingWifi?: boolean }).waitingWifi
+                      ? "Очікує Wi-Fi"
+                      : "У черзі"
                     : "Підготовка...";
 
             return (
