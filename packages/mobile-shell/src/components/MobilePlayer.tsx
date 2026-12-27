@@ -262,7 +262,6 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     if (native) {
       document.documentElement.classList.add("kfdx-external-video");
       mobilePlatform.player.setAudioBoost(boost);
-      mobilePlatform.player.setVideoEffects(JSON.stringify(labs));
     }
     mobilePlatform.player.setOrientation("landscape");
     return () => {
@@ -675,6 +674,19 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, input")) return;
     const t = e.touches[0];
+    // Exclude system gesture edges (bottom pill/nav, top notification shade, side Back)
+    const edgeTop = 48;
+    const edgeBottom = 56;
+    const edgeSide = 36;
+    if (
+      t.clientY < edgeTop ||
+      t.clientY > window.innerHeight - edgeBottom ||
+      t.clientX < edgeSide ||
+      t.clientX > window.innerWidth - edgeSide
+    ) {
+      touchStartRef.current = null;
+      return;
+    }
     const side = t.clientX < window.innerWidth / 2 ? "left" : "right";
     touchStartRef.current = {
       x: t.clientX,
