@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Copy,
   Loader2,
   QrCode,
   RefreshCw,
   ScanLine,
+  Server,
   Share2,
   Unlink,
   X,
@@ -15,6 +18,7 @@ import {
   SyncEngine,
   buildJoinQrUri,
   renderQrSvg,
+  resolveDefaultSyncServerUrl,
   type ParsedSyncQr,
   type SyncConfig,
 } from "@kfdx/sync-core";
@@ -40,7 +44,9 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
 }) => {
   const [cfg, setCfg] = useState<SyncConfig>(() => syncController.getConfig());
   const [syncing, setSyncing] = useState(() => syncController.isSyncing());
+  const defaultServerUrl = useMemo(() => resolveDefaultSyncServerUrl(), []);
   const [serverDraft, setServerDraft] = useState(cfg.serverUrl);
+  const [showServerConfig, setShowServerConfig] = useState(() => !cfg.serverUrl);
   const [health, setHealth] = useState<{ ok: boolean; latencyMs: number; error?: string } | null>(
     null
   );
@@ -49,11 +55,16 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
   const [showMyQr, setShowMyQr] = useState(false);
   const [confirmDisable, setConfirmDisable] = useState(false);
 
+  const isCustomServer = Boolean(
+    cfg.serverUrl && defaultServerUrl && cfg.serverUrl !== defaultServerUrl
+  );
+
   useEffect(() => {
     setCfg(syncController.getConfig());
     setSyncing(syncController.isSyncing());
     return syncController.subscribe((next) => {
       setCfg(next);
+      setServerDraft(next.serverUrl);
       setSyncing(syncController.isSyncing());
     });
   }, [syncController]);
@@ -207,41 +218,6 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
         )}
       </div>
 
-      {/* Server URL */}
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={serverDraft}
-          onChange={(e) => {
-            setServerDraft((e.target as HTMLInputElement).value);
-            setHealth(null);
-          }}
-          onBlur={saveServer}
-          placeholder="URL сервера (https://kfdx-sync...workers.dev)"
-          className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-black/40 border border-white/10 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
-        />
-        <button
-          type="button"
-          disabled={checkingHealth}
-          onClick={handleCheckServer}
-          className="px-3 h-9 rounded-xl bg-white/10 text-[11px] font-bold text-white cursor-pointer shrink-0 disabled:opacity-50"
-        >
-          {checkingHealth ? "..." : "Перевірити"}
-        </button>
-      </div>
-      {health && (
-        <div
-          className={`text-[11px] flex items-center gap-1.5 ${
-            health.ok ? "text-emerald-400" : "text-rose-400"
-          }`}
-        >
-          {health.ok ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-          <span>
-            {health.ok ? `Онлайн (${health.latencyMs} мс)` : health.error || "Недоступно"}
-          </span>
-        </div>
-      )}
-
       {!cfg.enabled ? (
         <div className="grid grid-cols-1 gap-2 pt-1">
           <button
@@ -303,6 +279,81 @@ export const MobileSyncSection: React.FC<MobileSyncSectionProps> = ({
           </div>
         </div>
       )}
+
+      {/* Optional custom server disclosure */}
+      <div className="pt-1 border-t border-white/5">
+        <button
+          type="button"
+          onClick={() => setShowServerConfig((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <Server className="w-3.5 h-3.5" />
+            <span>Власний сервер (опціонально)</span>
+            {isCustomServer && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
+                Власний
+              </span>
+            )}
+          </span>
+          {showServerConfig ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+        </button>
+        {showServerConfig && (
+          <div className="space-y-2 pt-2">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={serverDraft}
+                onChange={(e) => {
+                  setServerDraft((e.target as HTMLInputElement).value);
+                  setHealth(null);
+                }}
+                onBlur={saveServer}
+                placeholder="URL сервера (https://kfdx-sync...workers.dev)"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-black/40 border border-white/10 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
+              />
+              <button
+                type="button"
+                disabled={checkingHealth}
+                onClick={handleCheckServer}
+                className="px-3 h-9 rounded-xl bg-white/10 text-[11px] font-bold text-white cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                {checkingHealth ? "..." : "Перевірити"}
+              </button>
+            </div>
+            {defaultServerUrl && serverDraft !== defaultServerUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setServerDraft(defaultServerUrl);
+                  syncController.setServerUrl(defaultServerUrl);
+                  setHealth(null);
+                  onFlash("Повернено стандартний сервер");
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-zinc-200 cursor-pointer"
+              >
+                Стандартний
+              </button>
+            )}
+            {health && (
+              <div
+                className={`text-[11px] flex items-center gap-1.5 ${
+                  health.ok ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {health.ok ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+                <span>
+                  {health.ok ? `Онлайн (${health.latencyMs} мс)` : health.error || "Недоступно"}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {scannerMode && (
         <MobileQrScanner

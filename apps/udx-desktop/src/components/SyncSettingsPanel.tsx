@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Copy,
   Loader2,
   QrCode,
   RefreshCw,
+  Server,
   Smartphone,
   Unlink,
   X,
@@ -14,6 +17,7 @@ import {
   buildJoinQrUri,
   isValidSyncCode,
   renderQrSvg,
+  resolveDefaultSyncServerUrl,
   type PairingSession,
   type SyncConfig,
   type SyncEngine,
@@ -33,13 +37,19 @@ function formatRelative(tsSec: number): string {
 }
 
 export const SyncSettingsPanel: React.FC<SyncSettingsPanelProps> = ({ engine }) => {
+  const defaultServerUrl = useMemo(() => resolveDefaultSyncServerUrl(), []);
   const [cfg, setCfg] = useState<SyncConfig>(() => engine.getConfig());
   const [syncing, setSyncing] = useState(() => engine.isSyncing());
   const [serverDraft, setServerDraft] = useState(cfg.serverUrl);
+  const [showServerConfig, setShowServerConfig] = useState(() => !cfg.serverUrl);
   const [manualCode, setManualCode] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusOk, setStatusOk] = useState(true);
   const [checkingHealth, setCheckingHealth] = useState(false);
+
+  const isCustomServer = Boolean(
+    cfg.serverUrl && defaultServerUrl && cfg.serverUrl !== defaultServerUrl
+  );
 
   const [pairing, setPairing] = useState<PairingSession | null>(null);
   const [pairingBusy, setPairingBusy] = useState(false);
@@ -52,6 +62,7 @@ export const SyncSettingsPanel: React.FC<SyncSettingsPanelProps> = ({ engine }) 
     setSyncing(engine.isSyncing());
     return engine.subscribe((next) => {
       setCfg(next);
+      setServerDraft(next.serverUrl);
       setSyncing(engine.isSyncing());
     });
   }, [engine]);
@@ -201,40 +212,18 @@ export const SyncSettingsPanel: React.FC<SyncSettingsPanelProps> = ({ engine }) 
         </p>
       </div>
 
-      {/* Server URL */}
-      <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-          URL сервера синхронізації
+      {statusMsg && (
+        <div
+          className={`px-3.5 py-2.5 rounded-xl border text-xs flex items-center gap-1.5 ${
+            statusOk
+              ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-400"
+              : "bg-rose-500/10 border-rose-500/25 text-rose-400"
+          }`}
+        >
+          {statusOk ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+          <span>{statusMsg}</span>
         </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={serverDraft}
-            onChange={(e) => setServerDraft(e.target.value)}
-            onBlur={saveServer}
-            placeholder="https://kfdx-sync.your-subdomain.workers.dev"
-            className="flex-1 h-10 px-3 rounded-xl bg-black/50 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
-          />
-          <button
-            type="button"
-            disabled={checkingHealth}
-            onClick={handleCheckServer}
-            className="px-4 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-          >
-            {checkingHealth ? "..." : "Перевірити"}
-          </button>
-        </div>
-        {statusMsg && (
-          <div
-            className={`text-xs flex items-center gap-1.5 ${
-              statusOk ? "text-emerald-400" : "text-rose-400"
-            }`}
-          >
-            {statusOk ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-            <span>{statusMsg}</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Pairing QR view */}
       {pairing && (
@@ -399,6 +388,63 @@ export const SyncSettingsPanel: React.FC<SyncSettingsPanelProps> = ({ engine }) 
           )}
         </div>
       )}
+
+      {/* Optional custom server disclosure */}
+      <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+        <button
+          type="button"
+          onClick={() => setShowServerConfig((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <Server className="w-3.5 h-3.5" />
+            <span>Власний сервер (опціонально)</span>
+            {isCustomServer && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                Власний
+              </span>
+            )}
+          </span>
+          {showServerConfig ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+        </button>
+        {showServerConfig && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <input
+              type="text"
+              value={serverDraft}
+              onChange={(e) => setServerDraft(e.target.value)}
+              onBlur={saveServer}
+              placeholder="https://kfdx-sync.your-subdomain.workers.dev"
+              className="flex-1 min-w-[200px] h-10 px-3 rounded-xl bg-black/50 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500"
+            />
+            <button
+              type="button"
+              disabled={checkingHealth}
+              onClick={handleCheckServer}
+              className="px-4 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+            >
+              {checkingHealth ? "..." : "Перевірити"}
+            </button>
+            {defaultServerUrl && serverDraft !== defaultServerUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setServerDraft(defaultServerUrl);
+                  engine.setServerUrl(defaultServerUrl);
+                  flash("Повернено стандартний сервер");
+                }}
+                className="px-3 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-bold text-zinc-200 cursor-pointer"
+              >
+                Стандартний
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

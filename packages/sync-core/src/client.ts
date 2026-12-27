@@ -13,18 +13,16 @@ import {
 import { type SyncSnapshot, mergeSnapshots, snapshotsEqual } from "./merge";
 import { buildPairQrUri } from "./qr";
 
-const ENV_SYNC_URL = (() => {
-  try {
-    const meta = import.meta as unknown as { env?: Record<string, string | undefined> };
-    return (meta.env?.VITE_KFDX_SYNC_URL || "").trim().replace(/\/+$/, "");
-  } catch {
-    return "";
-  }
-})();
+let runtimeDefaultSyncUrl = "";
 
-export const DEFAULT_SYNC_SERVER_URL = ENV_SYNC_URL;
+export function configureDefaultSyncServerUrl(url: string): void {
+  runtimeDefaultSyncUrl = (url || "").trim().replace(/\/+$/, "");
+}
+
+export const DEFAULT_SYNC_SERVER_URL = "";
 
 export function resolveDefaultSyncServerUrl(): string {
+  if (runtimeDefaultSyncUrl) return runtimeDefaultSyncUrl;
   if (DEFAULT_SYNC_SERVER_URL) return DEFAULT_SYNC_SERVER_URL;
   try {
     if (
