@@ -24,10 +24,10 @@ export const BrandMark: React.FC<{ brandShort: string; className?: string }> = (
       <path
         fillRule="evenodd"
         clipRule="evenodd"
-        d="M6 4h10.8C22.4 4 26 7.3 26 12.1c0 3.5-1.9 6.2-5 7.4L26.5 28H20l-4.7-7.7h-3.6V28H6V4Zm5.7 5.2v6.2h4.7c2.3 0 3.8-1.2 3.8-3.1s-1.5-3.1-3.8-3.1h-4.7Z"
+        d="M5.8,4 H17.2 C22.6,4 26.2,7.1 26.2,12.1 C26.2,15.8 24.1,18.7 20.8,19.8 L26.4,28.5 H20.1 L14.8,20.4 H11.4 V28.5 H5.8 V4 Z M11.4,8.6 V15.8 C11.4,16.6 12.3,17.1 13.0,16.7 L19.6,13.0 C20.3,12.6 20.3,11.8 19.6,11.4 L13.0,7.7 C12.3,7.3 11.4,7.8 11.4,8.6 Z"
         fill="#FFFFFF"
       />
-      <circle cx="15.3" cy="12.3" r="2.2" fill="var(--accent-500, #f43f5e)" />
+      <circle cx="14.2" cy="12.2" r="1.85" fill="var(--accent-500, #f43f5e)" />
     </svg>
   );
 };
