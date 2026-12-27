@@ -115,10 +115,17 @@ jobs:
           name: ${{ inputs.apk_prefix }}-android-apks
           path: out/*.apk
 
+      - name: Extract clean release version
+        id: meta
+        if: startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))
+        env:
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+        run: echo "version=${GITHUB_REF_NAME#${TAG_PREFIX}}" >> "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, format('refs/tags/{0}', inputs.tag_prefix))
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ inputs.app_name }} ${{ github.ref_name }}
+          name: '${{ inputs.app_name }} Mobile ${{ steps.meta.outputs.version }}'
           files: out/*.apk
           generate_release_notes: true
