@@ -13,6 +13,8 @@
 -keep class androidx.media3.common.VideoGraph* { *; }
 -keep class androidx.media3.common.PreviewingVideoGraph* { *; }
 -keep class androidx.media3.common.VideoFrameProcessor* { *; }
+-keep class com.kfdx.mobile.KfdxMobileActivity$JsBridge { *; }
+-keep class androidx.media3.exoplayer.hls.offline.HlsDownloader { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**

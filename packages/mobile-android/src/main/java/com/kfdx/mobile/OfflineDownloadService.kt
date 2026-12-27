@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Requirements
 import androidx.media3.exoplayer.scheduler.Scheduler
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,9 +59,9 @@ class OfflineDownloadService : DownloadService(
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val metaMap = ConcurrentHashMap<String, JSONObject>()
-        private var onStateChanged: ((String) -> Unit)? = null
-        private var appContextRef: Context? = null
-        private var polling = false
+        @Volatile private var onStateChanged: ((String) -> Unit)? = null
+        @Volatile private var appContextRef: Context? = null
+        @Volatile private var polling = false
 
         private val progressPoller = object : Runnable {
             override fun run() {
@@ -127,7 +128,10 @@ class OfflineDownloadService : DownloadService(
             return managerInstance ?: synchronized(this) {
                 managerInstance ?: run {
                     loadMeta(appCtx)
-                    val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+                    val dynamicCallFactory = Call.Factory { req ->
+                        KfdxHttpClient.getClient(appCtx).newCall(req)
+                    }
+                    val dataSourceFactory = OkHttpDataSource.Factory(dynamicCallFactory)
                         .setUserAgent(KfdxHttpClient.DEFAULT_UA)
                     val wifiOnly = getPersistedWifiOnly(appCtx)
                     val dm = DownloadManager(
@@ -222,24 +226,33 @@ class OfflineDownloadService : DownloadService(
         }
 
         fun pause(context: Context, id: String) {
-            sendSetStopReason(context, OfflineDownloadService::class.java, id, 1, true)
+            sendSetStopReason(context, OfflineDownloadService::class.java, id, 1, false)
         }
 
         fun resume(context: Context, id: String) {
-            sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, true)
+            val existing = try {
+                managerInstance?.downloadIndex?.getDownload(id)
+            } catch (_: Exception) {
+                null
+            }
+            if (existing?.state == Download.STATE_FAILED) {
+                sendAddDownload(context, OfflineDownloadService::class.java, existing.request, true)
+            } else {
+                sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, true)
+            }
             ensurePolling()
         }
 
         fun remove(context: Context, id: String) {
             metaMap.remove(id)
             saveMeta(context)
-            sendRemoveDownload(context, OfflineDownloadService::class.java, id, true)
+            sendRemoveDownload(context, OfflineDownloadService::class.java, id, false)
         }
 
         fun clearAll(context: Context) {
             metaMap.clear()
             saveMeta(context)
-            sendRemoveAllDownloads(context, OfflineDownloadService::class.java, true)
+            sendRemoveAllDownloads(context, OfflineDownloadService::class.java, false)
         }
 
         fun setWifiOnly(context: Context, okHttpClient: OkHttpClient, wifiOnly: Boolean) {
@@ -249,22 +262,29 @@ class OfflineDownloadService : DownloadService(
                     .putBoolean(KEY_WIFI_ONLY, wifiOnly)
                     .apply()
             } catch (_: Exception) {}
-            val dm = getManager(context, okHttpClient)
-            dm.requirements = Requirements(
+            val req = Requirements(
                 if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK
             )
+            getManager(context, okHttpClient).requirements = req
+            try {
+                sendSetRequirements(context, OfflineDownloadService::class.java, req, false)
+            } catch (_: Exception) {}
         }
 
         fun getDownloadRequest(id: String, streamUrl: String): DownloadRequest? {
             val dm = managerInstance ?: return null
             return try {
                 if (id.isNotBlank()) {
-                    dm.downloadIndex.getDownload(id)?.request?.let { return it }
+                    dm.downloadIndex.getDownload(id)?.let { dl ->
+                        if (dl.state == Download.STATE_COMPLETED) return dl.request
+                    }
                 }
                 dm.downloadIndex.getDownloads().use { c ->
                     while (c.moveToNext()) {
-                        val req = c.download.request
-                        if (req.uri.toString() == streamUrl) return req
+                        val dl = c.download
+                        if (dl.state == Download.STATE_COMPLETED && dl.request.uri.toString() == streamUrl) {
+                            return dl.request
+                        }
                     }
                 }
                 null
@@ -289,6 +309,7 @@ class OfflineDownloadService : DownloadService(
             cursor.use { c ->
                 while (c.moveToNext()) {
                     val dl = c.download
+                    if (dl.state == Download.STATE_REMOVING) continue
                     val meta = metaMap[dl.request.id]
                         ?: try {
                             if (dl.request.data.isNotEmpty()) {
@@ -302,14 +323,17 @@ class OfflineDownloadService : DownloadService(
                             put("streamUrl", dl.request.uri.toString())
                         }
                     val copy = JSONObject(meta.toString())
-                    val status = when (dl.state) {
-                        Download.STATE_COMPLETED -> "completed"
-                        Download.STATE_FAILED -> "failed"
-                        Download.STATE_STOPPED -> "paused"
-                        Download.STATE_DOWNLOADING -> "downloading"
+                    val status = when {
+                        dl.state == Download.STATE_COMPLETED -> "completed"
+                        dl.state == Download.STATE_FAILED -> "failed"
+                        dl.state == Download.STATE_STOPPED && dl.stopReason != Download.STOP_REASON_NONE -> "paused"
+                        dl.state == Download.STATE_STOPPED -> "queued"
+                        dl.state == Download.STATE_DOWNLOADING -> "downloading"
                         else -> "queued"
                     }
                     copy.put("status", status)
+                    val waitingWifi = status == "queued" && getPersistedWifiOnly(context)
+                    copy.put("waitingWifi", waitingWifi)
                     val pct = if (dl.state == Download.STATE_COMPLETED) {
                         100.0
                     } else {
@@ -352,6 +376,10 @@ class OfflineDownloadService : DownloadService(
 
     override fun getScheduler(): Scheduler? {
         return PlatformScheduler(this, JOB_ID)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
     }
 
     override fun getForegroundNotification(

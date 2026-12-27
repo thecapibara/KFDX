@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Rational
 import android.view.View
 import android.view.WindowManager
@@ -92,6 +93,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private var trackSelector: DefaultTrackSelector? = null
     private var mediaSession: MediaSession? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var boundAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+    private lateinit var rootContainer: FrameLayout
 
     @Volatile private var isAppReady = false
     private var isVideoPlaying = false
@@ -101,11 +104,12 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private var currentSubtitleUrl = ""
     private var currentDownloadId = ""
     private var pendingBoostPercent = 100
-    private var pendingEffectsJson = ""
+    @Volatile private var pendingEffectsJson = ""
     private var appliedEffectsJson = ""
     private var activeEffectsApplied = false
-    private var effectsDisabledByError = false
+    @Volatile private var effectsDisabledByError = false
     private var pendingEffectsRunnable: Runnable? = null
+    @Volatile private var updatingApk = false
     private var selectedMaxHeight = 0
     private var lastSafeCss = ""
     private var pendingCameraPermissionRequest: PermissionRequest? = null
@@ -129,7 +133,6 @@ open class KfdxMobileActivity : AppCompatActivity() {
             when (intent?.getIntExtra(EXTRA_CONTROL_TYPE, 0)) {
                 CONTROL_PLAY_PAUSE -> {
                     if (p.isPlaying) p.pause() else p.play()
-                    updatePipParams()
                 }
                 CONTROL_REWIND -> p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L))
                 CONTROL_FORWARD -> {
@@ -178,6 +181,7 @@ open class KfdxMobileActivity : AppCompatActivity() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
+        rootContainer = root
 
         playerView = PlayerView(this).apply {
             useController = false
@@ -204,6 +208,22 @@ open class KfdxMobileActivity : AppCompatActivity() {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             addJavascriptInterface(JsBridge(), "KFDXMobile")
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val uri = request.url
+                    if (uri.host == "appassets.androidplatform.net") return false
+                    val scheme = uri.scheme?.lowercase()
+                    if (scheme == "http" || scheme == "https") {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {}
+                        return true
+                    }
+                    return true
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
@@ -225,7 +245,7 @@ open class KfdxMobileActivity : AppCompatActivity() {
                                     Manifest.permission.CAMERA
                                 ) == PackageManager.PERMISSION_GRANTED
                             ) {
-                                request.grant(request.resources)
+                                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
                             } else {
                                 pendingCameraPermissionRequest?.deny()
                                 pendingCameraPermissionRequest = request
@@ -250,6 +270,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            root.setPadding(0, 0, 0, if (isPlayerActive) 0 else ime.bottom)
             val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
             val topDp = (bars.top / density).toInt()
             val bottomDp = (bars.bottom / density).toInt()
@@ -305,6 +327,10 @@ open class KfdxMobileActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        if (isPlayerActive && exoPlayer != null) {
+            mainHandler.removeCallbacks(stateEmitter)
+            mainHandler.post(stateEmitter)
+        }
     }
 
     override fun onStop() {
@@ -333,6 +359,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
             webView.visibility = View.VISIBLE
             if (lifecycle.currentState == Lifecycle.State.CREATED) {
                 exoPlayer?.pause()
+                mainHandler.removeCallbacks(stateEmitter)
+                webView.onPause()
             } else if (isPlayerActive) {
                 setFullscreenSystemBars(true)
                 mainHandler.removeCallbacks(stateEmitter)
@@ -410,6 +438,7 @@ open class KfdxMobileActivity : AppCompatActivity() {
     }
 
     private fun dispatchEvent(name: String, detailJson: String) {
+        if (isDestroyed || isFinishing) return
         val js = "window.dispatchEvent(new CustomEvent('$name', { detail: $detailJson }));"
         webView.evaluateJavascript(js, null)
     }
@@ -417,13 +446,21 @@ open class KfdxMobileActivity : AppCompatActivity() {
     private fun applyAudioBoost(percent: Int) {
         pendingBoostPercent = percent.coerceIn(100, 200)
         val p = exoPlayer ?: return
+        val sessionId = p.audioSessionId
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return
         try {
+            if (sessionId != boundAudioSessionId) {
+                try { loudnessEnhancer?.release() } catch (_: Exception) {}
+                loudnessEnhancer = null
+                boundAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+            }
             if (pendingBoostPercent <= 100) {
                 loudnessEnhancer?.enabled = false
                 loudnessEnhancer?.setTargetGain(0)
             } else {
-                val enhancer = loudnessEnhancer ?: LoudnessEnhancer(p.audioSessionId).also {
+                val enhancer = loudnessEnhancer ?: LoudnessEnhancer(sessionId).also {
                     loudnessEnhancer = it
+                    boundAudioSessionId = sessionId
                 }
                 val gainMb = ((pendingBoostPercent - 100) * 15).coerceIn(0, 1500)
                 enhancer.setTargetGain(gainMb)
@@ -517,7 +554,9 @@ open class KfdxMobileActivity : AppCompatActivity() {
             }
 
             setFullscreenSystemBars(true)
+            rootContainer.setPadding(0, 0, 0, 0)
             playerView.visibility = View.VISIBLE
+            effectsDisabledByError = false
 
             val upstreamFactory = OkHttpDataSource.Factory(KfdxHttpClient.getClient(this))
                 .setUserAgent(KfdxHttpClient.DEFAULT_UA)
@@ -572,7 +611,14 @@ open class KfdxMobileActivity : AppCompatActivity() {
                                 updatePipParams()
                             }
 
+                            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                                applyAudioBoost(pendingBoostPercent)
+                            }
+
                             override fun onTracksChanged(tracks: Tracks) {
+                                if (selectedMaxHeight > 0) {
+                                    applyVideoQuality(selectedMaxHeight)
+                                }
                                 emitVideoTracks(tracks)
                             }
 
@@ -628,9 +674,12 @@ open class KfdxMobileActivity : AppCompatActivity() {
 
             val mediaItem = buildMediaItem(url, subtitleUrl, downloadId)
             val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
-            player.setMediaSource(mediaSource)
+            if (startSec > 0) {
+                player.setMediaSource(mediaSource, (startSec * 1000).toLong())
+            } else {
+                player.setMediaSource(mediaSource)
+            }
             player.prepare()
-            if (startSec > 0) player.seekTo((startSec * 1000).toLong())
             player.playWhenReady = true
             applyAudioBoost(pendingBoostPercent)
             if (selectedMaxHeight > 0) {
@@ -725,6 +774,7 @@ open class KfdxMobileActivity : AppCompatActivity() {
             ioExecutor.execute {
                 val resJson = KfdxHttpClient.executeRequest(this@KfdxMobileActivity, payloadJson).toString()
                 mainHandler.post {
+                    if (isDestroyed || isFinishing) return@post
                     val escaped = JSONObject.quote(resJson)
                     val idEscaped = JSONObject.quote(requestId)
                     webView.evaluateJavascript(
@@ -787,7 +837,9 @@ open class KfdxMobileActivity : AppCompatActivity() {
                 val p = exoPlayer ?: return@post
                 if (currentStreamUrl.isBlank()) return@post
                 val curSec = p.currentPosition / 1000.0
+                val wasPlaying = p.playWhenReady
                 startPlayback(currentStreamUrl, currentReferer, curSec, url, currentDownloadId)
+                exoPlayer?.playWhenReady = wasPlaying
             }
         }
 
@@ -822,6 +874,12 @@ open class KfdxMobileActivity : AppCompatActivity() {
                 window.attributes = lp
                 setFullscreenSystemBars(false)
                 exoPlayer?.stop()
+                exoPlayer?.playbackParameters = PlaybackParameters.DEFAULT
+                selectedMaxHeight = 0
+                trackSelector?.let { sel ->
+                    sel.setParameters(sel.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_VIDEO))
+                }
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 playerView.visibility = View.GONE
             }
         }
@@ -842,10 +900,12 @@ open class KfdxMobileActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setVolume(value: Float) {
-            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val target = (value.coerceIn(0f, 1f) * max).toInt()
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            mainHandler.post {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val target = (value.coerceIn(0f, 1f) * max).toInt()
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            }
         }
 
         @JavascriptInterface
@@ -912,6 +972,27 @@ open class KfdxMobileActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun installUpdateApk(url: String) {
+            if (updatingApk) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val errJson = JSONObject().apply {
+                    put("status", "error")
+                    put("progress", 0)
+                    put("error", "Дозвольте встановлення з невідомих джерел і натисніть ще раз")
+                }.toString()
+                mainHandler.post {
+                    dispatchEvent("kfdx-mobile-ota-progress", errJson)
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {}
+                }
+                return
+            }
+            updatingApk = true
             ioExecutor.execute {
                 try {
                     val dir = File(cacheDir, "updates").apply { mkdirs() }
@@ -971,6 +1052,8 @@ open class KfdxMobileActivity : AppCompatActivity() {
                         put("error", e.message ?: "Download failed")
                     }.toString()
                     mainHandler.post { dispatchEvent("kfdx-mobile-ota-progress", errJson) }
+                } finally {
+                    updatingApk = false
                 }
             }
         }

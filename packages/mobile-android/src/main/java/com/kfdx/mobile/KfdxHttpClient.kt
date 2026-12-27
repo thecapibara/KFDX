@@ -3,6 +3,7 @@ package com.kfdx.mobile
 import android.content.Context
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -116,9 +117,13 @@ object KfdxHttpClient {
 
         if (proxyUrl.isNotBlank()) {
             try {
-                val u = URI(proxyUrl)
-                if (!u.host.isNullOrBlank() && u.port > 0) {
-                    bootstrapBuilder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(u.host, u.port)))
+                val normalized = if (proxyUrl.contains("://")) proxyUrl else "http://$proxyUrl"
+                val u = URI(normalized)
+                val scheme = (u.scheme ?: "http").lowercase()
+                val proxyType = if (scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
+                val port = if (u.port > 0) u.port else if (proxyType == Proxy.Type.SOCKS) 1080 else 8080
+                if (!u.host.isNullOrBlank()) {
+                    bootstrapBuilder.proxy(Proxy(proxyType, InetSocketAddress(u.host, port)))
                 }
             } catch (_: Exception) {}
         }
@@ -157,7 +162,15 @@ object KfdxHttpClient {
                         InetAddress.getByName("8.8.8.8")
                     )
                     .build()
-                finalBuilder.dns(doh)
+                finalBuilder.dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> {
+                        return try {
+                            doh.lookup(hostname)
+                        } catch (_: Exception) {
+                            Dns.SYSTEM.lookup(hostname)
+                        }
+                    }
+                })
             } catch (_: Exception) {}
         }
 
