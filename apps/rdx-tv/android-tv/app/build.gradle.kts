@@ -11,8 +11,8 @@ android {
         applicationId = "com.rdx.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 2010000
-        versionName = "2.1.0"
+        versionCode = 2010100
+        versionName = "2.1.1"
     }
 
     splits {
