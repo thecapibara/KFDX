@@ -3,7 +3,7 @@ import { decodeTortugaString } from "./crypto";
 import { deduplicateCards, disambiguateTranslatorNames, normalizeKeyPart } from "./dedup";
 import { cleanSuggestion, collapseConsecutiveDups, isPlausibleCorrection } from "./fuzzy";
 import { parsePlayerJsHtml } from "./playerjs";
-import { ukrainizeInfoValue, ukrainizeSeriesInfo } from "./ukrainize";
+import { formatCompactSeriesBadge, ukrainizeInfoValue, ukrainizeSeriesInfo } from "./ukrainize";
 import type { MediaCard, Translator } from "./types";
 
 describe("tv-core dedup", () => {
@@ -63,6 +63,14 @@ describe("tv-core ukrainize (legacy regex safe)", () => {
     expect(ukrainizeInfoValue("Время", "125 мин.")).toBe("125 хв");
     expect(ukrainizeInfoValue("Возраст", "16 лет")).toBe("16 років");
     expect(ukrainizeSeriesInfo("Завершен (все серии)")).toBe("Завершено (усі серії)");
+    expect(ukrainizeSeriesInfo("1 сезон3 серія")).toBe("1 сезон, 3 серія");
+  });
+
+  it("formats compact TV card series badges cleanly", () => {
+    expect(formatCompactSeriesBadge("1 сезон3 серія")).toBe("S1 · E3");
+    expect(formatCompactSeriesBadge("1-7 сезон, 1-180 серія")).toBe("S1-7");
+    expect(formatCompactSeriesBadge("Завершен (все серии)")).toBe("Завершено");
+    expect(formatCompactSeriesBadge("міні-серіал")).toBe("Міні-серіал");
   });
 });
 

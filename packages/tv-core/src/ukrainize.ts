@@ -254,10 +254,33 @@ export function ukrainizeMiscInfo(misc?: string | null): string {
 export function ukrainizeSeriesInfo(info?: string | null): string {
   if (!info) return "";
   return info
+    .replace(/(сезон(?:и|ів|ов|а)?)(?=\d)/gi, "$1, ")
     .replace(/Завершен\s*\(все серии\)/gi, "Завершено (усі серії)")
     .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])Завершен(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1Завершено")
     .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])все серии(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1усі серії")
     .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])серии(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1серії")
     .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])серия(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1серія")
-    .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])серий(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1серій");
+    .replace(/(^|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])серий(?=$|[^a-zA-Z\u00C0-\u024F\u0400-\u04FF])/gi, "$1серій")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function formatCompactSeriesBadge(info?: string | null): string {
+  const text = ukrainizeSeriesInfo(info);
+  if (!text) return "";
+  if (/завершен/i.test(text)) return "Завершено";
+  if (/міні[- ]?серіал/i.test(text)) return "Міні-серіал";
+
+  const cleanRange = (val: string) => val.replace(/\s*[-–]\s*/g, "-");
+  const seasonMatch = text.match(/(\d+(?:\s*[-–]\s*\d+)?)\s*сезон(?:и|ів|а|ов)?/i);
+  const episodeMatch = text.match(/(\d+(?:\s*[-–]\s*\d+)?)\s*сері(?:я|ї|й)/i);
+
+  const season = seasonMatch ? cleanRange(seasonMatch[1]) : "";
+  const episode = episodeMatch ? cleanRange(episodeMatch[1]) : "";
+
+  if (season.includes("-")) return `S${season}`;
+  if (season && episode) return `S${season} · E${episode}`;
+  if (season) return `S${season}`;
+  if (episode) return `E${episode}`;
+  return text;
 }

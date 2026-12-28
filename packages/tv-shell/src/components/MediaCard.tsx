@@ -4,7 +4,7 @@ import type { MediaCard as MediaCardType } from "@kfdx/tv-core";
 import { getTvShellConfig } from "../config";
 import { cn } from "../lib/utils";
 import { playHoverSound } from "../services/sound";
-import { ukrainizeMiscInfo, ukrainizeSeriesInfo } from "../utils/ukrainize";
+import { formatCompactSeriesBadge, ukrainizeMiscInfo } from "../utils/ukrainize";
 
 interface MediaCardProps {
   card: MediaCardType;
@@ -94,7 +94,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
           </span>
           {card.series_info && (
             <span className="bg-zinc-950/92 px-2.5 py-1 rounded-lg text-xs sm:text-[0.8125rem] font-semibold leading-none text-zinc-100 border border-white/15 truncate shadow-sm min-w-0">
-              {ukrainizeSeriesInfo(card.series_info)}
+              {formatCompactSeriesBadge(card.series_info)}
             </span>
           )}
         </div>
