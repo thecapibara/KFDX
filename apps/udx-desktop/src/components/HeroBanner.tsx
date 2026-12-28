@@ -185,7 +185,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       ref={bannerRef}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="relative w-full h-[58vh] min-h-[440px] max-h-[640px] overflow-hidden select-none group"
+      className="relative w-full h-[46vh] min-h-[340px] max-h-[500px] overflow-hidden select-none group"
     >
       {/* 1. Backdrop Layer (Full-bleed 1080p TMDB Backdrop or Ambient Aurora Fallback) */}
       <AnimatePresence mode="wait">
@@ -204,10 +204,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               decoding="async"
               className="w-full h-full object-cover object-center sm:object-[center_20%] opacity-90 transition-transform duration-1000 ease-out group-hover:scale-105"
             />
-            {/* Cinematic Edge Blends */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/85 via-40% to-transparent w-full" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-[var(--bg-base,#000000)]/30 pointer-events-none" />
-            <div className="absolute inset-x-0 -bottom-px h-44 bg-gradient-to-t from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/90 to-transparent pointer-events-none" />
           </motion.div>
         ) : (
           /* 2. Fallback: Ambient Aurora Glow from poster (ZERO pixelation, smooth cinematic glow) */
@@ -226,20 +222,36 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               decoding="async"
               className="w-full h-full object-cover object-center opacity-40 blur-xl scale-110 saturate-150"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent opacity-95" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/80 to-transparent w-full" />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 3. Text Backdrop Gradient Layer (Ensures maximum legibility on left) */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/90 via-35% md:via-45% to-transparent w-full md:w-4/5 pointer-events-none z-[5]" />
-      <div className="absolute inset-x-0 top-0 -bottom-px bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent pointer-events-none z-[5]" />
-      {/* Solid 2px bottom seam cover prevents subpixel GPU-layer bleed from transform-gpu backdrop during scroll */}
+      {/* 3. Single smooth left + bottom + top gradient scrim (theme-aware, no harsh double wall) */}
+      <div
+        className="absolute inset-0 pointer-events-none z-[5]"
+        style={{
+          background:
+            "linear-gradient(to right, rgba(var(--bg-base-rgb, 0, 0, 0), 0.92) 0%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.60) 26%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.16) 52%, transparent 76%)",
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none z-[5]"
+        style={{
+          background:
+            "linear-gradient(to top, var(--bg-base, #000000) 0%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.55) 32%, transparent 68%)",
+        }}
+      />
+      <div
+        className="absolute inset-x-0 top-0 h-[22%] pointer-events-none z-[5]"
+        style={{
+          background: "linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0%, transparent 100%)",
+        }}
+      />
+      {/* Solid 3px bottom seam cover prevents subpixel GPU-layer bleed during scroll */}
       <div className="absolute inset-x-0 -bottom-px h-[3px] bg-[var(--bg-base,#000000)] pointer-events-none z-[6]" />
 
       {/* Content Container (Left-aligned text & actions, pinned to bottom to prevent WebKitGTK flex-end drift) */}
-      <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col px-[clamp(1.5rem,5vw,5rem)] pb-12 max-w-5xl space-y-4">
+      <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col px-[var(--hero-px)] pb-9 max-w-5xl space-y-4">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-text-${currentMedia.id || currentMedia.url}`}
@@ -321,7 +333,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
       {/* Subtle Slide Navigation Controls at Bottom Right */}
       {slides.length > 1 && (
-        <div className="absolute z-20 right-6 sm:right-10 bottom-10 flex items-center gap-3">
+        <div className="absolute z-20 right-6 sm:right-10 bottom-8 flex items-center gap-3">
           <div className="flex items-center gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
             <button
               onClick={handleManualPrev}

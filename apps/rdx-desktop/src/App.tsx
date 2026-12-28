@@ -14,6 +14,8 @@ import type {
 import { api } from "./services/api";
 import { desktopSync, setDesktopSyncMergedListener } from "./services/sync";
 import { TopBar, type NavTab } from "./components/TopBar";
+import { DesktopSideNavRail, DesktopTv2CategoryStrip } from "./components/DesktopTv2Navigation";
+import { useLayoutMode } from "./services/theme";
 import { HeroBanner } from "./components/HeroBanner";
 import { Swimlane } from "./components/Swimlane";
 import { ContinueWatchingSwimlane } from "./components/ContinueWatchingSwimlane";
@@ -62,6 +64,8 @@ const RandomPickerModal = lazy(() =>
 export default function App() {
   // Navigation & Settings State
   const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const layoutMode = useLayoutMode();
+  const isTv2Layout = layoutMode === "tv2";
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [mirrorStatus, setMirrorStatus] = useState<MirrorStatus | null>(null);
 
@@ -912,21 +916,45 @@ export default function App() {
     <div
       className={`${
         isBackgroundHidden ? "h-screen overflow-hidden" : "min-h-screen overflow-x-clip"
-      } bg-[var(--bg-base,#000000)] text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white`}
+      } bg-[var(--bg-base,#000000)] text-white flex ${
+        isTv2Layout ? "flex-row" : "flex-col"
+      } font-sans selection:bg-rose-500/30 selection:text-white`}
     >
-      {/* Top Android TV Navigation Bar */}
-      {!isBackgroundHidden && (
-        <TopBar
+      {/* Optional TV2 Side Rail Navigation */}
+      {isTv2Layout && !isBackgroundHidden && (
+        <DesktopSideNavRail
           activeTab={activeTab}
           onTabChange={handleTabChange}
           onOpenSearch={() => setIsSearchOpen(true)}
           onOpenRandomizer={() => setIsRandomizerOpen(true)}
           onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
           onOpenSettings={() => setIsMirrorModalOpen(true)}
-          mirrorStatus={mirrorStatus}
-          activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
           activeDownloadsCount={activeDownloadsCount}
         />
+      )}
+
+      <div className={isTv2Layout ? "flex-1 min-w-0 flex flex-col relative" : "flex-1 flex flex-col"}>
+      {/* Top Android TV Navigation Bar (Desktop) or Category Strip (TV2) */}
+      {!isBackgroundHidden && (
+        isTv2Layout ? (
+          <DesktopTv2CategoryStrip
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            overlay={activeTab === "home" && !catalogError && trendingHomeItems.length > 0}
+          />
+        ) : (
+          <TopBar
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onOpenSearch={() => setIsSearchOpen(true)}
+            onOpenRandomizer={() => setIsRandomizerOpen(true)}
+            onOpenMirrorModal={() => setIsMirrorModalOpen(true)}
+            onOpenSettings={() => setIsMirrorModalOpen(true)}
+            mirrorStatus={mirrorStatus}
+            activeMirrorUrl={settings?.active_mirror || "https://rezka-tv.org"}
+            activeDownloadsCount={activeDownloadsCount}
+          />
+        )
       )}
 
       {/* Cloudflare / Captcha Bridge Banner (event-driven, hidden behind full-screen overlays) */}
@@ -988,7 +1016,7 @@ export default function App() {
               {/* Hero Banner Skeleton */}
               <div
                 data-testid="hero-skeleton"
-                className="w-full h-[52vh] min-h-[380px] max-h-[560px] bg-zinc-950 relative overflow-hidden flex items-end pb-12 px-[clamp(1.25rem,4vw,4rem)]"
+                className="w-full h-[46vh] min-h-[340px] max-h-[500px] bg-zinc-950 relative overflow-hidden flex items-end pb-9 px-[var(--page-px)]"
               >
                 <div className="absolute inset-0 bg-gradient-to-tr from-zinc-950 via-zinc-900/40 to-zinc-950" />
                 <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent" />
@@ -1096,7 +1124,7 @@ export default function App() {
           )
         ) : (
           /* Category Grid View (Films / Series / Cartoons / Anime / New) */
-          <div className="w-full px-[clamp(1.25rem,4vw,4rem)] py-6 space-y-6">
+          <div className="w-full px-[var(--page-px)] py-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight capitalize">
                 {activeTab === "films"
@@ -1189,6 +1217,7 @@ export default function App() {
           </div>
         )}
       </main>
+      </div>
 
       {/* Media Details Modal */}
       <Suspense fallback={null}>

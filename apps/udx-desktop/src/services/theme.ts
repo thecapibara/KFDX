@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 /**
  * UDX Cinema Streaming - Dynamic Accent & Background Theme Engine
  * Controls dynamic Tailwind v4 CSS variables, OLED pure black mode,
@@ -7,6 +9,7 @@
 export type AccentColor = "crimson" | "amethyst" | "sapphire" | "emerald" | "amber";
 export type BgTheme = "oled" | "obsidian";
 export type DetailsCardStyle = "classic" | "tv";
+export type LayoutMode = "desktop" | "tv2";
 
 export interface AccentOption {
   id: AccentColor;
@@ -114,9 +117,10 @@ export const ACCENT_PALETTES: Record<AccentColor, AccentPalette> = {
 
 export const ACCENT_MAP = ACCENT_PALETTES;
 
-const BG_MAP: Record<BgTheme, { base: string; surface: string; elevated: string; card: string; border: string }> = {
+const BG_MAP: Record<BgTheme, { base: string; baseRgb: string; surface: string; elevated: string; card: string; border: string }> = {
   oled: {
     base: "#000000",
+    baseRgb: "0, 0, 0",
     surface: "#050507",
     elevated: "#0f0f13",
     card: "rgba(255, 255, 255, 0.03)",
@@ -124,6 +128,7 @@ const BG_MAP: Record<BgTheme, { base: string; surface: string; elevated: string;
   },
   obsidian: {
     base: "#09090b",
+    baseRgb: "9, 9, 11",
     surface: "#111217",
     elevated: "#181920",
     card: "rgba(255, 255, 255, 0.05)",
@@ -175,6 +180,7 @@ export const setBgTheme = (theme: BgTheme) => {
     document.documentElement.setAttribute("data-bg", theme);
     const bg = BG_MAP[theme] || BG_MAP.oled;
     document.documentElement.style.setProperty("--bg-base", bg.base);
+    document.documentElement.style.setProperty("--bg-base-rgb", bg.baseRgb);
     document.documentElement.style.setProperty("--bg-surface", bg.surface);
     document.documentElement.style.setProperty("--bg-elevated", bg.elevated);
     document.documentElement.style.setProperty("--bg-card", bg.card);
@@ -198,6 +204,50 @@ export const setDetailsCardStyle = (style: DetailsCardStyle): void => {
   try {
     localStorage.setItem("udx_details_style", style);
   } catch {}
+};
+
+const LAYOUT_MODE_KEY = "udx_layout_mode";
+const LAYOUT_MODE_EVENT = "kfdx:layout-mode-changed";
+
+export const getLayoutMode = (): LayoutMode => {
+  if (typeof window === "undefined") return "desktop";
+  try {
+    return localStorage.getItem(LAYOUT_MODE_KEY) === "tv2" ? "tv2" : "desktop";
+  } catch {
+    return "desktop";
+  }
+};
+
+export const setLayoutMode = (mode: LayoutMode): void => {
+  try {
+    localStorage.setItem(LAYOUT_MODE_KEY, mode);
+    document.documentElement.setAttribute("data-layout", mode);
+    window.dispatchEvent(new CustomEvent<LayoutMode>(LAYOUT_MODE_EVENT, { detail: mode }));
+  } catch {}
+};
+
+export const useLayoutMode = (): LayoutMode => {
+  const [mode, setMode] = useState<LayoutMode>(() => getLayoutMode());
+
+  useEffect(() => {
+    const handleCustom = (e: Event) => {
+      const detail = (e as CustomEvent<LayoutMode>).detail;
+      setMode(detail === "tv2" ? "tv2" : "desktop");
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === LAYOUT_MODE_KEY) {
+        setMode(e.newValue === "tv2" ? "tv2" : "desktop");
+      }
+    };
+    window.addEventListener(LAYOUT_MODE_EVENT, handleCustom);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(LAYOUT_MODE_EVENT, handleCustom);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  return mode;
 };
 
 export const getOledCare = (): boolean => {
@@ -227,4 +277,5 @@ export const initThemes = () => {
   setAccentColor(accent);
   setBgTheme(bg);
   setOledCare(getOledCare());
+  document.documentElement.setAttribute("data-layout", getLayoutMode());
 };

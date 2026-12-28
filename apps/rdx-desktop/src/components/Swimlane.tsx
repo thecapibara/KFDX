@@ -154,7 +154,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
         className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}
       >
         {/* Swimlane Header */}
-        <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+        <div className="flex items-center justify-between px-[var(--page-px)]">
           <div className="flex items-center gap-3">
             {title ? (
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
@@ -178,7 +178,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
 
         {/* 7 skeleton cards */}
         <div
-          className="flex gap-4 overflow-x-hidden px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1"
+          className="flex gap-4 overflow-x-hidden px-[var(--page-px)] pb-4 pt-1"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
           {Array.from({ length: 7 }).map((_, idx) => (
@@ -201,7 +201,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
     <div className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}>
       {/* Swimlane Header */}
       {!hideHeader && (
-        <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+        <div className="flex items-center justify-between px-[var(--page-px)]">
           <div className="flex items-center gap-3">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
               {title}
@@ -285,7 +285,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
           onMouseLeave={handleMouseLeave}
           onClickCapture={handleClickCapture}
           className={cn(
-            "flex gap-4 overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1 no-scrollbar cursor-grab active:cursor-grabbing",
+            "flex gap-4 overflow-x-auto px-[var(--page-px)] pb-4 pt-1 no-scrollbar cursor-grab active:cursor-grabbing",
             isDragging && "cursor-grabbing select-none"
           )}
           style={{

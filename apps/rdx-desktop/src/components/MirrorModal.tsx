@@ -25,6 +25,7 @@ import {
   Maximize2,
   EyeOff,
   Tv,
+  LayoutGrid,
   FlaskConical,
   Smartphone,
   Gamepad2,
@@ -58,12 +59,15 @@ import {
   setBgTheme,
   getDetailsCardStyle,
   setDetailsCardStyle,
+  getLayoutMode,
+  setLayoutMode,
   getOledCare,
   setOledCare,
   ACCENT_OPTIONS,
   type AccentColor,
   type BgTheme,
   type DetailsCardStyle,
+  type LayoutMode,
 } from "../services/theme";
 
 interface MirrorModalProps {
@@ -195,6 +199,7 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const [bgTheme, setBgThemeState] = useState<BgTheme>(() => getBgTheme());
   const [oledCare, setOledCareState] = useState<boolean>(() => getOledCare());
   const [detailsCardStyle, setDetailsCardStyleState] = useState<DetailsCardStyle>(() => getDetailsCardStyle());
+  const [layoutMode, setLayoutModeState] = useState<LayoutMode>(() => getLayoutMode());
   const [windowControlsMode, setWindowControlsMode] = useState<WindowControlsMode>(() => {
     try {
       const saved = localStorage.getItem("rdx_window_controls");
@@ -534,6 +539,12 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
   const handleSelectDetailsStyle = (style: DetailsCardStyle) => {
     setDetailsCardStyleState(style);
     setDetailsCardStyle(style);
+    playHoverSound();
+  };
+
+  const handleSelectLayoutMode = (mode: LayoutMode) => {
+    setLayoutModeState(mode);
+    setLayoutMode(mode);
     playHoverSound();
   };
 
@@ -1791,6 +1802,91 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
                       />
                       <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600"></div>
                     </label>
+                  </div>
+                </div>
+
+                {/* Interface Layout Mode: Desktop (Top Bar) vs TV2 (Side Rail) */}
+                <div className="p-4.5 rounded-2xl bg-[var(--bg-elevated,#1e1f2b)]/60 border border-[var(--border-subtle,rgba(255,255,255,0.08))] space-y-3.5 transition-colors duration-250">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 flex-shrink-0 mt-0.5">
+                        <LayoutGrid className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white">Макет інтерфейсу</h4>
+                        <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                          Оберіть класичне верхнє меню або бокову панель у стилі TV2
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      onClick={() => handleSelectLayoutMode("desktop")}
+                      className={cn(
+                        "flex flex-col gap-2.5 p-3.5 rounded-xl border text-left transition-all cursor-pointer",
+                        layoutMode === "desktop"
+                          ? "bg-zinc-800/90 border-rose-500 shadow-[0_0_14px_rgba(225,29,72,0.25)] ring-1 ring-rose-500"
+                          : "bg-black/30 border-white/8 hover:bg-white/5 hover:border-white/15"
+                      )}
+                    >
+                      <div className="h-12 w-full rounded-lg bg-zinc-950 border border-white/10 p-1.5 flex flex-col gap-1 overflow-hidden">
+                        <div className="h-1.5 w-full rounded-sm bg-rose-500/50" />
+                        <div className="h-4 rounded-sm bg-gradient-to-r from-white/15 to-white/5" />
+                        <div className="flex-1 grid grid-cols-4 gap-1">
+                          <div className="rounded-sm bg-white/12" />
+                          <div className="rounded-sm bg-white/12" />
+                          <div className="rounded-sm bg-white/12" />
+                          <div className="rounded-sm bg-white/12" />
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                          Desktop (Верхнє меню)
+                          <span className="text-[10px] font-medium text-rose-400/90 bg-rose-500/10 px-1.5 py-0.2 rounded border border-rose-500/20">
+                            Дефолт
+                          </span>
+                          {layoutMode === "desktop" && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3] ml-auto" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                          Класичне верхнє меню та швидкі кнопки
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleSelectLayoutMode("tv2")}
+                      className={cn(
+                        "flex flex-col gap-2.5 p-3.5 rounded-xl border text-left transition-all cursor-pointer",
+                        layoutMode === "tv2"
+                          ? "bg-zinc-800/90 border-rose-500 shadow-[0_0_14px_rgba(225,29,72,0.25)] ring-1 ring-rose-500"
+                          : "bg-black/30 border-white/8 hover:bg-white/5 hover:border-white/15"
+                      )}
+                    >
+                      <div className="h-12 w-full rounded-lg bg-zinc-950 border border-white/10 p-1.5 flex gap-1.5 overflow-hidden">
+                        <div className="w-3 rounded bg-rose-500/40 border border-rose-500/60 shrink-0" />
+                        <div className="flex-1 flex flex-col gap-1">
+                          <div className="h-1.5 w-3/4 rounded-sm bg-white/15" />
+                          <div className="h-3.5 rounded-sm bg-gradient-to-r from-rose-500/35 to-white/5" />
+                          <div className="flex-1 grid grid-cols-4 gap-1">
+                            <div className="rounded-sm bg-rose-500/40" />
+                            <div className="rounded-sm bg-white/12" />
+                            <div className="rounded-sm bg-white/12" />
+                            <div className="rounded-sm bg-white/12" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                          TV2 (Бокова панель)
+                          {layoutMode === "tv2" && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3] ml-auto" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                          Ліва панель, що розгортається при наведенні
+                        </div>
+                      </div>
+                    </button>
                   </div>
                 </div>
 

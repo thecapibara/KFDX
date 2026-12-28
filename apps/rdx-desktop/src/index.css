@@ -26,6 +26,13 @@
     --bg-elevated: #0f0f13;
     --bg-card: rgba(255, 255, 255, 0.03);
     --border-subtle: rgba(255, 255, 255, 0.08);
+    --page-px: clamp(1.25rem, 4vw, 4rem);
+    --hero-px: clamp(1.5rem, 5vw, 5rem);
+  }
+
+  html[data-layout="tv2"] {
+    --page-px: clamp(1rem, 1.8vw, 1.75rem);
+    --hero-px: clamp(1rem, 1.8vw, 1.75rem);
   }
 
   [data-accent="crimson"] {

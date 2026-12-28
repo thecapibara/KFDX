@@ -146,7 +146,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
   return (
     <div className={cn("relative py-4 space-y-3 group/swimlane [contain:layout_style]", className)}>
       {/* Header */}
-      <div className="flex items-center justify-between px-[clamp(1.25rem,4vw,4rem)]">
+      <div className="flex items-center justify-between px-[var(--page-px)]">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center text-white shadow-sm">
             <History className="w-4 h-4" />
@@ -212,7 +212,7 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
           onMouseLeave={handleMouseLeave}
           onClickCapture={handleClickCapture}
           className={cn(
-            "flex gap-4 overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1 no-scrollbar cursor-grab active:cursor-grabbing",
+            "flex gap-4 overflow-x-auto px-[var(--page-px)] pb-4 pt-1 no-scrollbar cursor-grab active:cursor-grabbing",
             isDragging && "cursor-grabbing select-none"
           )}
           style={{
