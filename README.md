@@ -56,6 +56,25 @@ The name continues the original **RDX = Rezka Desktop Xperience**; now that the 
 | **RDX (Android)** | Android (Phones &amp; Tablets) | HDRezka | [![RDX Android Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=rdx-mobile-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=rdx-mobile&expanded=true) |
 | **UDX (Android)** | Android (Phones &amp; Tablets) | Eneyida · UASerials · UAFLIX · AniTube | [![UDX Android Release](https://img.shields.io/github/v/release/thecapibara/KFDX?filter=udx-mobile-v*&style=flat-square&color=e11d48&label=release)](https://github.com/thecapibara/KFDX/releases?q=udx-mobile&expanded=true) |
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="43%">
+      <a href="assets/screenshot-desktop.jpg"><img src="assets/screenshot-desktop.jpg" alt="KFDX Desktop (RDX)" /></a><br/>
+      <sub><b>Desktop</b> · RDX / UDX</sub>
+    </td>
+    <td align="center" width="43%">
+      <a href="assets/screenshot-tv.jpg"><img src="assets/screenshot-tv.jpg" alt="KFDX Smart TV (UDX-TV)" /></a><br/>
+      <sub><b>Smart TV</b> · TV2 (RDX-TV / UDX-TV)</sub>
+    </td>
+    <td align="center" width="14%">
+      <a href="assets/screenshot-mobile.jpg"><img src="assets/screenshot-mobile.jpg" alt="KFDX Android (UDX)" /></a><br/>
+      <sub><b>Android</b></sub>
+    </td>
+  </tr>
+</table>
+
 ## ⬇️ Download & Installation
 
 Prebuilt binaries for all 6 apps are published on **[GitHub Releases](https://github.com/thecapibara/KFDX/releases)**:
