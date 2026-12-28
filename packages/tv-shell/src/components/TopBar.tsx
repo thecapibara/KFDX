@@ -41,8 +41,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenSearch,
   onOpenMirrorModal,
   onOpenSettings,
-  mirrorStatus,
-  activeMirrorUrl,
 }) => {
   const [timeString, setTimeString] = useState("");
 
@@ -76,14 +74,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     };
   }, []);
 
-  const mirrorHost = (() => {
-    if (!activeMirrorUrl) return "";
-    try {
-      return new URL(activeMirrorUrl).hostname;
-    } catch {
-      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-    }
-  })();
   const brandTitle = getTvShellConfig().brandTitle;
   const brandMain = brandTitle.endsWith(".") ? brandTitle.slice(0, -1) : brandTitle;
   const brandDot = brandTitle.endsWith(".") ? "." : "";
@@ -145,28 +135,6 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <Search className="w-5 h-5" />
         </button>
-
-        {/* Minimal Mirror Status Button (shown when mirror controls are provided) */}
-        {onOpenMirrorModal && activeMirrorUrl && (
-          <button
-            data-tv-focusable
-            onClick={onOpenMirrorModal}
-            title="Дзеркало HDRezka / Налаштування мережі"
-            className="flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-[transform,opacity,background-color,border-color] cursor-pointer p-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white"
-          >
-            <span
-              className={cn(
-                "w-2 h-2 rounded-full flex-shrink-0",
-                mirrorStatus?.online
-                  ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-                  : mirrorStatus
-                  ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"
-                  : "bg-emerald-400"
-              )}
-            />
-            <span className="hidden xl:inline text-[13px]">{mirrorHost}</span>
-          </button>
-        )}
 
         {/* Settings Gear Button */}
         <button

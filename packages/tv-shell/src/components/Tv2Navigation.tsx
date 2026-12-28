@@ -70,8 +70,6 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
   onOpenSearch,
   onOpenSettings,
   onOpenMirrorModal,
-  mirrorStatus,
-  activeMirrorUrl,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [timeString, setTimeString] = useState("");
@@ -127,15 +125,6 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
       clearInterval(interval);
     };
   }, []);
-
-  const mirrorHost = (() => {
-    if (!activeMirrorUrl) return "";
-    try {
-      return new URL(activeMirrorUrl).hostname;
-    } catch {
-      return activeMirrorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-    }
-  })();
 
   const handleFocus = () => setIsExpanded(true);
   const handleBlur = (e: React.FocusEvent<HTMLElement>) => {
@@ -274,7 +263,7 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
           </nav>
         </div>
 
-        {/* Bottom: Settings, Optional Mirror Status (RDX-TV), and Always-Visible Clock */}
+        {/* Bottom: Settings and Always-Visible Clock */}
         <div className="space-y-2">
           <button
             type="button"
@@ -297,37 +286,6 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
               Налаштування
             </span>
           </button>
-
-          {activeMirrorUrl && (
-            <button
-              type="button"
-              data-tv-focusable
-              title="Дзеркало HDRezka / Налаштування мережі"
-              onClick={() => {
-                playButtonClickSound();
-                const handler = onOpenMirrorModal || onOpenSettings;
-                if (handler) handler();
-              }}
-              className={cn(
-                "w-full flex items-center h-8 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white/10 focus:text-white transition-[background-color,color] cursor-pointer overflow-hidden whitespace-nowrap",
-                isExpanded ? "px-3 gap-2.5 justify-start" : "justify-center"
-              )}
-            >
-              <span
-                className={cn(
-                  "w-2 h-2 rounded-full shrink-0",
-                  mirrorStatus?.online
-                    ? "bg-emerald-400"
-                    : mirrorStatus
-                    ? "bg-amber-400"
-                    : "bg-emerald-400"
-                )}
-              />
-              {isExpanded && (
-                <span className="text-xs font-mono truncate">{mirrorHost}</span>
-              )}
-            </button>
-          )}
 
           {timeString && (
             <div className="border-t border-white/[0.08] pt-2.5 mt-1">
