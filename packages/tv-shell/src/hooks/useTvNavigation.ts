@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { playHoverSound, playButtonClickSound, playBackSound } from "../services/sound";
 
 export const TV_BACK_EVENT = "rdx-tv-back";
@@ -303,12 +303,16 @@ export function useTvNavigation(disabled: boolean = false) {
  * Subscribe to the TV remote Back button when a modal/drawer is open (LIFO stack order).
  */
 export function useTvBack(enabled: boolean, onBack: () => void) {
+  const cbRef = useRef(onBack);
+  cbRef.current = onBack;
+
   useEffect(() => {
     if (!enabled) return;
-    tvBackStack.push(onBack);
+    const handler = () => cbRef.current();
+    tvBackStack.push(handler);
     return () => {
-      const idx = tvBackStack.lastIndexOf(onBack);
+      const idx = tvBackStack.lastIndexOf(handler);
       if (idx >= 0) tvBackStack.splice(idx, 1);
     };
-  }, [enabled, onBack]);
+  }, [enabled]);
 }

@@ -229,9 +229,6 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
                   : "text-zinc-400 hover:text-white hover:bg-white/[0.07]"
               )}
             >
-              {isCatalogActive && (
-                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
-              )}
               <Home className="w-5 h-5 shrink-0" />
               <span
                 className={cn(
@@ -241,6 +238,9 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
               >
                 Каталог
               </span>
+              {isCatalogActive && (
+                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
+              )}
             </button>
 
             <button
@@ -258,9 +258,6 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
                   : "text-zinc-400 hover:text-white hover:bg-white/[0.07]"
               )}
             >
-              {isBookmarksActive && (
-                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
-              )}
               <Bookmark className="w-5 h-5 shrink-0" />
               <span
                 className={cn(
@@ -270,6 +267,9 @@ export const SideNavRail: React.FC<SideNavRailProps> = ({
               >
                 Закладки
               </span>
+              {isBookmarksActive && (
+                <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-rose-500" />
+              )}
             </button>
           </nav>
         </div>

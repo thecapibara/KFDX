@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Play, Info, Bookmark as BookmarkIcon, Star } from "lucide-react";
+import { Play, Info, Bookmark as BookmarkIcon, Star, ChevronLeft, ChevronRight } from "lucide-react";
 import type { MediaCard } from "@kfdx/tv-core";
 import { cn } from "../lib/utils";
 import { getTvApi } from "../apiClient";
@@ -38,6 +38,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   });
 
   const [isHovered, setIsHovered] = useState(false);
+  const [isFocusedWithin, setIsFocusedWithin] = useState(false);
   const [slideKey, setSlideKey] = useState(0);
   const [isVisible, setIsVisible] = useState(true);
   const [backdrops, setBackdrops] = useState<Record<string, string | null>>({});
@@ -91,15 +92,21 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
     setSlideKey((k) => k + 1);
   }, [slides.length]);
 
+  const handlePrev = useCallback(() => {
+    if (slides.length <= 1) return;
+    setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
+    setSlideKey((k) => k + 1);
+  }, [slides.length]);
+
   useEffect(() => {
-    if (slides.length <= 1 || isHovered || !isVisible) return;
+    if (slides.length <= 1 || isHovered || isFocusedWithin || !isVisible) return;
 
     const timer = setInterval(() => {
       handleNext();
     }, ROTATION_INTERVAL_MS);
 
     return () => clearInterval(timer);
-  }, [slides.length, isHovered, isVisible, handleNext, slideKey]);
+  }, [slides.length, isHovered, isFocusedWithin, isVisible, handleNext, slideKey]);
 
   if (slides.length === 0) {
     return null;
@@ -119,9 +126,15 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       ref={bannerRef}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocusedWithin(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsFocusedWithin(false);
+        }
+      }}
       className="relative w-full h-[54vh] min-h-[24rem] max-h-[38rem] overflow-hidden select-none group [contain:layout_paint]"
     >
-      {/* 1. Backdrop Layer (Crisp w1280 TMDB Backdrop or Pure CSS Aurora Fallback — zero stretched low-res poster) */}
+      {/* 1. Backdrop Layer (Crisp w1280 TMDB Backdrop or Pure CSS Aurora Fallback) */}
       {currentBackdrop ? (
         <div
           key={`backdrop-${activeKey}`}
@@ -134,18 +147,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center sm:object-[center_20%] opacity-90"
           />
-          <div
-            className="absolute inset-0 w-full"
-            style={{ background: "linear-gradient(to right, var(--bg-base, #000000) 0%, rgba(0, 0, 0, 0.85) 40%, transparent 100%)" }}
-          />
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{ background: "linear-gradient(to top, var(--bg-base, #000000) 0%, transparent 50%, rgba(0, 0, 0, 0.3) 100%)" }}
-          />
-          <div
-            className="absolute inset-x-0 -bottom-px h-44 pointer-events-none"
-            style={{ background: "linear-gradient(to top, var(--bg-base, #000000) 0%, rgba(0, 0, 0, 0.9) 45%, transparent 100%)" }}
-          />
         </div>
       ) : (
         <div
@@ -153,7 +154,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           className="absolute inset-0 pointer-events-none overflow-hidden rdx-anim-hero"
           style={{
             background:
-              "radial-gradient(ellipse 80% 70% at 75% 28%, var(--accent-950, #4c0519) 0%, rgba(20, 8, 16, 0.85) 42%, var(--bg-base, #000000) 100%)",
+              "radial-gradient(ellipse 80% 70% at 75% 28%, var(--accent-950, #4c0519) 0%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.92) 48%, var(--bg-base, #000000) 100%)",
           }}
         >
           <div
@@ -163,21 +164,31 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 "radial-gradient(circle at 65% 45%, var(--accent-600, #e11d48) 0%, transparent 55%)",
             }}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-base,#000000)] via-transparent to-transparent opacity-95" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/80 to-transparent w-full" />
         </div>
       )}
 
-      {/* 3. Text Backdrop Gradient Layer (Ensures maximum legibility on left) */}
+      {/* 2. Single smooth left + bottom gradient scrim (theme-aware, no harsh double wall) */}
       <div
-        className="absolute inset-0 w-full md:w-4/5 pointer-events-none z-[5]"
-        style={{ background: "linear-gradient(to right, var(--bg-base, #000000) 0%, rgba(0, 0, 0, 0.9) 42%, transparent 100%)" }}
+        className="absolute inset-0 pointer-events-none z-[5]"
+        style={{
+          background:
+            "linear-gradient(to right, rgba(var(--bg-base-rgb, 0, 0, 0), 0.92) 0%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.62) 28%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.18) 54%, transparent 78%)",
+        }}
       />
       <div
-        className="absolute inset-x-0 top-0 -bottom-px pointer-events-none z-[5]"
-        style={{ background: "linear-gradient(to top, var(--bg-base, #000000) 0%, transparent 55%)" }}
+        className="absolute inset-0 pointer-events-none z-[5]"
+        style={{
+          background:
+            "linear-gradient(to top, var(--bg-base, #000000) 0%, rgba(var(--bg-base-rgb, 0, 0, 0), 0.55) 32%, transparent 68%)",
+        }}
       />
-      {/* Solid 2px bottom seam cover prevents subpixel GPU-layer bleed from transform-gpu backdrop during scroll */}
+      <div
+        className="absolute inset-x-0 top-0 h-[22%] pointer-events-none z-[5]"
+        style={{
+          background: "linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0%, transparent 100%)",
+        }}
+      />
+      {/* Solid 3px bottom seam cover prevents subpixel GPU-layer bleed during scroll */}
       <div className="absolute inset-x-0 -bottom-px h-[3px] bg-[var(--bg-base,#000000)] pointer-events-none z-[6]" />
 
       {/* Content Container (Left-aligned text & actions) */}
@@ -256,6 +267,31 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 className={cn("w-5 h-5", isBookmarked && "fill-amber-400")}
               />
             </button>
+          )}
+
+          {slides.length > 1 && (
+            <div className="flex items-center gap-1.5 ml-1">
+              <button
+                type="button"
+                data-tv-focusable
+                onClick={handlePrev}
+                title="Попередній слайд"
+                aria-label="Попередній слайд"
+                className="p-3 rounded-2xl bg-white/10 hover:bg-white/20 text-zinc-200 hover:text-white border border-white/15 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 transition-[transform,opacity,background-color,border-color] cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-tv-focusable
+                onClick={handleNext}
+                title="Наступний слайд"
+                aria-label="Наступний слайд"
+                className="p-3 rounded-2xl bg-white/10 hover:bg-white/20 text-zinc-200 hover:text-white border border-white/15 focus:outline-none focus:ring-4 focus:ring-rose-500 focus:scale-105 transition-[transform,opacity,background-color,border-color] cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
           )}
         </div>
       </div>

@@ -184,6 +184,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [hudNotice, setHudNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const [seekHud, setSeekHud] = useState<{ delta: number; time: number } | null>(null);
+  const seekAccumRef = useRef<number>(0);
+  const seekHudTimerRef = useRef<number | null>(null);
   const [sleepMinutes, setSleepMinutes] = useState<number>(0);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   const [engineKind, setEngineKind] = useState<PlayerAdapter["kind"]>("html5-hls");
@@ -260,11 +263,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
     return () => {
       if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+      if (seekHudTimerRef.current) window.clearTimeout(seekHudTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const revealOsd = useCallback(() => {
+    setSeekHud(null);
+    seekAccumRef.current = 0;
+    if (seekHudTimerRef.current) {
+      window.clearTimeout(seekHudTimerRef.current);
+      seekHudTimerRef.current = null;
+    }
     osdVisibleRef.current = true;
     setOsdVisible(true);
     setCurrentTime(currentTimeRef.current);
@@ -487,13 +497,28 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [playState, revealOsd]);
 
   const seekBy = useCallback(
-    (delta: number) => {
+    (delta: number, openOsd = false) => {
       const target = Math.max(0, Math.min(durationRef.current || Infinity, currentTimeRef.current + delta));
       currentTimeRef.current = target;
       setCurrentTime(target);
       adapterRef.current?.seek(target);
-      showNotice(`${delta > 0 ? "+" : ""}${delta} с`);
-      revealOsd();
+      if (openOsd) {
+        showNotice(`${delta > 0 ? "+" : ""}${delta} с`);
+        revealOsd();
+      } else {
+        const sameDir =
+          seekAccumRef.current === 0 ||
+          (seekAccumRef.current > 0 && delta > 0) ||
+          (seekAccumRef.current < 0 && delta < 0);
+        seekAccumRef.current = sameDir ? seekAccumRef.current + delta : delta;
+        setSeekHud({ delta: seekAccumRef.current, time: target });
+        if (seekHudTimerRef.current) window.clearTimeout(seekHudTimerRef.current);
+        seekHudTimerRef.current = window.setTimeout(() => {
+          setSeekHud(null);
+          seekAccumRef.current = 0;
+          seekHudTimerRef.current = null;
+        }, 1600);
+      }
     },
     [showNotice, revealOsd]
   );
@@ -728,6 +753,29 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             <span className="text-sm font-semibold text-white">
               {playState === "loading" ? "Завантаження потоку..." : "Буферизація..."}
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Compact Multi-Tap Seek HUD (shows without opening full OSD menu) */}
+      {seekHud && !osdVisible && (
+        <div className="pointer-events-none absolute bottom-10 inset-x-10 z-30 flex flex-col gap-2">
+          <div className="flex items-center justify-between text-sm font-bold text-white drop-shadow">
+            <span className="px-3 py-1 rounded-xl bg-rose-600/90 text-white font-mono">
+              {seekHud.delta > 0 ? `+${seekHud.delta}` : seekHud.delta} с
+            </span>
+            <span className="px-3 py-1 rounded-xl bg-zinc-950/90 border border-white/15 font-mono text-zinc-100">
+              {formatTime(seekHud.time)}
+              {duration > 0 ? ` / ${formatTime(duration)}` : ""}
+            </span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-rose-500 transition-[width] duration-75"
+              style={{
+                width: `${duration > 0 ? Math.min(100, (seekHud.time / duration) * 100) : 0}%`,
+              }}
+            />
           </div>
         </div>
       )}

@@ -86,14 +86,14 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
         <div className="absolute top-2.5 inset-x-2.5 z-10 pointer-events-none flex items-start justify-between gap-1.5">
           <span
             className={cn(
-              "px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide uppercase shadow-sm shrink-0",
+              "px-2.5 py-1 rounded-lg text-xs sm:text-[0.8125rem] font-bold tracking-wide uppercase leading-none shadow-sm shrink-0",
               typeBadgeClass
             )}
           >
             {typeLabel}
           </span>
           {card.series_info && (
-            <span className="bg-zinc-950/90 px-2 py-0.5 rounded-md text-[11px] font-semibold text-zinc-200 border border-white/10 truncate shadow-sm min-w-0">
+            <span className="bg-zinc-950/92 px-2.5 py-1 rounded-lg text-xs sm:text-[0.8125rem] font-semibold leading-none text-zinc-100 border border-white/15 truncate shadow-sm min-w-0">
               {ukrainizeSeriesInfo(card.series_info)}
             </span>
           )}
@@ -117,8 +117,8 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({
         {/* Bottom-Right Badge: Rating */}
         {card.rating && (
           <div className="absolute bottom-2.5 right-2.5 z-10 pointer-events-none">
-            <div className="flex items-center gap-1 bg-zinc-950/90 px-2 py-0.5 rounded-lg text-xs font-bold text-amber-400 border border-white/10 shadow-sm">
-              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+            <div className="flex items-center gap-1 bg-zinc-950/92 px-2.5 py-1 rounded-lg text-xs sm:text-[0.8125rem] font-bold leading-none text-amber-400 border border-white/15 shadow-sm">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               <span>{card.rating}</span>
             </div>
           </div>

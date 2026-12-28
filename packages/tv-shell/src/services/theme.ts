@@ -130,11 +130,11 @@ const BG_MAP: Record<BgTheme, { base: string; surface: string; elevated: string;
     border: "rgba(255, 255, 255, 0.08)",
   },
   obsidian: {
-    base: "#14161f",
-    surface: "#1c1f2b",
-    elevated: "#252938",
-    card: "rgba(255, 255, 255, 0.06)",
-    border: "rgba(255, 255, 255, 0.12)",
+    base: "#181b26",
+    surface: "#212534",
+    elevated: "#2a2f42",
+    card: "rgba(255, 255, 255, 0.07)",
+    border: "rgba(255, 255, 255, 0.14)",
   },
 };
 

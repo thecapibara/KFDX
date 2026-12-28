@@ -367,10 +367,10 @@ export const MirrorModal: React.FC<MirrorModalProps> = ({
     <div
       data-modal-open="true"
       data-tv-scope="modal"
-      className="fixed inset-0 z-50 bg-[#070709]/98 flex text-white select-none"
+      className="fixed inset-0 z-50 bg-[var(--bg-base,#000000)]/98 flex text-white select-none"
     >
       {/* Left 10-foot Android TV Sidebar */}
-      <aside className="w-72 lg:w-80 bg-zinc-950/90 border-r border-white/10 p-6 flex flex-col justify-between shrink-0">
+      <aside className="w-72 lg:w-80 bg-[var(--bg-surface,#050507)]/95 border-r border-white/10 p-6 flex flex-col justify-between shrink-0">
         <div className="space-y-8">
           {/* Brand Header */}
           <div className="flex items-center gap-3.5 px-2">

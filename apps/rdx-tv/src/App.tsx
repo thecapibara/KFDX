@@ -65,23 +65,34 @@ export default function App() {
   // Player State
   const [activePlayerDetails, setActivePlayerDetails] = useState<MediaDetails | null>(null);
 
-  // Double-Back on Home screen exits the TV app cleanly (Tizen / Android TV standard UX)
-  const isHomeRoot =
-    activeTab === "home" &&
+  // Back on category/bookmarks returns to Home; Double-Back on Home exits TV app cleanly
+  const isRootScreen =
     !isDetailsOpen &&
     !isSearchOpen &&
     !isMirrorModalOpen &&
     !activePlayerDetails;
 
-  useTvBack(isHomeRoot, () => {
+  const exitToastTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (exitToastTimerRef.current) window.clearTimeout(exitToastTimerRef.current);
+    };
+  }, []);
+
+  useTvBack(isRootScreen, () => {
+    if (activeTab !== "home") {
+      setActiveTab("home");
+      return;
+    }
     const now = Date.now();
-    if (now - lastBackPressRef.current < 2200) {
+    if (now - lastBackPressRef.current < 2500) {
       platform.exitApp();
       window.close();
     } else {
       lastBackPressRef.current = now;
       setExitToast(true);
-      setTimeout(() => setExitToast(false), 2200);
+      if (exitToastTimerRef.current) window.clearTimeout(exitToastTimerRef.current);
+      exitToastTimerRef.current = window.setTimeout(() => setExitToast(false), 2500);
     }
   });
 
