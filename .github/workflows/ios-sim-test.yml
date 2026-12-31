@@ -1,0 +1,109 @@
+name: iOS Simulator smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sim-smoke-test:
+    name: Run RDX & UDX on iOS Simulator
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies & XcodeGen
+        shell: bash
+        run: |
+          npm ci
+          brew install xcodegen
+
+      - name: Boot newest available iPhone simulator
+        id: sim
+        shell: bash
+        run: |
+          UDID="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          cands = []
+          for rt, devs in data.get("devices", {}).items():
+              if "iOS" not in rt:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      cands.append((rt, d["name"], d["udid"]))
+          cands.sort(key=lambda x: (x[0], x[1]))
+          print(cands[-1][2] if cands else "")
+          ')"
+          test -n "$UDID"
+          echo "Using simulator UDID: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build, launch & screenshot RDX and UDX
+        shell: bash
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          mkdir -p out
+
+          run_app() {
+            local APP_DIR="$1"
+            local APP_NAME="$2"
+            local BUNDLE_ID="$3"
+            local ICON_PATH="$4"
+
+            echo "=== Building $APP_NAME ($APP_DIR) ==="
+            npm --workspace="apps/${APP_DIR}" run build
+            rm -rf packages/mobile-ios/Resources/www
+            mkdir -p packages/mobile-ios/Resources/www
+            cp -r "apps/${APP_DIR}/dist/"* packages/mobile-ios/Resources/www/
+
+            ASSETS="packages/mobile-ios/Resources/Assets.xcassets"
+            rm -rf "$ASSETS"
+            mkdir -p "${ASSETS}/AppIcon.appiconset" "${ASSETS}/LaunchBackground.colorset"
+            printf '{"info":{"author":"xcode","version":1}}\n' > "${ASSETS}/Contents.json"
+            sips -s format png -z 1024 1024 "$ICON_PATH" --out "${ASSETS}/AppIcon.appiconset/icon-1024.png" >/dev/null
+            printf '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}\n' > "${ASSETS}/AppIcon.appiconset/Contents.json"
+            printf '{"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0.047","green":"0.039","red":"0.039"}},"idiom":"universal"}],"info":{"author":"xcode","version":1}}\n' > "${ASSETS}/LaunchBackground.colorset/Contents.json"
+
+            (cd packages/mobile-ios && xcodegen generate)
+            rm -rf /tmp/kfdx-sim-dd
+            xcodebuild \
+              -project packages/mobile-ios/KFDXMobile.xcodeproj \
+              -scheme KFDXMobile \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination "id=${UDID}" \
+              -derivedDataPath /tmp/kfdx-sim-dd \
+              KFDX_APP_NAME="$APP_NAME" \
+              KFDX_PRODUCT_NAME="$APP_NAME" \
+              KFDX_BUNDLE_ID="$BUNDLE_ID" \
+              KFDX_VERSION="0.1.0" \
+              build | tail -n 30
+
+            APP_PATH="/tmp/kfdx-sim-dd/Build/Products/Debug-iphonesimulator/${APP_NAME}.app"
+            xcrun simctl install "$UDID" "$APP_PATH"
+            xcrun simctl launch "$UDID" "$BUNDLE_ID"
+            sleep 10
+            xcrun simctl io "$UDID" screenshot "out/${APP_NAME}-sim.png"
+            xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+          }
+
+          run_app "rdx-mobile" "RDX" "com.kfdx.rdx" "apps/rdx-desktop/assets/icon-preview.png"
+          run_app "udx-mobile" "UDX" "com.kfdx.udx" "apps/udx-desktop/assets/icon-preview.png"
+          ls -lh out/
+
+      - name: Upload simulator screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sim-screenshots
+          path: out/*.png
