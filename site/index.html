@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <header class="site-header" id="site-header" inert>
@@ -35,7 +35,10 @@
 
       <div class="hero-layer hero-device-wrap" data-depth="near">
         <figure class="hero-frame">
-          <img src="assets/screenshot-desktop.jpg" alt="Інтерфейс KFDX Desktop на великому екрані" width="1920" height="1080">
+          <picture>
+            <source media="(max-width: 899px)" srcset="assets/screenshot-mobile.jpg">
+            <img src="assets/screenshot-desktop.jpg" alt="Інтерфейс KFDX" width="1920" height="1080">
+          </picture>
         </figure>
       </div>
 
@@ -387,6 +390,6 @@
     </div>
   </dialog>
 
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </body>
 </html>
