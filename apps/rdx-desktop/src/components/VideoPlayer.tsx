@@ -141,7 +141,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSeeking, setIsSeeking] = useState(false);
   const isSeekingRef = useRef(false);
-  const seekClearTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const seekClearTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [currentTime, setCurrentTime] = useState(initialPositionSec || 0);
   const [duration, setDuration] = useState(0);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -176,10 +176,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [playbackSpeed]);
   const [resumeNotice, setResumeNotice] = useState<string | null>(null);
   const [hudToast, setHudToast] = useState<string | null>(null);
-  const hudTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Click & Double-click debounce
-  const clickTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Stream & Quality state (start null to avoid mounting a duplicate Hls instance before fetchStream finishes)
   const [streamData, setStreamData] = useState<StreamData | null>(null);
@@ -228,7 +228,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showEpisodesDrawer, setShowEpisodesDrawer] = useState(false);
   const [drawerSeason, setDrawerSeason] = useState<number>(activeSeason || 1);
-  const hideControlsTimer = useRef<NodeJS.Timeout | null>(null);
+  const hideControlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Self-healing seasons and episodes state (matches current translator)
   const [seasons, setSeasons] = useState<SeasonTab[]>(details.seasons || []);

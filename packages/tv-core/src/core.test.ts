@@ -93,7 +93,7 @@ describe("tv-core crypto", () => {
       const k = (seed + 7 * (i % 256) + 13) & 0xff;
       bytes.push(url.charCodeAt(i) ^ k);
     }
-    const encoded = `${Buffer.from(bytes).toString("base64")}==`;
+    const encoded = `${btoa(String.fromCharCode(...bytes))}==`;
     expect(decodeTortugaString(encoded)).toBe(url);
   });
 });
