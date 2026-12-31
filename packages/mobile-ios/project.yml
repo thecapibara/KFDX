@@ -25,14 +25,13 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/www
         type: folder
-    info:
-      path: Resources/Info.plist
     settings:
       base:
         PRODUCT_NAME: $(KFDX_PRODUCT_NAME)
         PRODUCT_BUNDLE_IDENTIFIER: $(KFDX_BUNDLE_ID)
         MARKETING_VERSION: $(KFDX_VERSION)
         CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         KFDX_APP_NAME: RDX

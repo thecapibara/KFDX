@@ -78,6 +78,7 @@ jobs:
             printf '{"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0.047","green":"0.039","red":"0.039"}},"idiom":"universal"}],"info":{"author":"xcode","version":1}}\n' > "${ASSETS}/LaunchBackground.colorset/Contents.json"
 
             (cd packages/mobile-ios && xcodegen generate)
+            grep -q UILaunchStoryboardName packages/mobile-ios/Resources/Info.plist
             rm -rf /tmp/kfdx-sim-dd
             xcodebuild \
               -project packages/mobile-ios/KFDXMobile.xcodeproj \
