@@ -1,7 +1,7 @@
 {
   "version": "1.6.1",
   "notes": "See the assets to download and install this version.",
-  "pub_date": "2026-12-28T21:35:00.981Z",
+  "pub_date": "2026-12-31T20:28:49.536Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGppdGlGZWNDNFRLeDRBUUxvQjhXZjBraXkzR012NWVhSHlXNncxL3J0MW4zK05jL3lSK2pUSHVBVWZKSFBYZDlGRWhvMjI1cW13NmEwb3ZGZXE0WmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDkxODg1CWZpbGU6UkRYXzEuNi4xX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjoxLjYuMQpkTjdWNzFhb3JtSWZYODNvaDBsWlhDS2NTRHZSSU5sNkVScEVwYnZlZ01SZnpQMXlCY204UEE1dThkaWxyb2RML2xEaVFQUTd2aXhRT1FZcjM3RXVCZz09Cg==",
@@ -30,6 +30,14 @@
     "linux-x86_64-rpm": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOGlnd0tSNjNxTUtQUnFEclh4MW9BTWlJV3QzMEovRVhVSTBCNnFKa1AxNGppdUhNcWhsVW9ramZudSsvUW9tMEcrZmZxVkNIQXFSMTQyajAwRmFEZ2dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDkzNTc1CWZpbGU6UkRYLTEuNi4xLTEueDg2XzY0LnJwbQl2ZXJzaW9uOjEuNi4xCjc2ZWVsNVczVXU1bG1NYVBNWi9KY0FEOTJ3OVBhYlNJWmNKVURHWGxrZ1MvOUQ5dCt3SW1FRC83c2w4alkzenc4eGtpRFZMdkNmcEtXa3hhcFhsK0FBPT0K",
       "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.1/RDX-1.6.1-1.x86_64.rpm"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOHFyR2RWdlptaTNpcW9qVE9LNC9XMlZTcFgweGdhK0NxbzJzbEJ5dFpQQjJPS1NGWndCcEwvdlBPTGMvRGtJVTQwVVYzd1c3YlprbnFsR1czV05yWWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzQ4ODk4CWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjYuMQpxdjgvWTBLQk5Peitudm5BNCtRQ2c5elV3SDJMYzJ6enMrQU1kcE93QWpCVWRjaGs0a0kwZ1FsZnp6SW9GUEtMM3ZHRXBvU3hCS2Npd0FpZjE0d2hEZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.1/RDX_aarch64.app.tar.gz"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQXNNejZMUk5jOHFyR2RWdlptaTNpcW9qVE9LNC9XMlZTcFgweGdhK0NxbzJzbEJ5dFpQQjJPS1NGWndCcEwvdlBPTGMvRGtJVTQwVVYzd1c3YlprbnFsR1czV05yWWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzQ4ODk4CWZpbGU6UkRYLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjYuMQpxdjgvWTBLQk5Peitudm5BNCtRQ2c5elV3SDJMYzJ6enMrQU1kcE93QWpCVWRjaGs0a0kwZ1FsZnp6SW9GUEtMM3ZHRXBvU3hCS2Npd0FpZjE0d2hEZz09Cg==",
+      "url": "https://github.com/thecapibara/KFDX/releases/download/rdx-v1.6.1/RDX_aarch64.app.tar.gz"
     }
   }
 }
