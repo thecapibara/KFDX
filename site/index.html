@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KFDX - KinoForge Digital Xperience</title>
+  <meta name="description" content="Український кінотеатр для комп'ютера, телевізора та телефона. Шість нативних додатків RDX і UDX з наскрізною синхронізацією.">
+  <meta name="theme-color" content="#0a0a0c">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a0a0c'/%3E%3Ctext x='14' y='44' font-family='system-ui,sans-serif' font-weight='800' font-size='34' fill='%23f4f4f6'%3EK%3C/text%3E%3Ccircle cx='48' cy='40' r='6' fill='%23e11d48'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header" inert>
+    <a class="wordmark" href="#top" aria-label="KFDX на початок">KFDX<span class="dot" aria-hidden="true">.</span></a>
+    <nav class="header-actions" aria-label="Основні дії">
+      <a class="header-link" href="https://github.com/thecapibara/KFDX" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <button type="button" class="btn-primary btn-header" command="show-modal" commandfor="download-dialog" data-open-download>Завантажити</button>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Scene 1: Full-Bleed Cinema Cover with Z-Sandwiched Monumental Title -->
+    <section class="hero-stage" id="hero" aria-label="KFDX головний екран">
+      <div class="hero-layer hero-bg" data-depth="bg" aria-hidden="true">
+        <img src="assets/hero-cinema-bg.jpg" alt="" width="1920" height="1080" fetchpriority="high">
+      </div>
+      <div class="hero-ambient" aria-hidden="true"></div>
+
+      <div class="hero-layer hero-title-wrap" data-depth="title">
+        <h1 class="hero-title">KFDX<span class="dot" aria-hidden="true">.</span></h1>
+      </div>
+
+      <div class="hero-layer hero-device-wrap" data-depth="near">
+        <figure class="hero-frame">
+          <img src="assets/screenshot-desktop.jpg" alt="Інтерфейс KFDX Desktop на великому екрані" width="1920" height="1080">
+        </figure>
+      </div>
+
+      <div class="hero-copy-block">
+        <p class="hero-subtitle">Український кінотеатр для комп'ютера, телевізора та телефона. Шість нативних додатків в одній екосистемі.</p>
+        <button type="button" class="btn-primary" command="show-modal" commandfor="download-dialog" data-open-download>Завантажити</button>
+      </div>
+    </section>
+
+    <!-- Scene 2: Pinned Scroll-Driven Multi-Device Showcase -->
+    <section class="devices-track" id="devices" aria-label="Додатки для різних екранів">
+      <div class="devices-stage">
+        <div class="devices-inner">
+          <div class="devices-copy-col">
+            <fieldset class="segmented-control" aria-label="Вибір платформи">
+              <legend class="sr-only">Вибір платформи</legend>
+              <label class="seg-option">
+                <input type="radio" name="device-tab" value="0" checked>
+                <span>Desktop</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="device-tab" value="1">
+                <span>Smart TV</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="device-tab" value="2">
+                <span>Android</span>
+              </label>
+            </fieldset>
+
+            <div class="device-panels">
+              <article class="device-panel is-active" data-device-panel="0">
+                <h2>Кінотеатр на робочому столі</h2>
+                <p>Нативний клієнт на Rust і Tauri v2 з апаратними WebGL-шейдерами, LUT-кольорокорекцією та автоматичними оновленнями OTA для Linux, Windows і macOS.</p>
+                <p class="meta-line">Linux: .AppImage, .deb, .rpm · Windows: .exe, .msi · macOS: .dmg</p>
+              </article>
+
+              <article class="device-panel" data-device-panel="1">
+                <h2>Комфорт для великого екрана</h2>
+                <p>Швидкий інтерфейс на Preact, повністю заточений під навігацію пультом. Плавні списки, чистий фокус і підтримка Android TV, Samsung Tizen та LG webOS.</p>
+                <p class="meta-line">Android TV: .apk (arm64, armv7) · Tizen: .wgt · webOS: .ipk</p>
+              </article>
+
+              <article class="device-panel" data-device-panel="2">
+                <h2>Улюблені стрічки завжди поруч</h2>
+                <p>Мобільний плеєр на Kotlin і Media3 ExoPlayer із підтримкою офлайн-завантажень, режимом картинка в картинці та адаптивними кольорами Material You.</p>
+                <p class="meta-line">Android телефони та планшети: .apk</p>
+              </article>
+            </div>
+
+            <div class="stage-progress" aria-hidden="true">
+              <div class="stage-progress-fill" id="stage-progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="devices-visual-col">
+            <div class="device-glow" aria-hidden="true"></div>
+            <div class="device-viewport">
+              <figure class="device-mockup mockup-desktop is-active" data-device-mockup="0">
+                <div class="mockup-bezel">
+                  <img src="assets/screenshot-desktop.jpg" alt="Скріншот KFDX Desktop (RDX)" width="1920" height="1080" loading="lazy">
+                </div>
+              </figure>
+
+              <figure class="device-mockup mockup-tv" data-device-mockup="1">
+                <div class="mockup-bezel tv-bezel">
+                  <img src="assets/screenshot-tv.jpg" alt="Скріншот KFDX Smart TV (UDX-TV)" width="1920" height="1080" loading="lazy">
+                </div>
+                <div class="tv-stand" aria-hidden="true"></div>
+              </figure>
+
+              <figure class="device-mockup mockup-mobile" data-device-mockup="2">
+                <div class="mockup-bezel phone-bezel">
+                  <img src="assets/screenshot-mobile.jpg" alt="Скріншот KFDX Android (UDX)" width="540" height="1200" loading="lazy">
+                </div>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 3: Two Product Lines (RDX & UDX) -->
+    <section class="editions" id="editions" aria-label="Лінійки додатків RDX і UDX">
+      <div class="section-container">
+        <div class="editions-header">
+          <h2>Дві лінійки під ваші звички</h2>
+          <p>Єдина кодова база, український інтерфейс і пріоритет українських студій озвучення в кожному додатку.</p>
+        </div>
+
+        <div class="editions-grid">
+          <article class="edition-col">
+            <div class="edition-icon-wrap parallax-item" data-parallax-speed="36">
+              <img src="assets/icon-rdx.png" alt="Іконка RDX" width="512" height="512" loading="lazy">
+            </div>
+            <h3>RDX</h3>
+            <p>Швидкий клієнт для HDRezka з українським інтерфейсом, історією перегляду, закладками та виділенням української озвучки.</p>
+            <dl class="version-list">
+              <div class="version-row">
+                <dt>Desktop</dt>
+                <dd class="tabular" data-app-version="rdx-desktop">Актуальна</dd>
+              </div>
+              <div class="version-row">
+                <dt>Smart TV</dt>
+                <dd class="tabular" data-app-version="rdx-tv">Актуальна</dd>
+              </div>
+              <div class="version-row">
+                <dt>Android</dt>
+                <dd class="tabular" data-app-version="rdx-mobile">Актуальна</dd>
+              </div>
+            </dl>
+          </article>
+
+          <article class="edition-col">
+            <div class="edition-icon-wrap parallax-item" data-parallax-speed="68">
+              <img src="assets/icon-udx.png" alt="Іконка UDX" width="512" height="512" loading="lazy">
+            </div>
+            <h3>UDX</h3>
+            <p>Об'єднує чотири українські джерела в одному каталозі: Eneyida, UASerials, UAFLIX та AniTube зі зручним пошуком і перемиканням озвучок.</p>
+            <dl class="version-list">
+              <div class="version-row">
+                <dt>Desktop</dt>
+                <dd class="tabular" data-app-version="udx-desktop">Актуальна</dd>
+              </div>
+              <div class="version-row">
+                <dt>Smart TV</dt>
+                <dd class="tabular" data-app-version="udx-tv">Актуальна</dd>
+              </div>
+              <div class="version-row">
+                <dt>Android</dt>
+                <dd class="tabular" data-app-version="udx-mobile">Актуальна</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 4: KFDX Sync Zero-Knowledge E2E -->
+    <section class="sync-section" id="sync" aria-label="Синхронізація KFDX Sync">
+      <div class="section-container sync-layout">
+        <div class="sync-copy">
+          <h2>Почніть на телевізорі, продовжіть у дорозі</h2>
+          <p>KFDX Sync об'єднує всі шість додатків через QR-код або 6-значний PIN. Закладки, історія серій і позиція відтворення оновлюються двосторонньо без реєстрації та паролів.</p>
+          <p>Шифрування ChaCha20 і HMAC-SHA256 виконується прямо на вашому пристрої, тому сервер зберігає лише нечитабельні байти.</p>
+        </div>
+
+        <div class="sync-diagram-wrap">
+          <svg class="sync-svg" viewBox="0 0 640 360" fill="none" role="img" aria-label="Схема зашифрованої синхронізації між Desktop, Smart TV та Android через вузол KFDX Sync">
+            <defs>
+              <radialGradient id="syncHubGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#e11d48" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="#e11d48" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="pulseGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3" result="blur"/>
+                <feMerge>
+                  <feMergeNode in="blur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+            </defs>
+
+            <circle cx="320" cy="180" r="108" fill="url(#syncHubGlow)"/>
+
+            <!-- Base curved tracks -->
+            <path id="track-desktop" d="M 118 112 C 188 112, 226 168, 286 176" stroke="rgba(244,244,246,0.18)" stroke-width="1.5"/>
+            <path id="track-tv" d="M 522 112 C 452 112, 414 168, 354 176" stroke="rgba(244,244,246,0.18)" stroke-width="1.5"/>
+            <path id="track-android" d="M 320 296 C 320 258, 320 242, 320 214" stroke="rgba(244,244,246,0.18)" stroke-width="1.5"/>
+
+            <!-- Animated signal pulses -->
+            <path class="sync-pulse pulse-1" d="M 118 112 C 188 112, 226 168, 286 176" stroke="#f43f5e" stroke-width="2.5" stroke-linecap="round" filter="url(#pulseGlow)"/>
+            <path class="sync-pulse pulse-2" d="M 522 112 C 452 112, 414 168, 354 176" stroke="#f43f5e" stroke-width="2.5" stroke-linecap="round" filter="url(#pulseGlow)"/>
+            <path class="sync-pulse pulse-3" d="M 320 296 C 320 258, 320 242, 320 214" stroke="#f43f5e" stroke-width="2.5" stroke-linecap="round" filter="url(#pulseGlow)"/>
+
+            <!-- Center Hub -->
+            <g transform="translate(320 180)">
+              <circle r="36" fill="#131318" stroke="rgba(225,29,72,0.55)" stroke-width="1.5"/>
+              <path d="M -8 -2 V -6 A 8 8 0 0 1 8 -6 V -2" stroke="#f4f4f6" stroke-width="2" stroke-linecap="round"/>
+              <rect x="-11" y="-2" width="22" height="15" rx="3" fill="#1b1b22" stroke="#f4f4f6" stroke-width="1.8"/>
+              <circle cx="0" cy="5.5" r="2" fill="#e11d48"/>
+              <text x="0" y="54" text-anchor="middle" fill="#a1a1aa" font-family="Manrope, sans-serif" font-size="13" font-weight="500">ChaCha20 E2E</text>
+            </g>
+
+            <!-- Desktop Node -->
+            <g transform="translate(76 112)">
+              <rect x="-42" y="-32" width="84" height="58" rx="10" fill="#131318" stroke="rgba(244,244,246,0.22)" stroke-width="1.5"/>
+              <rect x="-20" y="-14" width="40" height="24" rx="2" fill="none" stroke="#f4f4f6" stroke-width="1.8"/>
+              <path d="M -8 16 H 8" stroke="#f4f4f6" stroke-width="1.8" stroke-linecap="round"/>
+              <text x="0" y="48" text-anchor="middle" fill="#f4f4f6" font-family="Manrope, sans-serif" font-size="14" font-weight="600">Desktop</text>
+            </g>
+
+            <!-- Smart TV Node -->
+            <g transform="translate(564 112)">
+              <rect x="-42" y="-32" width="84" height="58" rx="10" fill="#131318" stroke="rgba(244,244,246,0.22)" stroke-width="1.5"/>
+              <rect x="-24" y="-15" width="48" height="26" rx="2" fill="none" stroke="#f4f4f6" stroke-width="1.8"/>
+              <path d="M -12 16 L -8 11 M 12 16 L 8 11" stroke="#f4f4f6" stroke-width="1.8" stroke-linecap="round"/>
+              <text x="0" y="48" text-anchor="middle" fill="#f4f4f6" font-family="Manrope, sans-serif" font-size="14" font-weight="600">Smart TV</text>
+            </g>
+
+            <!-- Android Node -->
+            <g transform="translate(320 318)">
+              <rect x="-58" y="-22" width="116" height="44" rx="10" fill="#131318" stroke="rgba(244,244,246,0.22)" stroke-width="1.5"/>
+              <rect x="-38" y="-10" width="12" height="20" rx="2.5" fill="none" stroke="#f4f4f6" stroke-width="1.6"/>
+              <text x="10" y="5" text-anchor="middle" fill="#f4f4f6" font-family="Manrope, sans-serif" font-size="14" font-weight="600">Android</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 5: Closing Finale & Platform Downloads -->
+    <section class="downloads" id="downloads" aria-label="Завантаження KFDX">
+      <div class="section-container">
+        <div class="downloads-top">
+          <h2>Оберіть свою платформу</h2>
+          <fieldset class="segmented-control" aria-label="Фільтр платформи завантаження">
+            <legend class="sr-only">Фільтр платформи завантаження</legend>
+            <label class="seg-option">
+              <input type="radio" name="dl-platform" value="desktop" checked>
+              <span>Desktop</span>
+            </label>
+            <label class="seg-option">
+              <input type="radio" name="dl-platform" value="tv">
+              <span>Smart TV</span>
+            </label>
+            <label class="seg-option">
+              <input type="radio" name="dl-platform" value="android">
+              <span>Android</span>
+            </label>
+          </fieldset>
+        </div>
+
+        <div class="downloads-list" id="downloads-list">
+          <div class="dl-row" data-dl-group="desktop">
+            <div class="dl-info">
+              <h3 class="dl-name">RDX Desktop</h3>
+              <p class="dl-desc">HDRezka · Linux (.AppImage, .deb, .rpm), Windows (.exe, .msi), macOS (.dmg)</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="rdx-desktop"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=RDX&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+
+          <div class="dl-row" data-dl-group="desktop">
+            <div class="dl-info">
+              <h3 class="dl-name">UDX Desktop</h3>
+              <p class="dl-desc">Eneyida, UASerials, UAFLIX, AniTube · Linux, Windows, macOS</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="udx-desktop"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=UDX&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+
+          <div class="dl-row" data-dl-group="tv" hidden>
+            <div class="dl-info">
+              <h3 class="dl-name">RDX-TV</h3>
+              <p class="dl-desc">HDRezka · Android TV (.apk arm64/armv7), Samsung Tizen (.wgt), LG webOS (.ipk)</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="rdx-tv"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=RDX-TV&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+
+          <div class="dl-row" data-dl-group="tv" hidden>
+            <div class="dl-info">
+              <h3 class="dl-name">UDX-TV</h3>
+              <p class="dl-desc">Eneyida, UASerials, UAFLIX, AniTube · Android TV, Tizen, webOS</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="udx-tv"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+
+          <div class="dl-row" data-dl-group="android" hidden>
+            <div class="dl-info">
+              <h3 class="dl-name">RDX Android</h3>
+              <p class="dl-desc">HDRezka · Телефони та планшети (.apk), офлайн-завантаження, PiP</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="rdx-mobile"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=rdx-mobile&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+
+          <div class="dl-row" data-dl-group="android" hidden>
+            <div class="dl-info">
+              <h3 class="dl-name">UDX Android</h3>
+              <p class="dl-desc">Eneyida, UASerials, UAFLIX, AniTube · Телефони та планшети (.apk)</p>
+            </div>
+            <div class="dl-action">
+              <span class="dl-ver tabular" data-app-version="udx-mobile"></span>
+              <a class="dl-link" href="https://github.com/thecapibara/KFDX/releases?q=udx-mobile&expanded=true" target="_blank" rel="noopener noreferrer">Завантажити</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="section-container footer-inner">
+      <a class="wordmark footer-wordmark" href="#top">KFDX<span class="dot" aria-hidden="true">.</span></a>
+      <div class="footer-meta">
+        <span>GPL-3.0-only</span>
+        <a href="https://github.com/thecapibara/KFDX" target="_blank" rel="noopener noreferrer">github.com/thecapibara/KFDX</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Native Modal Dialog for Quick Downloads -->
+  <dialog id="download-dialog" class="download-dialog" closedby="any" aria-labelledby="download-dialog-title">
+    <div class="dialog-header">
+      <h1 id="download-dialog-title" class="dialog-title">Завантажити KFDX</h1>
+      <form method="dialog">
+        <button type="submit" class="dialog-close" aria-label="Закрити вікно" autofocus>&times;</button>
+      </form>
+    </div>
+    <p class="dialog-subtitle">Актуальні збірки публікуються на GitHub Releases. Оберіть потрібний додаток.</p>
+    <div class="dialog-links">
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=RDX&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>RDX Desktop</span>
+        <span class="dialog-meta tabular"><span data-app-version="rdx-desktop" data-version-suffix=" · "></span>Linux, Win, macOS</span>
+      </a>
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=UDX&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>UDX Desktop</span>
+        <span class="dialog-meta tabular"><span data-app-version="udx-desktop" data-version-suffix=" · "></span>Linux, Win, macOS</span>
+      </a>
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=RDX-TV&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>RDX-TV</span>
+        <span class="dialog-meta tabular"><span data-app-version="rdx-tv" data-version-suffix=" · "></span>Android TV, Tizen, webOS</span>
+      </a>
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=UDX-TV&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>UDX-TV</span>
+        <span class="dialog-meta tabular"><span data-app-version="udx-tv" data-version-suffix=" · "></span>Android TV, Tizen, webOS</span>
+      </a>
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=rdx-mobile&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>RDX Android</span>
+        <span class="dialog-meta tabular"><span data-app-version="rdx-mobile" data-version-suffix=" · "></span>APK</span>
+      </a>
+      <a class="dialog-row" href="https://github.com/thecapibara/KFDX/releases?q=udx-mobile&expanded=true" target="_blank" rel="noopener noreferrer">
+        <span>UDX Android</span>
+        <span class="dialog-meta tabular"><span data-app-version="udx-mobile" data-version-suffix=" · "></span>APK</span>
+      </a>
+    </div>
+  </dialog>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
