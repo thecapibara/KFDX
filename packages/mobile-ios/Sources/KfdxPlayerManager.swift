@@ -14,6 +14,7 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
     weak var delegate: KfdxPlayerDelegate?
 
     private weak var containerView: UIView?
+    private let subtitleView = KfdxSubtitleView()
     private var player: AVPlayer?
     private var playerLayer: AVPlayerLayer?
     private var pipController: AVPictureInPictureController?
@@ -26,10 +27,20 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
     private var isActive = false
     private var selectedMaxHeight = 0
     private var currentSpeed: Float = 1.0
+    private var currentReferer: String = ""
+    private var audioBoostPercent: Int = 100
     private var remoteCommandsConfigured = false
 
     func attach(to view: UIView) {
         self.containerView = view
+        subtitleView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(subtitleView)
+        NSLayoutConstraint.activate([
+            subtitleView.topAnchor.constraint(equalTo: view.topAnchor),
+            subtitleView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            subtitleView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            subtitleView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
         configureRemoteCommandsIfNeeded()
     }
 
@@ -50,17 +61,23 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
         stopObserversAndItem()
         configureAudioSession()
 
+        currentReferer = referer
         if !referer.isEmpty {
             KfdxHttpClient.shared.registerReferer(url: urlString, referer: referer)
         }
 
-        var headers: [String: String] = ["User-Agent": KfdxHttpClient.defaultUserAgent]
-        if !referer.isEmpty {
-            headers["Referer"] = referer
+        let asset: AVURLAsset
+        if let localURL = KfdxDownloadManager.shared.localPlaybackURL(for: urlString) {
+            asset = AVURLAsset(url: localURL)
+        } else {
+            var headers: [String: String] = ["User-Agent": KfdxHttpClient.defaultUserAgent]
+            if !referer.isEmpty {
+                headers["Referer"] = referer
+            }
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         }
-
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
+        subtitleView.load(urlString: subtitleUrl, referer: referer)
         if selectedMaxHeight > 0 {
             item.preferredMaximumResolution = Self.resolutionForHeight(selectedMaxHeight)
         }
@@ -167,6 +184,34 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
         emitTracks()
     }
 
+    func setSubtitle(urlString: String) {
+        subtitleView.load(urlString: urlString, referer: currentReferer)
+    }
+
+    func setAudioBoost(percent: Int) {
+        audioBoostPercent = min(200, max(100, percent))
+        applyAudioBoost()
+    }
+
+    private func applyAudioBoost() {
+        guard let item = player?.currentItem else { return }
+        if audioBoostPercent <= 100 {
+            item.audioMix = nil
+            return
+        }
+        let volume = Float(audioBoostPercent) / 100.0
+        let audioTracks = item.asset.tracks(withMediaType: .audio)
+        guard !audioTracks.isEmpty else { return }
+        let params: [AVAudioMixInputParameters] = audioTracks.map { track in
+            let p = AVMutableAudioMixInputParameters(track: track)
+            p.setVolume(volume, at: .zero)
+            return p
+        }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = params
+        item.audioMix = mix
+    }
+
     func enterPip() {
         guard let pip = pipController, !pip.isPictureInPictureActive else { return }
         pip.startPictureInPicture()
@@ -174,6 +219,7 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
 
     func stop() {
         stopObserversAndItem()
+        subtitleView.clear()
         if let pip = pipController, pip.isPictureInPictureActive {
             pip.stopPictureInPicture()
         }
@@ -206,6 +252,7 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
                 guard let self = self else { return }
                 switch currentItem.status {
                 case .readyToPlay:
+                    self.applyAudioBoost()
                     self.emitTracks()
                     self.emitState(ended: false, error: nil)
                 case .failed:
@@ -259,6 +306,7 @@ final class KfdxPlayerManager: NSObject, AVPictureInPictureControllerDelegate {
     private func emitState(ended: Bool, error: String?) {
         guard isActive || error != nil else { return }
         let positionSec = max(0, player?.currentTime().seconds.isFinite == true ? (player?.currentTime().seconds ?? 0) : 0)
+        subtitleView.update(timeSec: positionSec)
         let rawDuration = player?.currentItem?.duration.seconds ?? 0
         let durationSec = rawDuration.isFinite && rawDuration > 0 ? rawDuration : 0
 

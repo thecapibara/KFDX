@@ -15,7 +15,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, KfdxPlayerDelegate {
+final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, KfdxPlayerDelegate, KfdxDownloadDelegate {
     private let playerContainerView = UIView()
     private let playerManager = KfdxPlayerManager()
     private var webView: WKWebView!
@@ -87,6 +87,7 @@ final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, 
 
         playerManager.delegate = self
         playerManager.attach(to: playerContainerView)
+        KfdxDownloadManager.shared.delegate = self
 
         let hiddenVolume = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 1, height: 1))
         hiddenVolume.alpha = 0.01
@@ -128,9 +129,13 @@ final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, 
     }
 
     private func pushStorageInfo() {
-        let freeBytes = Self.queryFreeDiskBytes()
-        let json = #"{"usedBytes":0,"freeBytes":\#(freeBytes)}"#
-        webView.evaluateJavaScript("window.__kfdxIosStorageJson = \(Self.jsStringLiteral(json));", completionHandler: nil)
+        let downloadsJson = KfdxDownloadManager.shared.snapshotJson()
+        let storageJson = KfdxDownloadManager.shared.storageInfoJson()
+        let js = """
+        window.__kfdxIosDownloadsJson = \(Self.jsStringLiteral(downloadsJson));
+        window.__kfdxIosStorageJson = \(Self.jsStringLiteral(storageJson));
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     // MARK: - WKNavigationDelegate
@@ -248,10 +253,44 @@ final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, 
         case "notifyAppReady":
             pushStorageInfo()
 
-        case "setNetworkConfig", "setSubtitle", "setAudioBoost", "setVideoEffects",
-             "startDownload", "pauseDownload", "resumeDownload", "removeDownload",
-             "clearDownloadCache", "setWifiOnlyDownloads", "exitApp":
-            // MVP: gracefully no-op unsupported Android-specific features on iOS.
+        case "setNetworkConfig":
+            let dohEnabled = (body["dohEnabled"] as? Bool) ?? true
+            let proxyUrl = (body["proxyUrl"] as? String) ?? ""
+            KfdxHttpClient.shared.configure(dohEnabled: dohEnabled, proxyUrl: proxyUrl)
+
+        case "setSubtitle":
+            let url = (body["url"] as? String) ?? ""
+            playerManager.setSubtitle(urlString: url)
+
+        case "setAudioBoost":
+            let percent = (body["percent"] as? NSNumber)?.intValue ?? 100
+            playerManager.setAudioBoost(percent: percent)
+
+        case "startDownload":
+            let payloadJson = (body["payloadJson"] as? String) ?? "{}"
+            KfdxDownloadManager.shared.start(payloadJson: payloadJson)
+
+        case "pauseDownload":
+            let id = (body["id"] as? String) ?? ""
+            KfdxDownloadManager.shared.pause(id: id)
+
+        case "resumeDownload":
+            let id = (body["id"] as? String) ?? ""
+            KfdxDownloadManager.shared.resume(id: id)
+
+        case "removeDownload":
+            let id = (body["id"] as? String) ?? ""
+            KfdxDownloadManager.shared.remove(id: id)
+
+        case "clearDownloadCache":
+            KfdxDownloadManager.shared.clearCache()
+
+        case "setWifiOnlyDownloads":
+            let enabled = (body["enabled"] as? Bool) ?? true
+            KfdxDownloadManager.shared.setWifiOnly(enabled)
+
+        case "setVideoEffects", "exitApp":
+            // Video shader effects and programmatic exit are Android-specific on iOS.
             break
 
         default:
@@ -308,23 +347,23 @@ final class KfdxMobileViewController: UIViewController, WKScriptMessageHandler, 
         }
     }
 
+    // MARK: - KfdxDownloadDelegate
+
+    func downloadsDidUpdate(downloadsJson: String, storageJson: String) {
+        let js = """
+        window.__kfdxIosDownloadsJson = \(Self.jsStringLiteral(downloadsJson));
+        window.__kfdxIosStorageJson = \(Self.jsStringLiteral(storageJson));
+        window.dispatchEvent(new CustomEvent('kfdx-mobile-downloads-update', { detail: \(downloadsJson) }));
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     private func dispatchEvent(name: String, detailJson: String) {
         let js = "window.dispatchEvent(new CustomEvent('\(name)', { detail: \(detailJson) }));"
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     // MARK: - Helpers
-
-    private static func queryFreeDiskBytes() -> Int64 {
-        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-        if
-            let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-            let free = values.volumeAvailableCapacityForImportantUsage
-        {
-            return free
-        }
-        return 0
-    }
 
     private static func jsStringLiteral(_ value: String) -> String {
         guard

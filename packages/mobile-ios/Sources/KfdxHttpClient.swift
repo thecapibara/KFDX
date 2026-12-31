@@ -7,14 +7,43 @@ final class KfdxHttpClient {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
     private static let maxBodyBytes = 4 * 1024 * 1024
+    private static let dohKey = "kfdx.net.dohEnabled"
+    private static let proxyKey = "kfdx.net.proxyUrl"
 
     private let lock = NSLock()
     private var refererByUrl: [String: String] = [:]
     private var refererByHost: [String: String] = [:]
+    private var dohEnabled: Bool
+    private var proxyUrl: String
 
-    private let session: URLSession
+    private var session: URLSession!
 
     private init() {
+        if UserDefaults.standard.object(forKey: Self.dohKey) == nil {
+            self.dohEnabled = true
+        } else {
+            self.dohEnabled = UserDefaults.standard.bool(forKey: Self.dohKey)
+        }
+        self.proxyUrl = (UserDefaults.standard.string(forKey: Self.proxyKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        self.session = Self.makeSession(proxyUrl: self.proxyUrl)
+    }
+
+    func configure(dohEnabled: Bool, proxyUrl: String) {
+        let cleanProxy = proxyUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        lock.lock()
+        let changed = (self.dohEnabled != dohEnabled || self.proxyUrl != cleanProxy)
+        self.dohEnabled = dohEnabled
+        self.proxyUrl = cleanProxy
+        if changed {
+            self.session = Self.makeSession(proxyUrl: cleanProxy)
+        }
+        lock.unlock()
+
+        UserDefaults.standard.set(dohEnabled, forKey: Self.dohKey)
+        UserDefaults.standard.set(cleanProxy, forKey: Self.proxyKey)
+    }
+
+    private static func makeSession(proxyUrl: String) -> URLSession {
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = HTTPCookieStorage.shared
         config.httpCookieAcceptPolicy = .always
@@ -22,7 +51,32 @@ final class KfdxHttpClient {
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 45
         config.urlCache = nil
-        self.session = URLSession(configuration: config)
+
+        if !proxyUrl.isEmpty {
+            let normalized = proxyUrl.contains("://") ? proxyUrl : "http://\(proxyUrl)"
+            if let u = URL(string: normalized), let host = u.host, !host.isEmpty {
+                let scheme = (u.scheme ?? "http").lowercased()
+                let isSocks = scheme.hasPrefix("socks")
+                let port = u.port ?? (isSocks ? 1080 : 8080)
+                if isSocks {
+                    config.connectionProxyDictionary = [
+                        "SOCKSEnable": 1,
+                        "SOCKSProxy": host,
+                        "SOCKSPort": port
+                    ]
+                } else {
+                    config.connectionProxyDictionary = [
+                        "HTTPEnable": 1,
+                        "HTTPProxy": host,
+                        "HTTPPort": port,
+                        "HTTPSEnable": 1,
+                        "HTTPSProxy": host,
+                        "HTTPSPort": port
+                    ]
+                }
+            }
+        }
+        return URLSession(configuration: config)
     }
 
     func registerReferer(url: String, referer: String) {

@@ -7,8 +7,10 @@ Reuses the exact frontend `dist/` built by `apps/rdx-mobile` and `apps/udx-mobil
 
 - **`KfdxBridgeScript.swift`**: Injects `window.KFDXMobile` into `WKWebView` compatible with `@kfdx/mobile-shell/src/platform/bridge.ts`.
 - **`KfdxAssetSchemeHandler.swift`**: Serves bundled `www/` assets from `kfdx://app/index.html`.
-- **`KfdxHttpClient.swift`**: Native `URLSession` HTTP bridge with cookies, custom `User-Agent`, and `Referer` persistence.
-- **`KfdxPlayerManager.swift`**: Native `AVPlayer` + `AVPlayerLayer` behind the transparent `WKWebView`, with `Referer` headers, PiP, AirPlay, speed/aspect/quality controls, and lock-screen remote commands.
+- **`KfdxHttpClient.swift`**: Native `URLSession` HTTP bridge with cookies, custom `User-Agent`, `Referer` persistence, and HTTP/HTTPS/SOCKS proxy support.
+- **`KfdxDownloadManager.swift`**: Offline downloads (`AVAssetDownloadURLSession` for HLS `.m3u8` + `URLSessionDownloadTask` for MP4), Wi-Fi-only toggle, metadata persistence, and real disk usage stats.
+- **`KfdxSubtitleView.swift`**: Native `.vtt` / `.srt` subtitle overlay positioned above `AVPlayerLayer` and below the transparent `WKWebView`.
+- **`KfdxPlayerManager.swift`**: Native `AVPlayer` + `AVPlayerLayer` behind the transparent `WKWebView`, with local offline playback, `Referer` headers, external subtitles, audio boost, PiP, AirPlay, speed/aspect/quality controls, and lock-screen remote commands.
 - **`KfdxMobileViewController.swift`**: Layout, safe-area CSS vars (`--safe-top/bottom/left/right`), orientation locking, brightness/volume controls, and external link handling.
 
 ## Building Unsigned `.ipa` (Free, No Apple Developer Account)
