@@ -1,0 +1,40 @@
+name: KFDXMobile
+options:
+  bundleIdPrefix: com.kfdx
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_BITCODE: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+
+targets:
+  KFDXMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources/Assets.xcassets
+      - path: Resources/www
+        type: folder
+    info:
+      path: Resources/Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: $(KFDX_PRODUCT_NAME)
+        PRODUCT_BUNDLE_IDENTIFIER: $(KFDX_BUNDLE_ID)
+        MARKETING_VERSION: $(KFDX_VERSION)
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        KFDX_APP_NAME: RDX
+        KFDX_PRODUCT_NAME: RDX
+        KFDX_BUNDLE_ID: com.kfdx.rdx
+        KFDX_VERSION: "0.1.0"

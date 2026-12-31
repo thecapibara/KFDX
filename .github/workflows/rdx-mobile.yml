@@ -23,3 +23,15 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.RDX_TV_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.RDX_TV_KEY_PASSWORD }}
       KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
+
+  build-ios:
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      app_dir: rdx-mobile
+      app_name: RDX
+      ipa_prefix: RDX
+      bundle_id: com.kfdx.rdx
+      icon_path: apps/rdx-desktop/assets/icon-preview.png
+      tag_prefix: rdx-mobile-v
+    secrets:
+      KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}

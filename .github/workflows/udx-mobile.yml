@@ -23,3 +23,15 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.UDX_TV_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.UDX_TV_KEY_PASSWORD }}
       KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
+
+  build-ios:
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      app_dir: udx-mobile
+      app_name: UDX
+      ipa_prefix: UDX
+      bundle_id: com.kfdx.udx
+      icon_path: apps/udx-desktop/assets/icon-preview.png
+      tag_prefix: udx-mobile-v
+    secrets:
+      KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}

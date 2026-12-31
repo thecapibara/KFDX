@@ -1,0 +1,211 @@
+name: Reusable iOS build (unsigned IPA)
+
+on:
+  workflow_call:
+    inputs:
+      app_dir:
+        description: Directory under apps/ (e.g. rdx-mobile)
+        required: true
+        type: string
+      app_name:
+        description: Display & .app name (e.g. RDX)
+        required: true
+        type: string
+      ipa_prefix:
+        description: IPA filename prefix (e.g. RDX)
+        required: true
+        type: string
+      bundle_id:
+        description: iOS bundle identifier (e.g. com.kfdx.rdx)
+        required: true
+        type: string
+      icon_path:
+        description: Repo-relative PNG icon path for AppIcon
+        required: true
+        type: string
+      tag_prefix:
+        description: Release tag prefix (e.g. rdx-mobile-v)
+        required: true
+        type: string
+    secrets:
+      KFDX_SYNC_URL:
+        required: false
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to build unsigned iOS IPA for
+        required: true
+        type: choice
+        default: rdx-mobile
+        options:
+          - rdx-mobile
+          - udx-mobile
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    name: iOS Unsigned IPA (iPhone & iPad)
+    runs-on: macos-15
+    env:
+      VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve build parameters
+        id: cfg
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.app }}" = "udx-mobile" ]; then
+              echo "app_dir=udx-mobile" >> "$GITHUB_OUTPUT"
+              echo "app_name=UDX" >> "$GITHUB_OUTPUT"
+              echo "ipa_prefix=UDX" >> "$GITHUB_OUTPUT"
+              echo "bundle_id=com.kfdx.udx" >> "$GITHUB_OUTPUT"
+              echo "icon_path=apps/udx-desktop/assets/icon-preview.png" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=udx-mobile-v" >> "$GITHUB_OUTPUT"
+            else
+              echo "app_dir=rdx-mobile" >> "$GITHUB_OUTPUT"
+              echo "app_name=RDX" >> "$GITHUB_OUTPUT"
+              echo "ipa_prefix=RDX" >> "$GITHUB_OUTPUT"
+              echo "bundle_id=com.kfdx.rdx" >> "$GITHUB_OUTPUT"
+              echo "icon_path=apps/rdx-desktop/assets/icon-preview.png" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=rdx-mobile-v" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "app_dir=${{ inputs.app_dir }}" >> "$GITHUB_OUTPUT"
+            echo "app_name=${{ inputs.app_name }}" >> "$GITHUB_OUTPUT"
+            echo "ipa_prefix=${{ inputs.ipa_prefix }}" >> "$GITHUB_OUTPUT"
+            echo "bundle_id=${{ inputs.bundle_id }}" >> "$GITHUB_OUTPUT"
+            echo "icon_path=${{ inputs.icon_path }}" >> "$GITHUB_OUTPUT"
+            echo "tag_prefix=${{ inputs.tag_prefix }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read app version
+        id: meta
+        shell: bash
+        run: |
+          APP_DIR="apps/${{ steps.cfg.outputs.app_dir }}"
+          VERSION="$(node -p "require('./${APP_DIR}/package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building ${{ steps.cfg.outputs.app_name }} iOS v${VERSION}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Build frontend bundle & stage into iOS package
+        shell: bash
+        run: |
+          APP_DIR="apps/${{ steps.cfg.outputs.app_dir }}"
+          npm ci
+          npm --workspace="$APP_DIR" run build
+          rm -rf packages/mobile-ios/Resources/www
+          mkdir -p packages/mobile-ios/Resources/www
+          cp -r "${APP_DIR}/dist/"* packages/mobile-ios/Resources/www/
+
+      - name: Generate AppIcon & LaunchBackground assets
+        shell: bash
+        run: |
+          ASSETS="packages/mobile-ios/Resources/Assets.xcassets"
+          ICON_SET="${ASSETS}/AppIcon.appiconset"
+          BG_SET="${ASSETS}/LaunchBackground.colorset"
+          rm -rf "$ASSETS"
+          mkdir -p "$ICON_SET" "$BG_SET"
+
+          cat > "${ASSETS}/Contents.json" <<'EOF'
+          {
+            "info": { "author": "xcode", "version": 1 }
+          }
+          EOF
+
+          sips -s format png -z 1024 1024 "${{ steps.cfg.outputs.icon_path }}" --out "${ICON_SET}/icon-1024.png"
+
+          cat > "${ICON_SET}/Contents.json" <<'EOF'
+          {
+            "images": [
+              {
+                "filename": "icon-1024.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          EOF
+
+          cat > "${BG_SET}/Contents.json" <<'EOF'
+          {
+            "colors": [
+              {
+                "color": {
+                  "color-space": "srgb",
+                  "components": {
+                    "alpha": "1.000",
+                    "blue": "0.047",
+                    "green": "0.039",
+                    "red": "0.039"
+                  }
+                },
+                "idiom": "universal"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          EOF
+
+      - name: Install XcodeGen
+        shell: bash
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        shell: bash
+        run: (cd packages/mobile-ios && xcodegen generate)
+
+      - name: Build unsigned Release .app
+        shell: bash
+        run: |
+          xcodebuild \
+            -project packages/mobile-ios/KFDXMobile.xcodeproj \
+            -scheme KFDXMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/kfdx-ios-dd \
+            KFDX_APP_NAME="${{ steps.cfg.outputs.app_name }}" \
+            KFDX_PRODUCT_NAME="${{ steps.cfg.outputs.app_name }}" \
+            KFDX_BUNDLE_ID="${{ steps.cfg.outputs.bundle_id }}" \
+            KFDX_VERSION="${{ steps.meta.outputs.version }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP_PATH="/tmp/kfdx-ios-dd/Build/Products/Release-iphoneos/${{ steps.cfg.outputs.app_name }}.app"
+          test -d "$APP_PATH"
+          rm -rf /tmp/kfdx-ipa out
+          mkdir -p /tmp/kfdx-ipa/Payload out
+          cp -R "$APP_PATH" "/tmp/kfdx-ipa/Payload/${{ steps.cfg.outputs.app_name }}.app"
+          (cd /tmp/kfdx-ipa && zip -r -y "${GITHUB_WORKSPACE}/out/${{ steps.cfg.outputs.ipa_prefix }}-iOS.ipa" Payload)
+          ls -lh out/
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.cfg.outputs.ipa_prefix }}-ios-ipa
+          path: out/*.ipa
+
+      - name: Publish IPA to GitHub Release
+        if: startsWith(github.ref, format('refs/tags/{0}', steps.cfg.outputs.tag_prefix))
+        uses: softprops/action-gh-release@v2
+        with:
+          name: '${{ steps.cfg.outputs.app_name }} Mobile ${{ steps.meta.outputs.version }}'
+          files: out/*.ipa
+          generate_release_notes: true
