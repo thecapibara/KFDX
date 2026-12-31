@@ -48,22 +48,22 @@ jobs:
       VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: 'npm'
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
 
@@ -129,7 +129,7 @@ jobs:
           echo "LICENSE present in $APK"
 
       - name: Upload Android TV APKs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.app_name }}-android-tv-apk
           path: artifacts/*.apk
@@ -143,10 +143,10 @@ jobs:
       VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: 'npm'
@@ -161,7 +161,7 @@ jobs:
           ls -lh artifacts/
 
       - name: Upload Samsung Tizen Bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.app_name }}-tizen-bundle
           path: artifacts/*
@@ -174,10 +174,10 @@ jobs:
       VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: 'npm'
@@ -192,7 +192,7 @@ jobs:
           ls -lh artifacts/
 
       - name: Upload LG webOS IPK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.app_name }}-webos-ipk
           path: artifacts/*.ipk
@@ -204,19 +204,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download Android TV APKs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.app_name }}-android-tv-apk
           path: release-assets
 
       - name: Download Samsung Tizen Bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.app_name }}-tizen-bundle
           path: release-assets
 
       - name: Download LG webOS IPK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.app_name }}-webos-ipk
           path: release-assets
@@ -228,7 +228,7 @@ jobs:
         run: echo "version=${GITHUB_REF_NAME#${TAG_PREFIX}}" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: '${{ inputs.app_name }} ${{ steps.meta.outputs.version }}'
           files: release-assets/*
