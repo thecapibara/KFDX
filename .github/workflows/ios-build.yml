@@ -52,7 +52,7 @@ jobs:
       VITE_KFDX_SYNC_URL: ${{ secrets.KFDX_SYNC_URL }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve build parameters
         id: cfg
@@ -93,7 +93,7 @@ jobs:
           echo "Building ${{ steps.cfg.outputs.app_name }} iOS v${VERSION}"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: 'npm'
@@ -197,14 +197,14 @@ jobs:
           ls -lh out/
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.cfg.outputs.ipa_prefix }}-ios-ipa
           path: out/*.ipa
 
       - name: Publish IPA to GitHub Release
         if: startsWith(github.ref, format('refs/tags/{0}', steps.cfg.outputs.tag_prefix))
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: '${{ steps.cfg.outputs.app_name }} Mobile ${{ steps.meta.outputs.version }}'
           files: out/*.ipa
