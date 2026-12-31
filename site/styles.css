@@ -961,28 +961,46 @@ p {
 
 /* Responsive: Mobile & Narrow Viewports */
 @media (max-width: 899px) {
+  :root {
+    --text-h2: clamp(1.5rem, 6.4vw, 2.15rem);
+    --text-body: 1rem;
+  }
+
+  .site-header {
+    padding: 0.75rem 1rem;
+  }
+
+  .header-actions {
+    gap: 0.85rem;
+  }
+
+  .btn-header {
+    padding: 0.5rem 0.95rem;
+  }
+
   .hero-stage {
     height: auto;
-    min-height: 100dvh;
-    justify-content: flex-start;
+    min-height: 100svh;
+    justify-content: center;
+    padding-block: 2.25rem 2rem;
   }
 
   .hero-title-wrap {
     position: relative;
     inset: auto;
-    padding-top: clamp(2.75rem, 10dvh, 4.5rem);
+    padding-top: 0;
     padding-inline: 1rem;
     transform: none;
   }
 
   .hero-title {
-    font-size: clamp(3.4rem, 19vw, 5.8rem);
+    font-size: clamp(3.3rem, 18.5vw, 5.4rem);
   }
 
   .hero-device-wrap {
     position: relative;
     inset: auto;
-    margin-top: -0.55rem;
+    margin-top: -0.45rem;
     padding-inline: 1rem;
     transform: none;
   }
@@ -995,12 +1013,19 @@ p {
   }
 
   .hero-copy-block {
-    margin-top: 1.75rem;
-    padding-bottom: 2.5rem;
+    margin-top: 1.5rem;
+    padding: 0 1rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.15rem;
     background: none;
   }
 
-  /* Unpin sticky devices showcase on mobile */
+  .hero-copy-block .btn-primary {
+    width: 100%;
+  }
+
+  /* Interactive tabbed devices showcase on mobile */
   .devices-track {
     height: auto;
   }
@@ -1008,62 +1033,102 @@ p {
   .devices-stage {
     position: static;
     height: auto;
-    padding-block: 4rem;
+    padding-block: 3.5rem;
   }
 
   .devices-inner {
     grid-template-columns: 1fr;
-    gap: 2.5rem;
+    gap: 2rem;
+    padding-inline: 1rem;
   }
 
   .devices-copy-col {
-    display: contents;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
   }
 
-  .segmented-control,
+  .segmented-control {
+    display: flex;
+    width: 100%;
+  }
+
+  .seg-option {
+    flex: 1;
+  }
+
+  .seg-option span {
+    width: 100%;
+    text-align: center;
+    padding: 0.55rem 0.45rem;
+  }
+
   .stage-progress {
     display: none;
   }
 
-  .downloads .segmented-control {
-    display: inline-flex;
-  }
-
   .device-panels {
     min-height: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 2.5rem;
+    display: block;
   }
 
   .device-panel {
     position: static;
+    display: none;
     opacity: 1;
     transform: none;
     pointer-events: auto;
   }
 
+  .device-panel.is-active {
+    display: flex;
+  }
+
   .devices-visual-col {
     min-height: auto;
     flex-direction: column;
-    gap: 2rem;
+    gap: 0;
   }
 
   .device-viewport {
     aspect-ratio: auto;
-    flex-direction: column;
-    gap: 2rem;
+    display: flex;
+    justify-content: center;
   }
 
   .device-mockup {
     position: static;
+    display: none;
     opacity: 1;
     transform: none !important;
     pointer-events: auto;
   }
 
+  .device-mockup.is-active {
+    display: block;
+  }
+
+  .mockup-tv.is-active {
+    display: flex;
+  }
+
   .mockup-mobile {
-    width: min(72%, 260px);
+    width: min(72%, 250px);
+  }
+
+  /* Editions, Sync & Downloads spacing */
+  .editions,
+  .sync-section,
+  .downloads {
+    padding-block: 3.5rem;
+  }
+
+  .section-container {
+    padding-inline: 1rem;
+  }
+
+  .editions-header {
+    margin-bottom: 2rem;
   }
 
   .editions-grid {
@@ -1071,7 +1136,7 @@ p {
   }
 
   .edition-col {
-    padding-right: 0;
+    padding: 2rem 0 1.5rem;
   }
 
   .edition-col + .edition-col {
@@ -1080,8 +1145,51 @@ p {
     border-top: 1px solid var(--border);
   }
 
+  .edition-icon-wrap {
+    width: 84px;
+    height: 84px;
+    border-radius: 18px;
+  }
+
   .sync-layout {
     grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
+  .downloads-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+    margin-bottom: 2rem;
+  }
+
+  .dl-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding-block: 1.25rem;
+  }
+
+  .dl-action {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .site-footer {
+    padding-block: 1.75rem;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .download-dialog {
+    width: calc(100vw - 1.5rem);
+    max-height: 88dvh;
+    overflow-y: auto;
+    padding: 1.25rem;
   }
 
   .dialog-row {
